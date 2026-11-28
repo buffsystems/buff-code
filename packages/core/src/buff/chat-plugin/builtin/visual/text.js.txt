@@ -1,0 +1,29 @@
+// The console's form of a `visual` block: the words it shows, without its markup.
+function text(data, options) {
+  var width = (options && options.width) || 80
+  var words = String(data)
+    .replace(/<(script|style)\b[\s\S]*?(<\/\1\s*>|$)/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|tr|h[1-6]|section|article|header|footer|figcaption|caption|dt|dd)\s*>/gi, '\n')
+    .replace(/<(li)\b[^>]*>/gi, '• ')
+    .replace(/<\/t[dh]\s*>/gi, '  ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+  var lines = []
+  words.split('\n').forEach(function (line) {
+    var rest = line.replace(/\s+/g, ' ').trim()
+    while (rest.length > width) {
+      var cut = rest.lastIndexOf(' ', width)
+      if (cut <= 0) cut = width
+      lines.push(rest.slice(0, cut))
+      rest = rest.slice(cut).trim()
+    }
+    if (rest) lines.push(rest)
+  })
+  return lines.length ? lines.join('\n') : '◇'
+}

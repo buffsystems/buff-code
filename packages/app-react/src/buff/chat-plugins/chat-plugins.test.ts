@@ -5,7 +5,7 @@ import type { ChatPluginsHost } from "@buff/ui/react"
 import type { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import { pluginGroups } from "../settings/chat-plugins"
 import { blocksOf } from "./host"
-import { pendingTests } from "./tester"
+import { pendingTests, verdict } from "./tester"
 import { pluginSlots } from "./timeline"
 
 const entry = (over: Partial<BuffChatPlugin.Entry> = {}): BuffChatPlugin.Entry => ({
@@ -117,6 +117,15 @@ describe("a plugin under test", () => {
     expect(pendingTests([{ content: [part("running", { pluginTest: task }, "read")] }])).toEqual([])
     expect(pendingTests([{ content: [part("running", {})] }, { content: undefined }, {}])).toEqual([])
   })
+  test("an example passes only when it drew clean: problems after drawing or an empty page fail it", () => {
+    expect(verdict(180, [])).toEqual({ ok: true, height: 180 })
+    expect(verdict(undefined, [])).toEqual({ ok: true })
+    expect(verdict(0, [])).toMatchObject({ ok: false, error: expect.stringContaining("0 px") })
+    expect(verdict(180, ["console.error: no data", "Could not load https://x.example/a.js"])).toEqual({
+      ok: false,
+      error: "Drawn, but: console.error: no data; Could not load https://x.example/a.js",
+    })
+  })
 })
 
 describe("the settings list of chat plugins", () => {
@@ -126,8 +135,10 @@ describe("the settings list of chat plugins", () => {
       entry({ id: "mine", origin: "user" }),
       entry({ id: "here", origin: "local" }),
       entry({ id: "also-mine", origin: "user" }),
+      entry({ id: "making", origin: "draft" }),
     ])
     expect(groups.map((group) => [group.origin, group.plugins.map((plugin) => plugin.id)])).toEqual([
+      ["draft", ["making"]],
       ["local", ["here"]],
       ["user", ["mine", "also-mine"]],
       ["builtin", ["charts"]],

@@ -92,7 +92,7 @@ export function storageOps(
 ): Ops {
   const home = kit.machine.home
   const cloudOnly = () => {
-    if (!kit.machine.cloud) throw phoneRefusal("Available on a cloud machine only")
+    if (!kit.machine.cloud) throw phoneRefusal("Available in Buff with an account only")
   }
   // Настоящий путь самого глубокого существующего предка: ссылка, ведущая из дома, — отказ.
   const real = async (whole: string): Promise<void> => {

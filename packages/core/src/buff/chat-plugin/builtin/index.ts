@@ -17,7 +17,14 @@ import chartsXy from "./charts/guide/xy.md" with { type: "text" }
 import chartsManifest from "./charts/plugin.json.txt" with { type: "text" }
 import chartsText from "./charts/text.js.txt" with { type: "text" }
 import chartsView from "./charts/view.html.txt" with { type: "text" }
-// Apache ECharts (Apache-2.0) goes into the view whole: a plugin's frame fetches nothing.
+import visualCompare from "./visual/examples/compare.md" with { type: "text" }
+import visualCycle from "./visual/examples/cycle.md" with { type: "text" }
+import visualWidget from "./visual/examples/widget.md" with { type: "text" }
+import visualGuide from "./visual/GUIDE.md" with { type: "text" }
+import visualManifest from "./visual/plugin.json.txt" with { type: "text" }
+import visualText from "./visual/text.js.txt" with { type: "text" }
+import visualView from "./visual/view.html.txt" with { type: "text" }
+// Apache ECharts (Apache-2.0) goes into the view whole: charts draw offline too.
 import echarts from "echarts/dist/echarts.min.js" with { type: "text" }
 
 /**
@@ -27,7 +34,11 @@ import echarts from "echarts/dist/echarts.min.js" with { type: "text" }
  *
  * `charts` — графики на Apache ECharts: блок `chart` несёт его `option` как JSON, а вид
  * целиком задаёт тема из переменных приложения. Библиотека вписана в страницу отрисовщика:
- * сети у рамки нет.
+ * графики рисуются и без сети.
+ *
+ * `visual` (#990) — свободная визуализация: блок `visual` несёт фрагмент HTML, который модель
+ * пишет прямо в ответе (схема, карточки, сравнение, небольшой виджет); вид лишь даёт ему место
+ * и запускает его скрипты, когда блок дописан.
  */
 const ECHARTS_SLOT = "/*@echarts*/"
 
@@ -58,4 +69,17 @@ export const charts: BuffChatPluginStore.Builtin = {
   },
 }
 
-export const all: readonly BuffChatPluginStore.Builtin[] = [charts]
+export const visual: BuffChatPluginStore.Builtin = {
+  id: "visual",
+  files: {
+    "plugin.json": visualManifest,
+    "view.html": visualView,
+    "GUIDE.md": visualGuide,
+    "text.js": visualText,
+    "examples/cycle.md": visualCycle,
+    "examples/compare.md": visualCompare,
+    "examples/widget.md": visualWidget,
+  },
+}
+
+export const all: readonly BuffChatPluginStore.Builtin[] = [charts, visual]

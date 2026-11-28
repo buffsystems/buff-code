@@ -486,6 +486,8 @@ describe("LocationServiceMap", () => {
             // Buff (#447): «создать автоматизацию».
             "automation_create",
             // Buff (#595): плагины чатов режима «Настройка».
+            "chat_plugin_draft",
+            "chat_plugin_edit",
             "chat_plugin_guide",
             "chat_plugin_list",
             "chat_plugin_remove",
@@ -545,6 +547,8 @@ describe("LocationServiceMap", () => {
           expect(allowedTools.filter((name) => name !== "execute").sort()).toEqual([
             "automation_create",
             // Buff (#595): плагины чатов режима «Настройка».
+            "chat_plugin_draft",
+            "chat_plugin_edit",
             "chat_plugin_guide",
             "chat_plugin_list",
             "chat_plugin_remove",

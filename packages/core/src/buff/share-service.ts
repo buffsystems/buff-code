@@ -5,6 +5,7 @@ import { Context, Effect, Layer, Stream } from "effect"
 import type { Scope } from "effect"
 import { RefusalError } from "@buff/mobile-protocol"
 import { Global } from "@opencode/util/global"
+import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import { BuffServerAuth } from "@opencode/schema/buff-server-auth"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import type { BuffShare } from "@opencode/schema/buff-share"
@@ -13,7 +14,7 @@ import { BuffMobileService } from "./mobile-service.js"
 import { ShareLinks, type CreateInput, type ShareView, type UpdateInput } from "./share/links.js"
 import { phoneCommand } from "./share/phone.js"
 import { fileShareStore } from "./share/store.js"
-import type { StoredMessage } from "./share/document.js"
+import type { PluginEntry, StoredMessage } from "./share/document.js"
 import { peerLog } from "./mobile/log.js"
 import { phoneRefusal } from "./mobile/refusal.js"
 
@@ -81,6 +82,15 @@ const make = Effect.gen(function* () {
               }
             },
             messages: (session) => allMessages(call, session),
+            // Chat plugins of the session's folder (#992): what draws its blocks, as the window sees it.
+            plugins: {
+              list: async (session) =>
+                (
+                  await pluginRpc<{ plugins: PluginEntry[] }>(server, await directoryOf(call, session), "list")
+                ).plugins,
+              view: async (session, id) =>
+                (await pluginRpc<{ html: string }>(server, await directoryOf(call, session), "view", { id })).html,
+            },
             // A file the agent handed over (#892): from the session's folder, as the phone reads it —
             // the server refuses a path outside that folder.
             read: async (session, file) => {
@@ -168,6 +178,35 @@ function loopback(url: string, password: string): Call {
     if (!res.ok) throw new Error(`server ${res.status}`)
     return body
   }
+}
+
+/** Каталог сессии: от него зависят её плагины (личная папка проекта). */
+async function directoryOf(call: Call, session: string): Promise<string> {
+  const info = data<{ location?: { directory?: string } } | null>(await call("GET", `/api/session/${session}`))
+  const directory = info?.location?.directory
+  if (!directory) throw new Error("the session has no folder")
+  return directory
+}
+
+/** Вызов RPC плагинов чатов своего сервера по петле, в каталоге сессии. */
+async function pluginRpc<T>(
+  server: { url: string; password: string },
+  directory: string,
+  method: string,
+  input?: unknown,
+): Promise<T> {
+  const target = new URL(`/api/rpc/${BuffChatPlugin.Rpc.id}/${method}`, server.url)
+  target.searchParams.set("location[directory]", directory)
+  const res = await fetch(target, {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${Buffer.from(`${BuffServerAuth.USERNAME}:${server.password}`).toString("base64")}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(input === undefined ? {} : { input }),
+  })
+  if (!res.ok) throw new Error(`plugins ${method}: ${res.status}`)
+  return ((await res.json()) as { output: T }).output
 }
 
 /** Все сообщения сессии по порядку: сервер отдаёт страницами по курсору. */

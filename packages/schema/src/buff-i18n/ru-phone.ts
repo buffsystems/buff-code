@@ -80,6 +80,9 @@ export const phone = {
   "No such project on this machine": "Такого проекта на машине нет",
   "The file did not upload completely — attach it again": "Файл не догрузился — прикрепите его снова",
   "The message to repeat is not found": "Сообщение для повтора не найдено",
+  "Only inside your home folder": "Только внутри домашней папки",
+  "Choose a folder inside your home folder": "Выберите папку внутри домашней папки",
+  "This folder belongs to another project: open that one": "Эта папка — часть другого проекта: откройте его",
   "Only inside the project": "Только внутри проекта",
   "Reading files is unavailable": "Чтение файлов недоступно",
   "No such file": "Файла нет",
@@ -113,7 +116,7 @@ export const phone = {
   You: "Вы",
   "File: {name}": "Файл: {name}",
   // веб-клиент (#969): проекты облачной машины
-  "Available on a cloud machine only": "Доступно только на облачной машине",
+  "Available in Buff with an account only": "Доступно только в Buff с аккаунтом",
   "Chats outside projects are not a project to change": "Чаты вне проектов — не проект, его нельзя изменить",
   "A project cannot be made here: the home folder is itself a repository, and every folder inside belongs to it":
     "Проект здесь не создать: домашняя папка сама стала репозиторием, и любая папка в ней — его часть",

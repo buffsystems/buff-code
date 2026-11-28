@@ -167,7 +167,7 @@ describe("storage", () => {
   test("a paired computer refuses the storage: there a client stays inside known projects", async () => {
     const r = await rig({ cloud: false })
     for (const op of ["storage.list", "storage.read", "storage.thumb", "storage.write", "storage.mkdir", "storage.remove", "storage.rename", "artifacts.list"])
-      await expect(r.run(op, { path: "notes.txt", to: "x", upload_id: "u" })).rejects.toThrow("Available on a cloud machine only")
+      await expect(r.run(op, { path: "notes.txt", to: "x", upload_id: "u" })).rejects.toThrow("Available in Buff with an account only")
   })
 })
 

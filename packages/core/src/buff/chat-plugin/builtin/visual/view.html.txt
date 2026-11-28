@@ -1,0 +1,60 @@
+<style>
+  /* The visual is the model's own fragment: this page only gives it room. */
+  #visual-root { min-height: 1px; overflow-wrap: anywhere; }
+  #visual-root > :first-child { margin-top: 0; }
+  #visual-root > :last-child { margin-bottom: 0; }
+  #visual-root img, #visual-root svg, #visual-root canvas, #visual-root video { max-width: 100%; }
+</style>
+<div id="visual-root"></div>
+<script>
+  // A `visual` block is a fragment of HTML the model wrote for this answer (#990). While the
+  // answer is written it is shown as far as it goes, without its scripts; once whole, it is
+  // drawn again with them, run in order — a script by address is waited for before the next.
+  var root = document.getElementById('visual-root')
+  var drawnWhole = null
+  var queued = null
+  var timer = 0
+  // The scripts of an unfinished fragment never run: an unclosed one is cut off as well.
+  function withoutScripts(text) {
+    return text.replace(/<script\b[\s\S]*?(<\/script\s*>|$)/gi, '')
+  }
+  function paint() {
+    timer = 0
+    if (queued === null) return
+    root.innerHTML = withoutScripts(queued)
+    queued = null
+  }
+  function run(script) {
+    return new Promise(function (resolve) {
+      var fresh = document.createElement('script')
+      for (var i = 0; i < script.attributes.length; i++) fresh.setAttribute(script.attributes[i].name, script.attributes[i].value)
+      fresh.text = script.text
+      var waits = fresh.src && fresh.type !== 'module'
+      if (waits) {
+        fresh.onload = function () { resolve() }
+        fresh.onerror = function () { resolve() }
+      }
+      script.parentNode.replaceChild(fresh, script)
+      if (!waits) resolve()
+    })
+  }
+  buff.onBlock(function (block) {
+    if (!block.complete) {
+      // Painted at most a few times a second: a long fragment is not rebuilt on every word.
+      queued = block.text
+      if (!timer) timer = setTimeout(paint, 120)
+      return
+    }
+    if (timer) clearTimeout(timer)
+    timer = 0
+    queued = null
+    // The same whole fragment again (the page asked for the block anew): its scripts ran once.
+    if (block.text === drawnWhole) return
+    drawnWhole = block.text
+    root.innerHTML = block.text
+    var scripts = Array.prototype.slice.call(root.querySelectorAll('script'))
+    return scripts.reduce(function (done, script) {
+      return done.then(function () { return run(script) })
+    }, Promise.resolve())
+  })
+</script>

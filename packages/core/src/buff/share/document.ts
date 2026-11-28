@@ -4,6 +4,7 @@
 import {
   SHARE_FILE_CHUNK,
   type ShareDocument,
+  type SharePlugin,
   type ShareFile,
   type ShareFileChunk,
   type ShareItem,
@@ -284,3 +285,55 @@ function toolPart(c: Extract<StoredContent, { type: "tool" }>): SharePart {
   }
 }
 
+
+// --- плагины чатов на странице (#992) ---------------------------------------------------------
+
+const FENCE = /^ {0,3}(?:`{3,}|~{3,})[ \t]*([A-Za-z0-9_-]+)/gm
+
+/** Имена блоков кода в тексте частей документа: какие из них плагин нарисует, решает владелец. */
+export function blocksOf(items: readonly ShareItem[]): Set<string> {
+  const names = new Set<string>()
+  for (const item of items)
+    for (const part of item.parts)
+      if (part.kind === "text") for (const found of part.text.matchAll(FENCE)) names.add(found[1]!)
+  return names
+}
+
+/** Плагин, как его знает владелец: что нужно странице. */
+export interface PluginEntry {
+  id: string
+  /** Встроенный рисует спорный блок первым — как в приложении. */
+  origin: "builtin" | "user" | "local" | "draft"
+  version: string
+  name: string
+  blocks: readonly string[]
+  height?: number
+  enabled: boolean
+  problem?: string
+}
+
+/**
+ * Плагины, которые рисуют блоки этих записей: блок, названный двумя, достаётся тому, кого
+ * выбирает и приложение владельца (`owners`). Остальные блоки странице — просто код.
+ */
+export function pluginsOf(
+  items: readonly ShareItem[],
+  owners: Readonly<Record<string, string>>,
+  entries: readonly PluginEntry[],
+): SharePlugin[] {
+  const ids = new Set([...blocksOf(items)].flatMap((block) => (owners[block] ? [owners[block]] : [])))
+  return entries
+    .filter((entry) => ids.has(entry.id))
+    .map((entry) => ({
+      id: entry.id,
+      version: entry.version,
+      name: entry.name,
+      blocks: entry.blocks.filter((block) => owners[block] === entry.id),
+      ...(entry.height === undefined ? {} : { height: entry.height }),
+    }))
+}
+
+/** Все записи ссылки, без страниц: какие плагины нужны ей целиком. */
+export function allItems(record: ShareRecord, messages: StoredMessage[]): ShareItem[] {
+  return buildDocument(record, messages, { limit: Number.MAX_SAFE_INTEGER }, "").items as ShareItem[]
+}

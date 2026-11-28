@@ -488,6 +488,76 @@ describe("links", () => {
     })
   })
 
+  // #992: a page draws the blocks the owner's app draws — the plugins it needs, their views as files.
+  describe("chat plugins on the page", () => {
+    const drawn: StoredMessage[] = [
+      { id: "u1", type: "user", text: "Покажи продажи", time: { created: 1 } },
+      {
+        id: "a1",
+        type: "assistant",
+        time: { created: 2 },
+        content: [{ type: "text", text: "Вот:\n\n```chart\n{\"series\":[]}\n```\n\n```python\nprint(1)\n```" }],
+      },
+    ]
+    const entries = [
+      { id: "charts", origin: "builtin" as const, version: "v1", name: "Графики", blocks: ["chart"], height: 352, enabled: true },
+      { id: "mine", origin: "user" as const, version: "v2", name: "Свой график", blocks: ["chart", "map"], enabled: true },
+      { id: "secret", origin: "user" as const, version: "v3", name: "Чужое", blocks: ["board"], enabled: true },
+    ]
+    const views: Record<string, string> = { charts: "<p>charts</p>".repeat(30_000), secret: "<p>secret</p>" }
+    const plugged = () =>
+      rig({
+        async messages() {
+          return drawn
+        },
+        plugins: {
+          list: async () => entries,
+          view: async (_session, id) => views[id] ?? null,
+        },
+      })
+
+    test("the document names the plugins that draw its blocks — the one the app would pick — and nothing else", async () => {
+      const r = plugged()
+      await r.links.create({ session: "s1", title: "Разбор" })
+      const got = (await r.links.serve(SHARE_VIEW, { id: ID })) as unknown as { document: ShareDocument }
+      expect(got.document.plugins).toEqual([
+        { id: "charts", version: "v1", name: "Графики", blocks: ["chart"], height: 352 },
+      ])
+    })
+
+    test("a plugin's view is a file of the link, in chunks; a plugin the dialog does not use is not given", async () => {
+      const r = plugged()
+      await r.links.create({ session: "s1", title: "Разбор" })
+      const first = (await r.links.serve(SHARE_FILE, { id: ID, file: "plugin.charts", from: 0 })) as unknown as {
+        chunk: ShareFileChunk
+      }
+      expect(first.chunk.file).toMatchObject({ id: "plugin.charts", mime: "text/html", size: views.charts!.length })
+      let html = Buffer.from(first.chunk.data, "base64").toString()
+      for (let at = first.chunk.next; at !== null; ) {
+        const next = (await r.links.serve(SHARE_FILE, { id: ID, file: "plugin.charts", from: at })) as unknown as {
+          chunk: ShareFileChunk
+        }
+        html += Buffer.from(next.chunk.data, "base64").toString()
+        at = next.chunk.next
+      }
+      expect(html).toBe(views.charts!)
+      await expect(r.links.serve(SHARE_FILE, { id: ID, file: "plugin.secret", from: 0 })).rejects.toBeInstanceOf(
+        RefusalError,
+      )
+    })
+
+    test("without plugins at the owner every block stays code", async () => {
+      const r = rig({
+        async messages() {
+          return drawn
+        },
+      })
+      await r.links.create({ session: "s1", title: "Разбор" })
+      const got = (await r.links.serve(SHARE_VIEW, { id: ID })) as unknown as { document: ShareDocument }
+      expect(got.document.plugins).toBeUndefined()
+    })
+  })
+
   test("a link of selected messages does not open subagents' sessions", async () => {
     const r = rig()
     r.sessions.set("child", { title: "Тесты", parent: "s1" })

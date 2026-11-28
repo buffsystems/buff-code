@@ -57,6 +57,7 @@ async function rig(options: { cloud?: boolean; gitHome?: boolean; active?: strin
     }
     const one = /^\/api\/session\/([^/]+)$/.exec(route)
     if (one && method === "DELETE") return void sessions.delete(one[1]!)
+    if (one && method === "GET") return { data: sessions.get(one[1]!) ?? null }
     return { data: {} }
   }
   const api = mobileApi(call, undefined, { machine: { home, cloud: options.cloud ?? true, limits } })
@@ -86,11 +87,12 @@ describe("project.create", () => {
     expect(await readdir(path.join(r.home, "projects"))).toEqual([])
   })
 
-  test("only a cloud machine makes and removes folders for a remote client", async () => {
+  test("one's own computer makes a project by a name too (#999); only a cloud machine removes folders", async () => {
     const r = await rig({ cloud: false })
-    await expect(r.api.run(record, "project.create", { name: "Shop", lang: "en" })).rejects.toThrow("Available on a cloud machine only")
+    const made = (await r.api.run(record, "project.create", { name: "Shop", lang: "en" })) as unknown as { project: { directory: string } }
+    expect(made.project.directory).toBe(path.join(r.home, "projects", "shop"))
     await expect(r.api.run(record, "project.remove", { project: "home", chats: "keep", lang: "en" })).rejects.toThrow(
-      "Available on a cloud machine only",
+      "Available in Buff with an account only",
     )
   })
 })
@@ -168,5 +170,33 @@ describe("project.remove", () => {
     expect(r.projects.has("p:shop")).toBe(true)
     expect(await readdir(path.join(r.home, "projects", "shop"))).toEqual(["a.txt"])
     expect(r.sessions.get("s1")?.projectID).toBe("p:shop")
+  })
+})
+
+// «Открыть существующую папку» (#999).
+describe("folders and an existing folder as a project", () => {
+  test("folders of the home: only folders, no hidden ones, sorted; never outside the home", async () => {
+    const r = await rig({ cloud: false })
+    await mkdir(path.join(r.home, "work", "shop"), { recursive: true })
+    await mkdir(path.join(r.home, "notes"))
+    await mkdir(path.join(r.home, ".config"))
+    await writeFile(path.join(r.home, "readme.txt"), "x")
+    expect(await r.api.run(record, "folders.list", {})).toEqual({ ok: true, path: "", folders: ["notes", "work"] })
+    expect(await r.api.run(record, "folders.list", { path: "work" })).toEqual({ ok: true, path: "work", folders: ["shop"] })
+    await expect(r.api.run(record, "folders.list", { path: "../..", lang: "en" })).rejects.toThrow("Only inside your home folder")
+    await expect(r.api.run(record, "folders.list", { path: "nope", lang: "en" })).rejects.toThrow("No such folder")
+  })
+
+  test("an existing folder becomes a project; the home itself, a missing folder or a path out are refused", async () => {
+    const r = await rig({ cloud: false })
+    await mkdir(path.join(r.home, "work", "shop"), { recursive: true })
+    const opened = await r.api.run(record, "project.open", { path: "work/shop" })
+    expect(opened).toEqual({ ok: true, project: { id: "p:shop", name: "shop", directory: path.join(r.home, "work", "shop") } })
+    for (const [given, said] of [
+      [".", "Choose a folder inside your home folder"],
+      ["/etc", "Choose a folder inside your home folder"],
+      ["work/none", "No such folder"],
+    ])
+      await expect(r.api.run(record, "project.open", { path: given, lang: "en" })).rejects.toThrow(said)
   })
 })

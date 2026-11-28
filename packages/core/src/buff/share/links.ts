@@ -11,6 +11,8 @@ import {
   ProtocolError,
   RefusalError,
   SHARE_FILE_CHUNK,
+  sharePluginFile,
+  type ShareDocument,
   type ShareFileChunk,
   SHARE_FILE,
   SHARE_VIEW,
@@ -19,7 +21,16 @@ import {
   type ShareRefusal,
 } from "@buff/mobile-protocol"
 import { phoneRefusal } from "../mobile/refusal.js"
-import { buildDocument, fileChunk, sentFile, type StoredMessage } from "./document.js"
+import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
+import {
+  allItems,
+  buildDocument,
+  fileChunk,
+  pluginsOf,
+  sentFile,
+  type PluginEntry,
+  type StoredMessage,
+} from "./document.js"
 import { hashPassword, verifyPassword, type ShareRecord, type ShareStore } from "./store.js"
 
 /** Сколько байты переданного файла ждут следующей части (#897). */
@@ -39,6 +50,14 @@ export interface LinkPorts {
   messages(session: string): Promise<StoredMessage[]>
   /** Байты файла из каталога сессии (#892: файл, переданный агентом); null — его нет или он вне каталога. */
   read?(session: string, file: string): Promise<Uint8Array | null>
+  /**
+   * Плагины чатов в каталоге сессии (#992): какие есть и страница отрисовщика по id. Без них
+   * страница показывает блоки кодом.
+   */
+  plugins?: {
+    list(session: string): Promise<PluginEntry[]>
+    view(session: string, id: string): Promise<string | null>
+  }
   /** Эпоха, мс. */
   now(): number
   newId?: () => string
@@ -197,16 +216,14 @@ export class ShareLinks {
       if ("refused" in opened) return refused(opened.refused)
       if (a.sub) return this.subagent(opened.record, a.sub, { after: a.after, limit: a.limit, tail: a.tail })
       const messages = await this.p.messages(opened.record.session)
-      return {
-        ok: true,
-        document: buildDocument(
-          opened.record,
-          messages,
-          { after: a.after, limit: a.limit, tail: a.tail },
-          opened.title,
-          opened.active,
-        ),
-      }
+      const document = buildDocument(
+        opened.record,
+        messages,
+        { after: a.after, limit: a.limit, tail: a.tail },
+        opened.title,
+        opened.active,
+      )
+      return { ok: true, document: await this.withPlugins(opened.record.session, document) }
     }
     if (op === SHARE_FILE) {
       const a = parsed(parseShareFileArgs, args)
@@ -215,6 +232,12 @@ export class ShareLinks {
       const held = this.heldFile(a.id, a.file)
       if (held) return { ok: true, chunk: held(a.from) }
       const messages = await this.p.messages(opened.record.session)
+      const plugin = a.file.startsWith(sharePluginFile("")) ? a.file.slice(sharePluginFile("").length) : null
+      if (plugin !== null) {
+        const chunk = await this.pluginChunk(opened.record, messages, plugin, a.from)
+        if (!chunk) throw phoneRefusal("No such file")
+        return { ok: true, chunk }
+      }
       const chunk =
         fileChunk(opened.record, messages, a.file, a.from) ??
         (await this.sentChunk(opened.record, messages, a.file, a.from))
@@ -259,6 +282,52 @@ export class ShareLinks {
       }
     }
     // A file of one chunk is done with this answer: nothing to hold.
+    if (bytes.length > SHARE_FILE_CHUNK)
+      this.held = { key: `${record.id}\n${file}`, until: this.p.now() + HELD_MS, chunk }
+    return chunk(from)
+  }
+
+  /** Плагины, что рисуют блоки страницы (#992): владелец их знает, странице — их имена и версии. */
+  private async withPlugins(session: string, document: ShareDocument): Promise<ShareDocument> {
+    const entries = (await this.pluginList(session)).filter((entry) => entry.enabled && !entry.problem)
+    const plugins = pluginsOf(document.items, owners(entries), entries)
+    return plugins.length ? { ...document, plugins } : document
+  }
+
+  private async pluginList(session: string): Promise<PluginEntry[]> {
+    if (!this.p.plugins) return []
+    return this.p.plugins.list(session).catch((err: unknown) => {
+      this.log.warn("share: plugins not read", { err: String(err) })
+      return []
+    })
+  }
+
+  /**
+   * Страница отрисовщика как файл ссылки (#992) — только плагина, чьи блоки есть в том, что
+   * ссылка показывает: остальные плагины владельца зрителю не видны.
+   */
+  private async pluginChunk(
+    record: ShareRecord,
+    messages: StoredMessage[],
+    id: string,
+    from: number,
+  ): Promise<ShareFileChunk | null> {
+    const entries = (await this.pluginList(record.session)).filter((entry) => entry.enabled && !entry.problem)
+    const needed = pluginsOf(allItems(record, messages), owners(entries), entries).find((plugin) => plugin.id === id)
+    const html = needed && this.p.plugins ? await this.p.plugins.view(record.session, id) : null
+    if (!needed || html === null) return null
+    const bytes = Buffer.from(html, "utf8")
+    const file = sharePluginFile(id)
+    const info = { id: file, name: `${id}.html`, mime: "text/html", size: bytes.length }
+    const chunk = (at: number): ShareFileChunk => {
+      const part = bytes.subarray(at, at + SHARE_FILE_CHUNK)
+      return {
+        file: info,
+        data: part.toString("base64"),
+        from: at,
+        next: at + part.length < bytes.length ? at + part.length : null,
+      }
+    }
     if (bytes.length > SHARE_FILE_CHUNK)
       this.held = { key: `${record.id}\n${file}`, until: this.p.now() + HELD_MS, chunk }
     return chunk(from)
@@ -364,4 +433,17 @@ function parsed<T>(parse: (v: unknown) => T, value: unknown): T {
     if (err instanceof ProtocolError) throw phoneRefusal("A wrong request to the link: {code}", { code: err.code })
     throw err
   }
+}
+
+/** Кто рисует блок — как решает приложение владельца: выбор плагина не расходится со страницей. */
+function owners(entries: readonly PluginEntry[]): Record<string, string> {
+  return BuffChatPlugin.owners(
+    entries.map((entry) => ({
+      ...entry,
+      blocks: [...entry.blocks],
+      description: "",
+      text: false,
+      examples: [],
+    })),
+  )
 }

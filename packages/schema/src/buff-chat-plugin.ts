@@ -17,7 +17,7 @@ export const DIR = "chat-plugins"
 export const FILES = {
   /** Описание: имя, когда плагин нужен, какие блоки рисует. */
   manifest: "plugin.json",
-  /** Отрисовщик: одна самодостаточная страница, сети у неё нет. */
+  /** Отрисовщик: одна страница; что ей нужно извне — библиотеки из `libraries` или по адресам. */
   view: "view.html",
   /**
    * Инструкция модели: как писать блок. Модель подгружает её сама, когда плагин понадобился —
@@ -31,7 +31,12 @@ export const FILES = {
   text: "text.js",
   /** Примеры содержимого блока: самопроверка и показ в настройках. */
   examples: "examples",
+  /** Скачанные копии библиотек из `libraries` (#991): с ними плагин рисует и без сети. */
+  libraries: "lib",
 } as const
+
+/** Черновики (#991): плагин, который модель пишет и проверяет, пока человек его не сохранил. */
+export const DRAFTS = ".drafts"
 
 /** Границы формата: отрисовщик едет на телефон частями, инструкция — в каждый запрос модели. */
 export const LIMITS = {
@@ -44,13 +49,19 @@ export const LIMITS = {
   labelChars: 200,
   referenceBytes: 256 * 1024,
   exampleBytes: 256 * 1024,
+  /** Одна скачанная библиотека; больше — грузится по адресу из сети. */
+  libraryBytes: 4 * 1024 * 1024,
+  libraries: 8,
   /** What one visual may tell the model about its state, and how many visuals of a chat are kept. */
   contextChars: 8000,
   contextFrames: 20,
 } as const
 
-/** Откуда плагин: встроен в Buff Code, лежит у пользователя (все проекты) или в личной папке проекта. */
-export const Origin = Schema.Literals(["builtin", "user", "local"])
+/**
+ * Откуда плагин: встроен в Buff Code, лежит у пользователя (все проекты), в личной папке проекта
+ * или это черновик (#991) — его рисуют, но модели как навык не предлагают, пока человек не сохранил.
+ */
+export const Origin = Schema.Literals(["builtin", "user", "local", "draft"])
 export type Origin = typeof Origin.Type
 
 /** Куда пишут свой плагин. */
@@ -65,6 +76,18 @@ export const Label = Schema.Struct({ name: Schema.optional(Schema.String), summa
 export type Label = typeof Label.Type
 const Labels = Schema.optional(Schema.Record(Schema.String, Label))
 
+/**
+ * Библиотека, которую плагин берёт извне (#991): по имени её импортирует вид (`module` — через
+ * import map) или она стоит обычным скриптом перед видом (`script`). Ядро скачивает её в папку
+ * плагина и отдаёт клиентам вписанной в страницу; не скачалась — грузится по адресу.
+ */
+export const Library = Schema.Struct({
+  name: Schema.String,
+  url: Schema.String,
+  kind: Schema.Literals(["module", "script"]),
+})
+export type Library = typeof Library.Type
+
 export const Manifest = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
@@ -73,6 +96,7 @@ export const Manifest = Schema.Struct({
   blocks: Schema.Array(Schema.String),
   /** Обычная высота визуализации, px: рамка ждёт на ней, и лента не прыгает. */
   height: Schema.optional(Schema.Finite),
+  libraries: Schema.optional(Schema.Array(Library)),
 })
 export type Manifest = typeof Manifest.Type
 
@@ -87,6 +111,8 @@ export const Entry = Schema.Struct({
   blocks: Schema.Array(Schema.String),
   /** Обычная высота визуализации, px — если плагин её назвал. */
   height: Schema.optional(Schema.Finite),
+  /** Библиотеки извне, если они есть. */
+  libraries: Schema.optional(Schema.Array(Library)),
   origin: Origin,
   /** Отпечаток содержимого папки: клиент держит отрисовщик в кэше, пока он не сменился. */
   version: Schema.String,
@@ -191,6 +217,8 @@ export const Rpc = define({
 export const TOOLS = {
   guide: "chat_plugin_guide",
   list: "chat_plugin_list",
+  draft: "chat_plugin_draft",
+  edit: "chat_plugin_edit",
   save: "chat_plugin_save",
   test: "chat_plugin_test",
   remove: "chat_plugin_remove",
@@ -287,14 +315,50 @@ export function manifestOf(
       ? Math.round(parsed.height)
       : undefined
   const labels = labelsOf(parsed.labels)
+  const libraries = librariesOf(parsed.libraries, t)
+  if ("problem" in libraries) return libraries
   return {
-    manifest: { name, description, ...(labels ? { labels } : {}), blocks, ...(height === undefined ? {} : { height }) },
+    manifest: {
+      name,
+      description,
+      ...(labels ? { labels } : {}),
+      blocks,
+      ...(height === undefined ? {} : { height }),
+      ...(libraries.list.length ? { libraries: libraries.list } : {}),
+    },
   }
+}
+
+/** Имя библиотеки — то, что вид пишет в `import … from "<name>"`. */
+const LIBRARY_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
+
+function librariesOf(
+  value: unknown,
+  t: BuffI18n.T,
+): { readonly list: Library[] } | { readonly problem: string } {
+  if (value === undefined) return { list: [] }
+  if (!Array.isArray(value)) return { problem: t("The plugin's libraries must be a list.") }
+  if (value.length > LIMITS.libraries)
+    return { problem: t("A plugin takes at most {count} libraries.", { count: LIMITS.libraries }) }
+  const list: Library[] = []
+  for (const raw of value) {
+    const name = isRecord(raw) && typeof raw.name === "string" ? raw.name.trim() : ""
+    const url = isRecord(raw) && typeof raw.url === "string" ? raw.url.trim() : ""
+    const kind = isRecord(raw) && raw.kind === "script" ? "script" : "module"
+    if (!LIBRARY_NAME.test(name))
+      return { problem: t("A library's name is what the view imports, for example three or d3: «{name}» is not.", { name }) }
+    if (!/^https?:\/\/[^\s"'<>]+$/i.test(url))
+      return { problem: t("The library «{name}» needs a web address to download it from.", { name }) }
+    if (list.some((library) => library.name === name))
+      return { problem: t("The library «{name}» is listed twice.", { name }) }
+    list.push({ name, url, kind })
+  }
+  return { list }
 }
 
 // --- плагин от модели -----------------------------------------------------------------------
 
-/** Что модель передаёт, сохраняя плагин: всё содержимое папки. */
+/** Что модель передаёт, записывая черновик плагина: всё содержимое папки. */
 export interface SaveInput {
   readonly id: string
   readonly name: string
@@ -307,13 +371,20 @@ export interface SaveInput {
   readonly examples: readonly { readonly name: string; readonly block: string }[]
   /** Справочники к инструкции — для большого плагина; обычно пусто. */
   readonly references?: readonly { readonly name: string; readonly text: string }[]
+  /** Библиотеки извне; обычно пусто. */
+  readonly libraries?: readonly Library[]
 }
 
 /** Файлы папки плагина из того, что передала модель, либо причина отказа — для модели, по-английски. */
 export function folderOf(input: SaveInput): { readonly files: Record<string, string> } | { readonly problem: string } {
   const id = idProblem(input.id)
   if (id) return { problem: id }
-  const manifest = { name: input.name.trim(), description: input.description.trim(), blocks: [...input.blocks] }
+  const manifest = {
+    name: input.name.trim(),
+    description: input.description.trim(),
+    blocks: [...input.blocks],
+    ...(input.libraries?.length ? { libraries: input.libraries } : {}),
+  }
   const read = manifestOf(JSON.stringify(manifest))
   if ("problem" in read) return read
   if (!input.view.trim()) return { problem: "The view is empty: write the page that draws the block." }
@@ -368,6 +439,8 @@ export function saveConfirmation(
     readonly scope: Scope
     /** Название проекта — для плагина «только в этом проекте». */
     readonly project?: string
+    /** Узлы сети, к которым плагин обращается (#991). */
+    readonly hosts?: readonly string[]
   },
   t: BuffI18n.T,
 ): string[] {
@@ -379,6 +452,7 @@ export function saveConfirmation(
     t("Save the chat plugin «{name}» for: {where}", { name: input.name.trim(), where }),
     t("Draws blocks: {blocks}", { blocks: input.blocks.join(", ") }),
     t("When it is needed: {description}", { description: input.description.trim() }),
+    ...(input.hosts?.length ? [t("Loads from the network: {hosts}", { hosts: input.hosts.join(", ") })] : []),
   ]
 }
 
@@ -386,12 +460,21 @@ const ADDRESS = /(?:https?:)?\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+[^\s"'`)<>]*/gi
 /** Пространства имён самой разметки: строки-идентификаторы, по ним ничего не загружается. */
 const NAMESPACE = /^https?:\/\/www\.w3\.org\//i
 
-/**
- * Веб-адреса в странице отрисовщика. Сети у рамки нет, так что загрузить по ним ничего не
- * выйдет: автору (модели) об этом говорят до того, как пример «не нарисуется».
- */
+/** Веб-адреса в странице отрисовщика: к ним плагин ходит в сеть (#991). */
 export function webAddresses(view: string): string[] {
   return [...new Set(view.match(ADDRESS) ?? [])].filter((address) => !NAMESPACE.test(address))
+}
+
+/**
+ * Узлы сети, к которым ходит плагин: из адресов в виде и из библиотек. Человек видит их,
+ * подтверждая сохранение.
+ */
+export function networkHosts(view: string, libraries: readonly Library[] = []): string[] {
+  const hosts = [...webAddresses(view), ...libraries.map((library) => library.url)].flatMap((address) => {
+    const host = /^(?:https?:)?\/\/([^/?#:]+)/i.exec(address)?.[1]?.toLowerCase()
+    return host ? [host] : []
+  })
+  return [...new Set(hosts)].toSorted()
 }
 
 // --- живая проверка -------------------------------------------------------------------------

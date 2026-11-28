@@ -1,11 +1,22 @@
-// The live test of a chat plugin, on the window's side (#595, #984). While `chat_plugin_test`
+// The live test of a chat plugin, on the window's side (#595, #984, #991). While `chat_plugin_test`
 // runs, its call carries the examples to draw; the window draws each in a real frame, off screen,
-// and tells the engine what happened — drawn, with its height, or the error the view threw. The
+// and tells the engine what happened — drawn, with its height, or what went wrong: the error the
+// view threw, or, a moment after drawing, its console errors and files that did not load. The
 // model then knows whether the plugin works in the person's app, not in its imagination.
 
 import { PluginFrame, type ChatPluginsHost } from "@buff/ui/react"
 import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
-import { useRef } from "react"
+import { useEffect, useRef } from "react"
+
+/** How long a drawn example is watched for problems that come after it (a late file, an error). */
+export const SETTLE_MS = 1500
+
+/** The verdict on one example: what it drew and what went wrong meanwhile. */
+export function verdict(height: number | undefined, problems: readonly string[]) {
+  if (problems.length) return { ok: false, error: `Drawn, but: ${problems.join("; ")}` }
+  if (height === 0) return { ok: false, error: "The view drew nothing: its content is 0 px high." }
+  return { ok: true, ...(height === undefined ? {} : { height }) }
+}
 
 /** A running test: the call that asked for it and what to draw. */
 export type PendingTest = { call: string; test: BuffChatPlugin.Test }
@@ -33,11 +44,25 @@ export function PluginTester(props: {
 }) {
   // An example is answered for once, whatever the frame says after.
   const told = useRef(new Set<string>())
+  const problems = useRef(new Map<string, string[]>())
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
   const tell = (call: string, example: string, result: { ok: boolean; error?: string; height?: number }) => {
     const key = `${call}:${example}`
     if (told.current.has(key)) return
     told.current.add(key)
     props.report({ call, example, ...result })
+  }
+  const noted = (call: string, example: string) => problems.current.get(`${call}:${example}`) ?? []
+  const note = (call: string, example: string, message: string) =>
+    problems.current.set(`${call}:${example}`, [...noted(call, example), message])
+  // Drawn is not yet clean: what goes wrong right after (a file, a console error) still counts.
+  const settle = (call: string, example: string, height: number | undefined) => {
+    const timer = setTimeout(() => {
+      timers.current.delete(timer)
+      tell(call, example, verdict(height, noted(call, example)))
+    }, SETTLE_MS)
+    timers.current.add(timer)
   }
   const host: ChatPluginsHost = {
     blocks: {},
@@ -59,15 +84,8 @@ export function PluginTester(props: {
             plugin={{ id: test.id, version: test.version, name: test.name }}
             host={host}
             block={{ name: example.block, text: example.text, complete: true }}
-            onRendered={(height) =>
-              tell(
-                call,
-                example.name,
-                height === 0
-                  ? { ok: false, error: "The view drew nothing: its content is 0 px high." }
-                  : { ok: true, ...(height === undefined ? {} : { height }) },
-              )
-            }
+            onRendered={(height) => settle(call, example.name, height)}
+            onProblem={(message) => note(call, example.name, message)}
             onFailure={(detail) => tell(call, example.name, { ok: false, error: detail })}
             failure={() => null}
           />

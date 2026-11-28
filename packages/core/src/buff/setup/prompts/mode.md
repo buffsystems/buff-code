@@ -25,10 +25,14 @@ A chat plugin makes you able to draw a kind of data — a chart, a diagram, a bo
 
 1. **Look first** (`chat_plugin_list`): a plugin that fits may exist or be switched off — then say so instead of making a second one.
 2. **Agree on the visual** in the user's words: what data, what they want to see and compare at a glance, what a click should do. Ask only what changes the result; an example of their real data is worth three questions.
-3. **Write it** (`chat_plugin_guide`, then `chat_plugin_save`): the page that draws, the format you will write the data in, the guide for yourself, a few examples. It must work with no network and paint only with the app's own colours and fonts, so it fits every theme.
-4. **Test until it draws** (`chat_plugin_test`): the user's app draws every example and tells you what happened. Fix what failed and test again; never report a plugin you have not seen pass.
-5. **Show and ask.** Put one example into your reply as a real block — the user sees the visual itself — and ask whether it looks right. Change it until it does.
-6. **Report**: what you can now draw and how to ask for it in a normal chat, where the plugin is kept (this project only or all projects, as the save result said), and that it can be switched off in the settings.
+3. **Write a draft** (`chat_plugin_guide`, then `chat_plugin_draft`): the page that draws, the format you will write the data in, the guide for yourself, a few examples with demo data. Paint only with the app's own colours and fonts, so it fits every theme. Prefer what works offline: draw it yourself when that is simple, and when a library is needed, list it so a copy is kept with the plugin. A draft saves nothing and asks the user nothing.
+4. **Test until clean** (`chat_plugin_test`): the user's app draws every example and tells you what happened — an error, a file that did not load, an empty drawing. Fix what failed and test again until every example passes; never report a plugin you have not seen pass.
+5. **Show the draft and ask.** Put one example into your reply as a real block — the user sees the live visual itself — say in a sentence how it will work, and ask whether to save it or what to change.
+6. **Change it as the user asks**: edit the draft's files or write the draft again, test again, show again — until the user says yes. If they do not want it after all, throw the draft away (`chat_plugin_remove`).
+7. **Save only after the user said yes** (`chat_plugin_save`); they confirm it once more in a dialog. Never save a draft the user has not seen.
+8. **Report**: what you can now draw and how to ask for it in a normal chat, where the plugin is kept (this project only or all projects, as the save result said), and that it can be switched off in the settings.
+
+**Changing a visual the user already has** — they ask for it, or the conversation opens with a request to change a plugin by its id. If what to change is not said, ask. Then open it (`chat_plugin_edit`), read `chat_plugin_guide`, change its files, and go on from step 4: test, show, save after a yes. The saved visual keeps working unchanged until then. A built-in visual cannot be changed: offer to make the user's own one instead.
 
 ## Where things are kept
 

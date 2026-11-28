@@ -62,9 +62,16 @@ test("a setup session is told by its agent", () => {
 // Плагины чатов (#595): режим учит модель рисовать данные человека и остаётся универсальным.
 describe("teaching itself a visual", () => {
   const texts = Object.values(BuffChatPluginTools.descriptions)
-  test("the mode walks the plugin through look → agree → write → test → show", () => {
+  test("the mode walks the plugin through look → agree → draft → test → show → save, and changes one by a draft", () => {
     const mode = BuffSetupPlugin.systemPart("setup", "en")
-    for (const tool of ["chat_plugin_list", "chat_plugin_guide", "chat_plugin_save", "chat_plugin_test"])
+    for (const tool of [
+      "chat_plugin_list",
+      "chat_plugin_guide",
+      "chat_plugin_draft",
+      "chat_plugin_test",
+      "chat_plugin_save",
+      "chat_plugin_edit",
+    ])
       expect(mode).toContain(tool)
     expect(mode).toContain("never report a plugin you have not seen pass")
   })
@@ -73,9 +80,10 @@ describe("teaching itself a visual", () => {
     expect(offer).toContain("visual")
     expect(offer).toContain("session_open")
   })
-  test("the author is told the frame has no network and to paint with the app's own colours", () => {
+  test("the author is told how to take libraries from the web and to paint with the app's own colours", () => {
     const author = BuffChatPluginTools.descriptions.author
-    expect(author).toContain("no network")
+    expect(author).toContain("libraries")
+    expect(author).toContain("console.error")
     for (const name of ["buff.onBlock", "buff.sendMessage", "buff.updateContext", "--chart-1", "--color-text-primary"])
       expect(author).toContain(name)
     expect(author).toContain("never hard-code a colour")

@@ -267,11 +267,38 @@ describe("a plugin the model saves", () => {
     expect(BuffChatPlugin.saveConfirmation({ ...input, scope: "local", project: "shop" }, ru)[0]).toBe(
       "Сохранить плагин чатов «Sales map» для: только проект «shop»",
     )
+    // Where it goes to the network is said before it is saved (#991).
+    expect(
+      BuffChatPlugin.saveConfirmation({ ...input, scope: "user", hosts: ["cdn.example.com", "tiles.example.org"] }, ru)[3],
+    ).toBe("Загружает из сети: cdn.example.com, tiles.example.org")
+  })
+  test("libraries are kept in the description; a bad one is refused with the reason", () => {
+    const libraries = [
+      { name: "three", url: "https://cdn.example.com/three@1.0.0/+esm", kind: "module" as const },
+      { name: "@scope/lib", url: "http://cdn.example.com/lib.js", kind: "script" as const },
+    ]
+    const made = BuffChatPlugin.folderOf({ ...input, libraries })
+    if ("problem" in made) throw new Error(made.problem)
+    const read = BuffChatPlugin.manifestOf(made.files["plugin.json"]!)
+    expect("manifest" in read && read.manifest.libraries).toEqual(libraries)
+    const refused = (library: Record<string, unknown>) => {
+      const read = BuffChatPlugin.manifestOf(
+        JSON.stringify({ name: "a", description: "b", blocks: ["c"], libraries: [library] }),
+      )
+      return "problem" in read ? read.problem : ""
+    }
+    expect(refused({ name: "Three JS", url: "https://x.example/a.js" })).toContain("«Three JS»")
+    expect(refused({ name: "three", url: "ftp://x.example/a.js" })).toContain("web address")
+    expect(
+      BuffChatPlugin.manifestOf(
+        JSON.stringify({ name: "a", description: "b", blocks: ["c"], libraries: [libraries[0], libraries[0]] }),
+      ),
+    ).toEqual({ problem: "The library «three» is listed twice." })
   })
 })
 
 describe("web addresses in a view", () => {
-  test("are found wherever they stand: they will never load, the author should know", () => {
+  test("are found wherever they stand: the person sees where the plugin goes", () => {
     const view = `<script src="https://cdn.example.com/lib.js"></script>
       <img src='//img.example.org/a.png'><style>body{background:url(http://x.example/bg.png)}</style>
       <script>fetch("https://api.example.com/data")</script>`
@@ -281,6 +308,12 @@ describe("web addresses in a view", () => {
       "http://x.example/bg.png",
       "https://api.example.com/data",
     ])
+  })
+  test("give the hosts the plugin loads from, with its libraries'", () => {
+    const view = `<script src="https://cdn.example.com/lib.js"></script><img src="//IMG.example.org/a.png">`
+    expect(
+      BuffChatPlugin.networkHosts(view, [{ name: "x", url: "https://cdn.example.com/x.js", kind: "module" }]),
+    ).toEqual(["cdn.example.com", "img.example.org"])
   })
   test("a namespace of the markup itself is not an address to fetch", () => {
     expect(BuffChatPlugin.webAddresses(`document.createElementNS("http://www.w3.org/2000/svg", "svg") // a/b`)).toEqual(

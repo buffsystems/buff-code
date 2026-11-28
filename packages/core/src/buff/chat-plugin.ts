@@ -13,6 +13,7 @@ import { Permission } from "../permission.js"
 import { AbsolutePath } from "../schema.js"
 import { Skill } from "../skill.js"
 import { BuffChatPluginBuiltin } from "./chat-plugin/builtin/index.js"
+import { BuffChatPluginLibraries } from "./chat-plugin-libraries.js"
 import { BuffChatPluginTests } from "./chat-plugin-tests.js"
 import { BuffChatPluginTools } from "./chat-plugin-tools.js"
 import { BuffConfigFiles } from "./config-files.js"
@@ -154,10 +155,13 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
   /** Файлы папки плагина по именам относительно неё; чужое в папке не читаем. */
   const folder = Effect.fnUntraced(function* (directory: string) {
     const names = yield* fs
-      .scan(`{${TOP_FILES.join(",")},{${BuffChatPlugin.FILES.examples},${BuffChatPlugin.FILES.references}}/*.md}`, {
-        cwd: directory,
-        include: "file",
-      })
+      .scan(
+        `{${TOP_FILES.join(",")},{${BuffChatPlugin.FILES.examples},${BuffChatPlugin.FILES.references}}/*.md,${BuffChatPlugin.FILES.libraries}/*.js}`,
+        {
+          cwd: directory,
+          include: "file",
+        },
+      )
       .pipe(Effect.orElseSucceed(() => [] as string[]))
     const files: Record<string, string> = {}
     for (const name of names) {
@@ -167,12 +171,23 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
     return files
   })
 
-  /** Все плагины: встроенные, затем личной папки проекта, затем пользователя; первый по id главный. */
-  const all = Effect.gen(function* () {
+  const drafts = path.join(options.userDirectory, BuffChatPlugin.DIR, BuffChatPlugin.DRAFTS)
+
+  /**
+   * Все плагины: встроенные, черновики (#991), затем личной папки проекта, затем пользователя;
+   * первый по id главный — черновик своего плагина рисуется вместо него, пока его правят.
+   */
+  const all = Effect.suspend(() => collect(true))
+  /** Только сохранённые: куда ляжет черновик и что было до него. */
+  const saved = Effect.suspend(() => collect(false))
+  const collect = Effect.fnUntraced(function* (withDrafts: boolean) {
     const found = new Map<string, Loaded>()
     for (const builtin of builtins) found.set(builtin.entry.id, builtin)
-    for (const { origin, root } of roots) {
-      const home = path.join(root, BuffChatPlugin.DIR)
+    const sources = [
+      ...(withDrafts ? [{ origin: "draft" as const, home: drafts }] : []),
+      ...roots.map(({ origin, root }) => ({ origin, home: path.join(root, BuffChatPlugin.DIR) })),
+    ]
+    for (const { origin, home } of sources) {
       const entries = yield* fs.readDirectoryEntries(home).pipe(Effect.orElseSucceed(() => []))
       for (const item of entries) {
         if (item.type !== "directory" || found.has(item.name) || BuffChatPlugin.idProblem(item.name)) continue
@@ -184,9 +199,10 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
     return [...found.values()].toSorted((a, b) => a.entry.id.localeCompare(b.entry.id))
   })
 
+  // Черновик рисуется всегда: его для того и пишут, чтобы человек увидел.
   const entryOf = (loaded: Loaded): BuffChatPlugin.Entry => ({
     ...loaded.entry,
-    enabled: !disabled.has(loaded.entry.id),
+    enabled: loaded.entry.origin === "draft" || !disabled.has(loaded.entry.id),
   })
   const unknown = (id: string) => refuse("invalid", BuffLocale.t("There is no chat plugin «{id}».", { id }))
   const find = Effect.fnUntraced(function* (id: string) {
@@ -198,7 +214,9 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
 
   /** Навыки включённых плагинов, какими их видит реестр навыков сейчас. */
   let offered: Skill.Info[] = []
-  const skillsOf = (plugins: readonly Loaded[]) => {
+  const skillsOf = (all: readonly Loaded[]) => {
+    // Черновик модели не предлагается: человек его ещё не сохранил.
+    const plugins = all.filter((loaded) => loaded.entry.origin !== "draft")
     const entries = plugins.map(entryOf)
     const owned = BuffChatPlugin.owners(entries)
     return plugins.flatMap((loaded, index) => {
@@ -265,7 +283,14 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
         Effect.gen(function* () {
           const loaded = yield* find(input.id)
           if (loaded.entry.problem) return yield* refuse("invalid", loaded.entry.problem)
-          return { html: loaded.files[BuffChatPlugin.FILES.view]!, version: loaded.entry.version }
+          return {
+            html: BuffChatPluginLibraries.page(
+              loaded.files[BuffChatPlugin.FILES.view]!,
+              loaded.entry.libraries ?? [],
+              loaded.files,
+            ),
+            version: loaded.entry.version,
+          }
         }).pipe(refused(call)),
       example: (input, call) =>
         Effect.gen(function* () {
@@ -370,14 +395,13 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
     ),
   )
 
+  const known = (plugins: readonly Loaded[]) =>
+    plugins.map((loaded) => ({ entry: entryOf(loaded), files: loaded.files, directory: loaded.directory }))
   const tools = yield* BuffChatPluginTools.register(ctx, {
     fs,
-    all: sync.pipe(
-      Effect.map((plugins) =>
-        plugins.map((loaded) => ({ entry: entryOf(loaded), files: loaded.files, directory: loaded.directory })),
-      ),
-    ),
-    roots: { user: options.userDirectory, local: options.localDirectory },
+    all: sync.pipe(Effect.map(known)),
+    saved: saved.pipe(Effect.map(known)),
+    roots: { user: options.userDirectory, local: options.localDirectory, drafts },
     project: path.basename(ctx.location.project.directory),
     enable: (id) => disabled.set(id, true),
     changed: Effect.suspend(() => changed),

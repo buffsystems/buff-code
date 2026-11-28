@@ -1,23 +1,27 @@
-// Chat plugins in settings (#595, #986): what draws code blocks as visuals in this person's
-// chats — built in, their own for every project, their own for this project — each with what
-// it is for, an example drawn in place, a switch, and «delete» for their own. A plugin switched
-// off stays on disk: its blocks are plain code again and the model no longer knows of it.
+// Chat plugins in settings (#595, #986, #991): what draws code blocks as visuals in this person's
+// chats — drafts the agent is still making, their own for this project, for every project,
+// built in — each with what it is for, an example drawn in place, a switch, «change with AI»
+// and «delete» for their own. A plugin switched off stays on disk: its blocks are plain code
+// again and the model no longer knows of it.
 
 import "./settings.css"
 import { Button, Dialog, DialogBody, Panel, PluginFrame, Switch, type ChatPluginsHost } from "@buff/ui/react"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
+import { BuffSetup } from "@opencode/schema/buff-setup"
 import { useEffect, useState } from "react"
 import type { Server } from "../../core/servers"
 import { confirm } from "../../dialog/confirm"
 import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
 import { showToast } from "../../shell/notifications/toast"
+import { useOpenSession } from "../page"
 import { Problem } from "./kit"
 import { at, useBuffList } from "./rpc"
 
-const GROUPS: readonly BuffChatPlugin.Origin[] = ["local", "user", "builtin"]
+const GROUPS: readonly BuffChatPlugin.Origin[] = ["draft", "local", "user", "builtin"]
 const GROUP_TITLE: Record<BuffChatPlugin.Origin, string> = {
+  draft: "Drafts — not saved yet",
   local: "Your chat plugins — in this project only",
   user: "Your chat plugins — in all projects",
   builtin: "Built-in chat plugins",
@@ -35,6 +39,7 @@ function useController(server: Server, directory: string | undefined) {
   const i18n = useI18n()
   const t = i18n.buff.t
   const rpc = server.api().rpc(BuffChatPlugin.Rpc)
+  const openSession = useOpenSession()
   const empty: { plugins: readonly BuffChatPlugin.Entry[] } = { plugins: [] }
   const list = useBuffList({
     server,
@@ -54,6 +59,13 @@ function useController(server: Server, directory: string | undefined) {
     enable: (entry: BuffChatPlugin.Entry, enabled: boolean) =>
       rpc.enable({ id: entry.id, enabled }, at(directory)).then(list.settle, failed),
     remove: (entry: BuffChatPlugin.Entry) => rpc.remove({ id: entry.id }, at(directory)).then(list.settle, failed),
+    // A self-setup chat whose first message asks to change this plugin: the agent asks what to change.
+    change: (entry: BuffChatPlugin.Entry) =>
+      server
+        .api()
+        .rpc(BuffSetup.Rpc)
+        .open({ text: t("Change the chat plugin «{name}» ({id}).", { name: entry.name, id: entry.id }) })
+        .then((opened) => openSession(server, opened.session), failed),
     view: (id: string) => rpc.view({ id }, at(directory)).then((answer) => answer.html),
     example: (id: string, name: string) => rpc.example({ id, name }, at(directory)),
   }
@@ -136,10 +148,15 @@ function PluginRow(props: { entry: BuffChatPlugin.Entry; controller: Controller 
   const t = useI18n().buff.t
   const dialog = useDialog()
   const { entry } = props
+  const draft = entry.origin === "draft"
   const remove = () =>
     void confirm(dialog, {
-      title: t("Delete the chat plugin «{name}»?", { name: entry.name }),
-      text: t("Its folder is deleted; blocks it drew become plain code again."),
+      title: draft
+        ? t("Throw away the draft «{name}»?", { name: entry.name })
+        : t("Delete the chat plugin «{name}»?", { name: entry.name }),
+      text: draft
+        ? t("Only the draft goes; a saved plugin of the same name stays as it was.")
+        : t("Its folder is deleted; blocks it drew become plain code again."),
       action: t("Delete"),
       cancel: t("Cancel"),
       danger: true,
@@ -177,6 +194,16 @@ function PluginRow(props: { entry: BuffChatPlugin.Entry; controller: Controller 
             }
           >
             {t("Example")}
+          </Button>
+        )}
+        {entry.origin !== "builtin" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            data-action="buff-chat-plugin-change"
+            onClick={() => void props.controller.change(entry)}
+          >
+            {t("Change with AI")}
           </Button>
         )}
         {entry.origin !== "builtin" && (

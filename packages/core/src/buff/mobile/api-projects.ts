@@ -1,12 +1,13 @@
-// Buff (#969): проекты облачной машины. Проект веб-клиента — папка в `~/projects` и проект движка
-// по ней: её заводят, называют, красят и удаляют отсюда. Папки для удалённого клиента создаёт и
-// удаляет только облачная машина — там дом человека и есть его хранилище; на своём компьютере
-// клиент по-прежнему работает только в известных проектах.
-import { mkdir, readdir, rm } from "node:fs/promises"
+// Buff (#969, #999): проекты с телефона и из веба. Проект — папка и проект движка по ней. Новую
+// папку в `~/projects` заводят и на облачной машине, и на своём компьютере (#999: как у лидеров —
+// одно название, и проект готов); на своём компьютере проектом можно сделать и уже существующую
+// папку дома. Удаляет папки только облачная машина — там дом человека и есть его хранилище.
+import { mkdir, readdir, rm, stat } from "node:fs/promises"
 import path from "node:path"
 import { BuffProjectSlug } from "@opencode/schema/buff-project-slug"
 import { data, str, type Kit, type Ops, type ProjectRow } from "./api-kit.js"
 import { projectsRoot } from "./api-machine.js"
+import { insideHome } from "./api-storage.js"
 import { phoneRefusal } from "./refusal.js"
 
 interface SessionRow {
@@ -28,7 +29,7 @@ export function projectOps(
 ): Ops {
   const root = projectsRoot(kit.machine)
   const cloudOnly = () => {
-    if (!kit.machine.cloud) throw phoneRefusal("Available on a cloud machine only")
+    if (!kit.machine.cloud) throw phoneRefusal("Available in Buff with an account only")
   }
   // Проект, который можно менять: не дом машины (чаты вне проектов — не проект).
   const own = async (args: Record<string, unknown>) => {
@@ -57,25 +58,53 @@ export function projectOps(
       body: { ...(name ? { name } : {}), ...(color !== undefined ? { icon: { color } } : {}) },
     })) as ProjectRow
   }
+  /** Проект движка по папке; null — папка часть чужого проекта (дом сам стал репозиторием). */
+  const projectAt = async (directory: string) => {
+    const at = (await kit
+      .call("GET", "/api/location", { query: { "location[directory]": directory } })
+      .catch(() => undefined)) as { project?: { id: string; canonical: string } } | undefined
+    return at?.project && at.project.canonical === directory ? at.project : null
+  }
   return {
     "project.create": async (args) => {
-      cloudOnly()
       const name = str(args, "name")
       await mkdir(root, { recursive: true })
       const directory = path.join(root, BuffProjectSlug.of(name, await readdir(root)))
       await mkdir(directory)
       // Проект движка — по папке. Если дом человека сам стал репозиторием, любая папка в нём —
       // часть того же проекта: отдельного не получится, и папка не остаётся.
-      const at = (await kit
-        .call("GET", "/api/location", { query: { "location[directory]": directory } })
-        .catch(() => undefined)) as { project?: { id: string; canonical: string } } | undefined
-      if (!at?.project || at.project.canonical !== directory) {
+      const at = await projectAt(directory)
+      if (!at) {
         await rm(directory, { recursive: true, force: true })
         throw phoneRefusal(
           "A project cannot be made here: the home folder is itself a repository, and every folder inside belongs to it",
         )
       }
-      return { project: shown({ ...(await patch(at.project.id, { ...args, name })), canonical: directory }) }
+      return { project: shown({ ...(await patch(at.id, { ...args, name })), canonical: directory }) }
+    },
+    // Папки дома для «Открыть существующую папку» (#999): только папки, без скрытых, по имени.
+    "folders.list": async (args) => {
+      const given = typeof args.path === "string" ? args.path : ""
+      const whole = insideHome(kit.machine.home, given || ".")
+      if (!whole) throw phoneRefusal("Only inside your home folder")
+      const entries = await readdir(whole, { withFileTypes: true }).catch(() => {
+        throw phoneRefusal("No such folder")
+      })
+      const folders = entries
+        .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+        .map((e) => e.name)
+        .toSorted((a, b) => a.localeCompare(b))
+      return { path: path.relative(kit.machine.home, whole), folders }
+    },
+    // Существующая папка дома — проектом (#999); уже проект — он и есть, ничего не меняется.
+    "project.open": async (args) => {
+      const whole = insideHome(kit.machine.home, str(args, "path"))
+      if (!whole || whole === kit.machine.home) throw phoneRefusal("Choose a folder inside your home folder")
+      if (!(await stat(whole).catch(() => undefined))?.isDirectory()) throw phoneRefusal("No such folder")
+      const at = await projectAt(whole)
+      if (!at) throw phoneRefusal("This folder belongs to another project: open that one")
+      const known = (await kit.call("GET", "/api/project")) as ProjectRow[]
+      return { project: shown(known.find((p) => p.id === at.id) ?? { id: at.id, canonical: whole } as ProjectRow) }
     },
     // Название и цвет; папка не переименовывается — на неё ссылаются чаты.
     "project.update": async (args) => {

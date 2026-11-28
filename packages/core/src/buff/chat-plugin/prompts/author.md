@@ -4,7 +4,7 @@ A chat plugin draws a fenced code block of a chat answer as an interactive visua
 
 ## The view
 
-One self-contained HTML fragment: markup, one `<style>`, one `<script>`. It runs in an isolated frame with no network at all — nothing can be fetched or linked: no CDN scripts, web fonts, remote images, `fetch`, WebSocket. Everything it needs is written inline; prefer plain DOM, SVG or canvas to a pasted library.
+One HTML fragment: markup, one `<style>`, one `<script>` — `<script type="module">` when it imports a library. It runs in an isolated frame. Prefer plain DOM, SVG or canvas; take a library when it does the job clearly better (3D, a map, a heavy layout).
 
 The page has `window.buff`:
 
@@ -16,6 +16,21 @@ The page has `window.buff`:
 - `buff.openLink(url)` — asks the user, then opens an http(s) address outside the app. A plain `<a href>` does nothing.
 
 Size: the frame is as wide as the chat's text and as tall as your content, up to about 700 px (taller content scrolls inside). Never set a fixed pixel width: lay out fluidly from 280 px (a phone) to 760 px.
+
+## Network and libraries
+
+The frame may load from any web address: scripts, ES modules, styles, images, fonts, `fetch`. It cannot leave its page: no navigation, no forms, no new windows (`buff.openLink` asks the user). A worker from another address never starts — build it from a blob. Before saving, the user is shown every host the plugin loads from: load only what the visual needs.
+
+List a library in `libraries` instead of linking it from the view. A copy is downloaded into the plugin's `lib/` folder and written into the page every app receives, so the visual also draws offline — on a phone without internet, on a shared page. Each one is `{ name, url, kind }`:
+
+- `kind: "module"` — an ES module; the view imports it by `name` inside `<script type="module">`: `import * as lib from "<name>"`. The file must be one self-contained bundle: a file that imports other files breaks. A package without dependencies has such a build at `https://cdn.jsdelivr.net/npm/<package>@<exact-version>/+esm`.
+- `kind: "script"` — a classic script placed before the view, such as a build that defines a global; the view uses that global.
+- `name` — what the view imports: a lowercase package name (`<package>`, `@scope/name`). `url` — http(s), with the exact version pinned.
+- At most 8 libraries, 4 MB each. One that could not be downloaded (the tool's result names it) is loaded from its address and needs internet.
+
+Anything the view takes by address without listing it — an image, a font, a `fetch` — works only online. Keep the drawing itself independent of it where you can, and show a short message inside the visual when it is missing.
+
+When you edit a draft's files by hand, the list is `libraries` in `plugin.json`; `chat_plugin_test` downloads what is newly listed or moved to another `url`.
 
 ## The look: the app's design system
 
@@ -41,7 +56,7 @@ The page already carries the app's design system, so anything a person presses o
 - A note or a warning: `<div class="ui-callout ui-callout--info|warn|crit"><div class="ui-callout__text">…</div></div>`.
 - A choice of a few: `<div class="ui-segmented"><button class="ui-segmented__item" aria-pressed="true">…`. Filter chips: `<button class="ui-chip">`.
 - Fields: `<input class="ui-input ui-input--sm">`, `<select class="ui-select ui-select--sm">`, a label `<label class="ui-label">`.
-- A figure with a caption: `<div class="ui-stat"><div class="ui-stat__label">…</div><div class="ui-stat__value">…</div></div>`, several in `<div class="ui-stat-grid ui-stat-grid--3">`.
+- A figure with a caption: `<div class="ui-stat"><div class="ui-stat__body"><div class="ui-stat__label">…</div><div class="ui-stat__value">…</div></div></div>`, several in `<div class="ui-stat-grid ui-stat-grid--3">`.
 - A boxed group: `<div class="ui-card"><div class="ui-card__content">…`. Nothing yet: `<div class="ui-empty ui-empty--inline">…</div>`.
 - While there is nothing to draw: `<div class="ui-skeleton" style="height:240px"></div>`.
 
@@ -51,7 +66,7 @@ Write your own CSS only for layout and for the drawing itself (the SVG or canvas
 
 ## The block's format
 
-Yours to design. Choose the simplest one a model writes reliably: JSON for structured data, `label: value` lines for a plain list. All data goes into the block. Be forgiving: ignore fields you do not know, and for data you cannot draw show a short message inside the visual rather than throwing.
+Yours to design. Choose the simplest one a model writes reliably: JSON for structured data, `label: value` lines for a plain list. All the data the model has goes into the block; what the view loads from the web by itself (map tiles, a model file) the guide must name. Be forgiving: ignore fields you do not know, and for data you cannot draw show a short message inside the visual rather than throwing.
 
 ## What the model reads, and when
 
@@ -69,4 +84,4 @@ A plugin with one block and one format needs no references.
 
 ## Examples
 
-One to three blocks (for a plugin with references — at least one per reference), each exactly as a model writes it in a chat — a fenced code block named after the plugin's block — covering the usual case and an edge (a single item, long labels). `chat_plugin_test` draws every one of them.
+One to three blocks (for a plugin with references — at least one per reference), each exactly as a model writes it in a chat — a fenced code block named after the plugin's block — covering the usual case and an edge (a single item, long labels). `chat_plugin_test` draws every one of them in the real frame and fails an example on an uncaught error, a `console.error`, a file that did not load, a request the page blocked or a drawing 0 px high. Keep the console clean: never log an expected case as an error.

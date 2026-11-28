@@ -642,6 +642,20 @@ export const extensions = {
   "Draws blocks: {blocks}": "Рисует блоки: {blocks}",
   "When it is needed: {description}": "Когда нужен: {description}",
   "Remove the chat plugin «{name}»": "Удалить плагин чатов «{name}»",
+  "Drafts — not saved yet": "Черновики — ещё не сохранены",
+  "Change with AI": "Изменить с ИИ",
+  "Throw away the draft «{name}»?": "Выбросить черновик «{name}»?",
+  "Only the draft goes; a saved plugin of the same name stays as it was.":
+    "Уходит только черновик; сохранённый плагин с тем же именем остаётся как был.",
+  "Change the chat plugin «{name}» ({id}).": "Измени плагин чатов «{name}» ({id}).",
+  "Loads from the network: {hosts}": "Загружает из сети: {hosts}",
+  "The plugin's libraries must be a list.": "Библиотеки плагина должны быть списком.",
+  "A plugin takes at most {count} libraries.": "У плагина может быть не больше {count} библиотек.",
+  "A library's name is what the view imports, for example three or d3: «{name}» is not.":
+    "Имя библиотеки — то, что импортирует вид, например three или d3; «{name}» не подходит.",
+  "The library «{name}» needs a web address to download it from.":
+    "Для библиотеки «{name}» нужен веб-адрес, откуда её скачать.",
+  "The library «{name}» is listed twice.": "Библиотека «{name}» указана дважды.",
   "The visual «{name}» is drawn in the window, on the web and on the phone.":
     "Визуализация «{name}» рисуется в окне, в вебе и на телефоне.",
   "Chat plugins": "Плагины чатов",

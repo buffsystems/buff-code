@@ -362,6 +362,7 @@ describe("BuffChatPlugin (#979)", () => {
     text: "",
     examples: [{ name: "week", block: "```funnel\nVisits: 100\nOrders: 7\n```" }],
     references: [] as { name: string; text: string }[],
+    libraries: [] as { name: string; url: string; kind: "module" | "script" }[],
   }
   const call = (progress: Array<Record<string, unknown>> = []) => ({
     sessionID: "ses_1",
@@ -371,39 +372,60 @@ describe("BuffChatPlugin (#979)", () => {
     progress: (update: Record<string, unknown>) => Effect.sync(() => void progress.push(update)),
   })
 
-  it.live("the model saves a plugin: in a project it is kept for that project only, and it is on at once", () =>
+  /** Черновик, затем сохранение: так модель доводит плагин до человека (#991). */
+  const drafted = (store: { tools: { draft: (input: typeof made) => Effect.Effect<string, unknown> } }, over = {}) =>
+    store.tools.draft({ ...made, ...over } as typeof made)
+
+  it.live("a draft is drawn at once but is not the model's skill until the person saves it", () =>
     Effect.gen(function* () {
-      const { rpc, store, personal } = yield* setup()
-      const text = yield* store.tools.save(made, call())
-      expect(text).toContain("this project only")
-      expect(text).toContain(path.join(personal, BuffChatPlugin.DIR, "funnel"))
+      const { rpc, store, user, personal, visuals } = yield* setup()
+      const text = yield* drafted(store)
+      expect(text).toContain("not saved yet")
+      expect(text).toContain(path.join(user, BuffChatPlugin.DIR, BuffChatPlugin.DRAFTS, "funnel"))
       expect(text).toContain("chat_plugin_test")
-      const { plugins } = yield* rpc.list()
-      expect(plugins.map((plugin) => [plugin.id, plugin.origin, plugin.enabled, plugin.examples])).toEqual([
-        ["funnel", "local", true, ["week"]],
+      expect((yield* rpc.list()).plugins.map((plugin) => [plugin.id, plugin.origin, plugin.enabled])).toEqual([
+        ["funnel", "draft", true],
       ])
+      expect(yield* visuals).toEqual([])
+      const saved = yield* store.tools.save({ id: "funnel" }, call())
+      expect(saved).toContain("this project only")
+      expect(saved).toContain(path.join(personal, BuffChatPlugin.DIR, "funnel"))
+      expect((yield* rpc.list()).plugins.map((plugin) => [plugin.id, plugin.origin, plugin.examples])).toEqual([
+        ["funnel", "local", ["week"]],
+      ])
+      expect((yield* visuals).map((skill) => String(skill.id))).toEqual(["visual-funnel"])
       expect(yield* store.system).toContain("Visuals in the chat")
+      const left = yield* Effect.promise(() =>
+        fs.readdir(path.join(user, BuffChatPlugin.DIR, BuffChatPlugin.DRAFTS)).catch(() => [] as string[]),
+      )
+      expect(left).toEqual([])
     }),
   )
 
-  it.live("outside a project a plugin is saved for all projects; saving again replaces it where it lives", () =>
+  it.live("a saved plugin is changed through a draft: the saved one stays until the person confirms", () =>
     Effect.gen(function* () {
       const { rpc, store, user } = yield* setup([], false)
-      expect(yield* store.tools.save(made, call())).toContain("all projects")
-      yield* store.tools.save(
-        { ...made, view: "<p>second</p>", examples: [{ name: "month", block: "```funnel\nA: 1\n```" }] },
-        call(),
-      )
+      yield* drafted(store)
+      expect(yield* store.tools.save({ id: "funnel" }, call())).toContain("all projects")
+      const opened = yield* store.tools.edit({ id: "funnel" })
+      expect(opened).toContain(path.join(user, BuffChatPlugin.DIR, BuffChatPlugin.DRAFTS, "funnel"))
+      expect(opened).toContain("view.html")
+      yield* drafted(store, { view: "<p>second</p>", examples: [{ name: "month", block: "```funnel\nA: 1\n```" }] })
+      // While it is edited, the chats draw the draft; the saved folder is as it was.
+      expect((yield* rpc.view({ id: "funnel" })).html).toBe("<p>second</p>")
+      expect(
+        yield* Effect.promise(() => fs.readFile(path.join(user, BuffChatPlugin.DIR, "funnel", "view.html"), "utf8")),
+      ).toBe(made.view)
+      yield* store.tools.save({ id: "funnel" }, call())
       const { plugins } = yield* rpc.list()
       expect(plugins.map((plugin) => [plugin.origin, plugin.examples])).toEqual([["user", ["month"]]])
-      expect((yield* rpc.view({ id: "funnel" })).html).toBe("<p>second</p>")
       expect(
         yield* Effect.promise(() => fs.readdir(path.join(user, BuffChatPlugin.DIR, "funnel", "examples"))),
       ).toEqual(["month.md"])
     }),
   )
 
-  it.live("a save is refused with the reason: bad files, a built-in's id, a block another plugin draws", () =>
+  it.live("a draft or a save is refused with the reason", () =>
     Effect.gen(function* () {
       const { store, user } = yield* setup([
         {
@@ -413,9 +435,9 @@ describe("BuffChatPlugin (#979)", () => {
       ])
       yield* put(user, "sales-map", files())
       const refusal = (over: Record<string, unknown>) =>
-        store.tools.save({ ...made, ...over } as typeof made, call()).pipe(
+        drafted(store, over).pipe(
           Effect.flip,
-          Effect.map((error) => error.message),
+          Effect.map((error) => (error as { message: string }).message),
         )
       expect(yield* refusal({ view: "" })).toContain("view is empty")
       expect(yield* refusal({ id: "charts" })).toContain("built-in")
@@ -425,25 +447,68 @@ describe("BuffChatPlugin (#979)", () => {
       expect(
         yield* refusal({ blocks: ["sales-map"], examples: [{ name: "a", block: "```sales-map\n1\n```" }] }),
       ).toContain("«sales-map»")
+      expect(
+        yield* refusal({ libraries: [{ name: "Bad Name", url: "https://x.example/a.js", kind: "module" }] }),
+      ).toContain("«Bad Name»")
+      const flip = <A,>(effect: Effect.Effect<A, { message: string }>) =>
+        effect.pipe(
+          Effect.flip,
+          Effect.map((error) => error.message),
+        )
+      expect(yield* flip(store.tools.save({ id: "funnel" }, call()))).toContain("no draft")
+      expect(yield* flip(store.tools.edit({ id: "charts" }))).toContain("built in")
+      expect(yield* flip(store.tools.edit({ id: "nope" }))).toContain("No saved chat plugin")
     }),
   )
 
-  it.live("a view that names web addresses is saved with a warning: they will never load", () =>
+  it.live("libraries are downloaded into the plugin and go to the app inside its page", () =>
     Effect.gen(function* () {
-      const { store } = yield* setup()
-      const text = yield* store.tools.save(
-        { ...made, view: '<script src="https://cdn.example.com/x.js"></script>' },
-        call(),
+      const server = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            port: 0,
+            fetch: (request) => {
+              const url = new URL(request.url)
+              if (url.pathname === "/mod.js") return new Response("export const answer = 42")
+              if (url.pathname === "/umd.js") return new Response("window.Lib = { v: 1 } // </script>")
+              return new Response("missing", { status: 404 })
+            },
+          }),
+        ),
+        (running) => Effect.promise(() => running.stop(true)),
       )
-      expect(text).toContain("Warning")
-      expect(text).toContain("https://cdn.example.com/x.js")
+      const base = `http://127.0.0.1:${server.port}`
+      const { rpc, store, user } = yield* setup()
+      const text = yield* drafted(store, {
+        libraries: [
+          { name: "answer", url: `${base}/mod.js`, kind: "module" },
+          { name: "lib", url: `${base}/umd.js`, kind: "script" },
+          { name: "gone", url: `${base}/gone.js`, kind: "module" },
+        ],
+      })
+      expect(text).toContain("Could not download")
+      expect(text).toContain("gone")
+      const folder = path.join(user, BuffChatPlugin.DIR, BuffChatPlugin.DRAFTS, "funnel", BuffChatPlugin.FILES.libraries)
+      expect((yield* Effect.promise(() => fs.readdir(folder))).map((name) => name.split("-")[0]).toSorted()).toEqual([
+        "answer",
+        "lib",
+      ])
+      const html = (yield* rpc.view({ id: "funnel" })).html
+      const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)![1]!) as {
+        imports: Record<string, string>
+      }
+      expect(Buffer.from(map.imports.answer!.split(",")[1]!, "base64").toString()).toBe("export const answer = 42")
+      // Not downloaded: the page loads it from the network.
+      expect(map.imports.gone).toBe(`${base}/gone.js`)
+      expect(html).toContain("<script>window.Lib = { v: 1 } // <\\/script></script>")
+      expect(html.endsWith(made.view)).toBe(true)
     }),
   )
 
   it.live("the test hands the examples to the app through the call's metadata and reports what the app drew", () =>
     Effect.gen(function* () {
       const { rpc, store } = yield* setup()
-      yield* store.tools.save(made, call())
+      yield* drafted(store)
       const progress: Array<Record<string, unknown>> = []
       const running = yield* Effect.forkChild(store.tools.test({ id: "funnel" }, call(progress)))
       yield* Effect.sleep("30 millis")
@@ -463,7 +528,7 @@ describe("BuffChatPlugin (#979)", () => {
   it.live("an error of the view comes back to the model; silence is not a pass", () =>
     Effect.gen(function* () {
       const { rpc, store } = yield* setup()
-      yield* store.tools.save(made, call())
+      yield* drafted(store)
       const running = yield* Effect.forkChild(store.tools.test({ id: "funnel" }, call()))
       yield* Effect.sleep("30 millis")
       yield* rpc.report({ session: "ses_1", call: "call_1", example: "week", ok: false, error: "x is not defined" })
@@ -474,10 +539,17 @@ describe("BuffChatPlugin (#979)", () => {
     }),
   )
 
-  it.live("the model removes only the person's own plugins", () =>
+  it.live("the model throws a draft away, removes only the person's own plugins", () =>
     Effect.gen(function* () {
       const { rpc, store } = yield* setup([{ id: "charts", files: files() }])
-      yield* store.tools.save(made, call())
+      yield* drafted(store)
+      yield* store.tools.save({ id: "funnel" }, call())
+      yield* store.tools.edit({ id: "funnel" })
+      expect(yield* store.tools.remove({ id: "funnel" }, call())).toContain("thrown away")
+      expect((yield* rpc.list()).plugins.map((plugin) => [plugin.id, plugin.origin])).toEqual([
+        ["charts", "builtin"],
+        ["funnel", "local"],
+      ])
       expect(yield* store.tools.remove({ id: "funnel" }, call())).toContain("Removed")
       expect((yield* rpc.list()).plugins.map((plugin) => plugin.id)).toEqual(["charts"])
       const refusal = yield* store.tools.remove({ id: "charts" }, call()).pipe(Effect.flip)
@@ -491,7 +563,9 @@ describe("BuffChatPlugin (#979)", () => {
       yield* put(user, "sales-map", files())
       yield* put(user, "no-view", files({ "view.html": undefined }))
       yield* rpc.enable({ id: "sales-map", enabled: false })
+      yield* drafted(store)
       const text = yield* store.tools.list()
+      expect(text).toContain("funnel — «Funnel», blocks: funnel; a DRAFT, not saved yet; on.")
       expect(text).toContain("sales-map — «Sales map», blocks: sales-map; all projects; switched off by the user")
       expect(text).toContain("no-view")
       expect(text).toContain("BROKEN")

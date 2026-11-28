@@ -1,0 +1,9 @@
+{
+  "name": "Visual",
+  "description": "A free-form visual drawn in place inside the answer: a diagram or scheme, a process or flow of steps, a timeline, cards, a side-by-side comparison, an annotated explainer, a small interactive widget (tabs, a switch, a calculator, a checklist). Use when the user asks to visualise, illustrate, lay out or design something right in the chat — \"draw a diagram\", \"show it visually\", \"make cards\", \"make a timeline\", \"lay it out nicely\" — or when an explanation has structure (stages, parts and their links, options against criteria) that reads better as a picture than as paragraphs. Not for charts of numbers — those are the `chart` block — and not for a file the user wants to keep.",
+  "labels": {
+    "ru": { "name": "Визуализация", "summary": "Схемы, карточки, сравнения, таймлайны и небольшие интерактивные виджеты прямо в ответе." },
+    "en": { "name": "Visual", "summary": "Diagrams, cards, comparisons, timelines and small interactive widgets drawn right in the answer." }
+  },
+  "blocks": ["visual"]
+}
