@@ -46,6 +46,7 @@ const Id = Schema.String.annotate({ description: "The plugin's id" })
 export const DraftInput = Schema.Struct({
   id: Id,
   name: Schema.String.annotate({ description: "The plugin's name for the user" }),
+  summary: Schema.String.annotate({ description: "One line for the user: what the visual shows" }),
   description: Schema.String.annotate({ description: "When the visual is needed" }),
   blocks: Schema.Array(Schema.String).annotate({ description: "Names of the code blocks it draws" }),
   view: Schema.String.annotate({ description: "The whole page fragment that draws the block" }),

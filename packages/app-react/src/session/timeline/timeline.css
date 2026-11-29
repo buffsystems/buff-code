@@ -268,6 +268,16 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* The person's message as Markdown (#1002): its blocks space it, not the source's breaks. */
+  .timeline-user__text .timeline-user__markdown {
+    white-space: normal;
+  }
+  .timeline-user__markdown > :first-child {
+    margin-top: 0;
+  }
+  .timeline-user__markdown > :last-child {
+    margin-bottom: 0;
+  }
   .timeline-user__text [data-highlight] {
     color: var(--primary);
   }

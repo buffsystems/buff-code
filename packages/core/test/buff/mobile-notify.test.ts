@@ -23,3 +23,37 @@ describe("machine notices", () => {
     expect(["question", "failed"].map((k) => machineNotice(k as "question", { id: "s", title: "", project: "" }, { id: "M", name: "l" }, 7).type)).toEqual(["bc_question", "bc_error"])
   })
 })
+
+// #1005: a phone hears when the person is needed or the work is over — not of every helper's end
+// nor of every iteration of a goal.
+describe("when a notice goes", () => {
+  test("a helper's end is not told; its question or permission is, in the chat that called it", async () => {
+    const { noticeTarget } = await import("../../src/buff/mobile/notify")
+    const helper = { id: "child", parentID: "parent" }
+    expect(noticeTarget("done", helper, undefined)).toBeNull()
+    expect(noticeTarget("failed", helper, undefined)).toBeNull()
+    expect(noticeTarget("question", helper, undefined)).toBe("parent")
+    expect(noticeTarget("permission", helper, undefined)).toBe("parent")
+    expect(noticeTarget("done", { id: "s" }, undefined)).toBe("s")
+  })
+
+  test("a turn of a goal still at work is not told; the goal reached or stopped is", async () => {
+    const { noticeTarget, goalNoticeOf } = await import("../../src/buff/mobile/notify")
+    expect(noticeTarget("done", { id: "s" }, "active")).toBeNull()
+    expect(noticeTarget("done", { id: "s" }, "checking")).toBeNull()
+    expect(noticeTarget("done", { id: "s" }, "complete")).toBe("s")
+    expect(noticeTarget("question", { id: "s" }, "active")).toBe("s")
+    expect(goalNoticeOf("active", "complete")).toBe("goal-reached")
+    expect(goalNoticeOf("checking", "paused")).toBe("goal-paused")
+    expect(goalNoticeOf("paused", "paused")).toBeNull()
+    expect(goalNoticeOf("active", undefined)).toBeNull()
+    expect(goalNoticeOf(undefined, "active")).toBeNull()
+    expect(machineNotice("goal-reached", { id: "s", title: "Т", project: "" }, { id: "M", name: "l" }, 7)).toMatchObject({
+      title: "Цель достигнута",
+      type: "bc_turn_complete",
+    })
+    expect(machineNotice("goal-paused", { id: "s", title: "Т", project: "" }, { id: "M", name: "l" }, 7).title).toBe(
+      "Цель на паузе",
+    )
+  })
+})

@@ -7,7 +7,7 @@ import { t } from "./locale"
 
 /**
  * Цель сессии в консоли (#463): строка «Цель · итерация N · состояние: текст» с причиной над
- * полем ввода и команды «пауза», «продолжить», «сбросить». Ставится `/goal <текст>`.
+ * полем ввода и команды «задача» (#1004), «пауза», «продолжить», «сбросить». Ставится `/goal <текст>`.
  */
 
 function Line(props: { context: Context; sessionID: string }) {
@@ -36,7 +36,7 @@ function Line(props: { context: Context; sessionID: string }) {
       {(value) => (
         <box paddingLeft={2} paddingRight={2} flexDirection="column">
           <text fg={value().status === "paused" ? theme().feedback.warning.base : theme().muted}>
-            ◎ {BuffGoal.line(value(), t)} · {t("ctrl+p — pause, resume, reset")}
+            ◎ {BuffGoal.line(value(), t)} · {t("ctrl+p — task, pause, resume, reset")}
           </text>
           <Show when={value().reason}>
             <text fg={theme().muted}> {t(value().reason ?? "")}</text>
@@ -63,9 +63,29 @@ function Commands(props: { context: Context }) {
       (cause: unknown) => context.ui.toast.show({ message: failureMessage(cause, t("Failed.")), variant: "error" }),
     )
   }
+  // #1004: the goal's whole task, as the person set it — the line above the prompt holds its start.
+  const task = () => {
+    const id = session()
+    if (!id) return context.ui.toast.show({ message: t("Open a chat with a goal."), variant: "info" })
+    void rpc.get({ session: id }, at()).then(
+      (result) => {
+        if (!result.goal) return context.ui.toast.show({ message: t("Open a chat with a goal."), variant: "info" })
+        void context.ui.dialog.alert({ title: t("The goal's task"), message: result.goal.text })
+        context.ui.dialog.set({ size: "large", centered: true })
+      },
+      (cause: unknown) => context.ui.toast.show({ message: failureMessage(cause, t("Failed.")), variant: "error" }),
+    )
+  }
   context.keymap.layer(() => ({
     mode: "global",
     commands: [
+      {
+        id: "buff.goal.task",
+        title: t("Buff: goal — task"),
+        group: "Buff",
+        palette: true as const,
+        run: task,
+      },
       {
         id: "buff.goal.pause",
         title: t("Buff: goal — pause"),

@@ -18,7 +18,7 @@ import { mobileApi, type Call, type Fetch, type MobileApi, type Terminals } from
 import { machineOf } from "./mobile/api-machine.js"
 import { liveText } from "./mobile/live-text.js"
 import { lookupHome, type SignedIn } from "./mobile/home.js"
-import { machineNotice, noticeKindOf, type NoticeKind } from "./mobile/notify.js"
+import { goalNoticeOf, machineNotice, noticeKindOf, noticeTarget, type NoticeKind } from "./mobile/notify.js"
 import { fileStore } from "./mobile/store.js"
 import { prefsFile, readPrefs } from "./model-prefs.js"
 import { BuffLocale } from "./locale.js"
@@ -184,6 +184,9 @@ const postJson = async (url: string, body: object) => {
 // События сессии частые (дельты текста, шаги инструментов): телефону — снимок не чаще раза в 300 мс.
 const SETTLE_MS = 300
 
+/** The goal of a session changed (#711): its bus event, as the RPC names it. */
+const GOAL_CHANGED = "rpc.buff.goal.changed"
+
 /** Публичные ссылки (#816) в службе телефона: ответы зрителю шлюза и команды телефона `shares.*`. */
 export interface ShareBridge {
   serve(op: string, args: unknown): Promise<Reply>
@@ -210,7 +213,21 @@ const make = Effect.gen(function* () {
   let api: MobileApi | null = null
   let loop: Call | null = null
   // Уведомления телефонам (#636): по сессии и виду — не чаще раза в минуту; смотрящему — нет.
+  // Когда (#1005): нужен человек или работа кончилась — не конец помощника и не итерация цели.
   const told = new Map<string, number>()
+  // Цель каждой сессии, как о ней сказала шина: её ход — итерация, пока цель в работе.
+  const goals = new Map<string, string>()
+  // A goal reached or stopped is told once, as it stops working (#1005).
+  const goalChanged = (data: unknown) => {
+    const { session, goal } = (data ?? {}) as { session?: unknown; goal?: { status?: unknown } }
+    if (typeof session !== "string") return
+    const before = goals.get(session)
+    const after = typeof goal?.status === "string" ? goal.status : undefined
+    if (after === undefined) goals.delete(session)
+    else goals.set(session, after)
+    const kind = goalNoticeOf(before, after)
+    if (kind) notice(kind, session)
+  }
   const notice = (kind: NoticeKind, session: string) => {
     const a = agent
     const call = loop
@@ -219,12 +236,19 @@ const make = Effect.gen(function* () {
     if (!a?.id || !call || now - (told.get(key) ?? -Infinity) < 60) return
     told.set(key, now)
     for (const [k, at] of told) if (now - at >= 60) told.delete(k)
-    void call("GET", `/api/session/${session}`)
-      .then((got) => {
-        const data = (got as { data?: { title?: unknown; projectID?: unknown } } | null)?.data
-        const text = (v: unknown) => (typeof v === "string" ? v : "")
-        const message = machineNotice(kind, { id: session, title: text(data?.title), project: text(data?.projectID) }, { id: a.id!, name: os.hostname() }, now)
-        return a.notify(message, (device) => watches.of(session).includes(device))
+    const text = (v: unknown) => (typeof v === "string" ? v : "")
+    const read = (id: string) =>
+      call("GET", `/api/session/${id}`).then(
+        (got) => (got as { data?: { title?: unknown; projectID?: unknown; parentID?: unknown } } | null)?.data,
+      )
+    void read(session)
+      .then(async (data) => {
+        const parentID = text(data?.parentID)
+        const target = noticeTarget(kind, { id: session, ...(parentID ? { parentID } : {}) }, goals.get(session))
+        if (target === null) return
+        const shown = target === session ? data : await read(target)
+        const message = machineNotice(kind, { id: target, title: text(shown?.title), project: text(shown?.projectID) }, { id: a.id!, name: os.hostname() }, now)
+        return a.notify(message, (device) => watches.of(target).includes(device))
       })
       .catch((err: unknown) => log.warn("mobile: notice not sent", { session, kind, err: String(err) }))
   }
@@ -380,6 +404,7 @@ const make = Effect.gen(function* () {
               Stream.runForEach((event) =>
                 Effect.sync(() => {
                   live.event(event.type, event.data)
+                  if (event.type === GOAL_CHANGED) return goalChanged(event.data)
                   const session = sessionOf(event.data) ?? sessionOf((event.data as { form?: unknown } | null)?.form)
                   if (!session) return
                   changed(session)

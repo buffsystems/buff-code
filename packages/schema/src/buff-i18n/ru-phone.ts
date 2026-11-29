@@ -101,6 +101,8 @@ export const phone = {
   "The agent asked a question": "Агент задал вопрос",
   "The turn is done": "Ход завершён",
   "The chat failed": "Ошибка в чате",
+  "The goal is reached": "Цель достигнута",
+  "The goal is paused": "Цель на паузе",
   // #929: отказы, что раньше шли только по-английски.
   "Not available from the phone: {op}": "Недоступно с телефона: {op}",
   "Public links are not served by this machine": "Эта машина не обслуживает публичные ссылки",

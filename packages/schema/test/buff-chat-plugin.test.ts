@@ -192,10 +192,28 @@ describe("what a visual tells the model", () => {
   })
 })
 
+// A plugin the model made shows people its own line, not the model's «when to use it» (prod 0.28 check).
+describe("the line for people", () => {
+  test("is read from the file, trimmed; a label of the person's language still wins", () => {
+    const read = BuffChatPlugin.manifestOf(
+      manifest({ summary: " Sales by region ", labels: { ru: { summary: "Продажи по регионам" } } }),
+    )
+    if (!("manifest" in read)) throw new Error("no manifest")
+    expect(read.manifest.summary).toBe("Sales by region")
+    const entry = { ...read.manifest, id: "charts" }
+    expect(BuffChatPlugin.localized(entry, "en").description).toBe("Sales by region")
+    expect(BuffChatPlugin.localized(entry, "ru").description).toBe("Продажи по регионам")
+    expect(BuffChatPlugin.manifestOf(manifest({ summary: 7 }))).toEqual({
+      manifest: { name: "Charts", description: "Draws charts from numbers", blocks: ["chart"] },
+    })
+  })
+})
+
 describe("a plugin the model saves", () => {
   const input = {
     id: "sales-map",
     name: "Sales map",
+    summary: "Sales by region on a map",
     description: "Shows sales on a map",
     blocks: ["sales-map"],
     view: "<div id=map></div>",
@@ -207,7 +225,7 @@ describe("a plugin the model saves", () => {
     expect(BuffChatPlugin.folderOf(input)).toEqual({
       files: {
         "plugin.json": JSON.stringify(
-          { name: "Sales map", description: "Shows sales on a map", blocks: ["sales-map"] },
+          { name: "Sales map", summary: "Sales by region on a map", description: "Shows sales on a map", blocks: ["sales-map"] },
           null,
           2,
         ),

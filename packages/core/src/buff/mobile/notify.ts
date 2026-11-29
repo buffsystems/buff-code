@@ -5,7 +5,7 @@
 import type { PushMessage } from "@buff/mobile-protocol"
 import { BuffLocale } from "../locale.js"
 
-export type NoticeKind = "permission" | "question" | "done" | "failed"
+export type NoticeKind = "permission" | "question" | "done" | "failed" | "goal-reached" | "goal-paused"
 
 /** Событие шины — в вид уведомления; остальные события телефону не сообщаются. */
 export function noticeKindOf(type: string): NoticeKind | null {
@@ -21,6 +21,8 @@ const TITLE: Record<NoticeKind, string> = {
   question: "The agent asked a question",
   done: "The turn is done",
   failed: "The chat failed",
+  "goal-reached": "The goal is reached",
+  "goal-paused": "The goal is paused",
 }
 
 // Типы — те же, что у кабинета (bc_*): телефон по ним рисует значок и группу.
@@ -29,6 +31,35 @@ const TYPE: Record<NoticeKind, string> = {
   question: "bc_question",
   done: "bc_turn_complete",
   failed: "bc_error",
+  "goal-reached": "bc_turn_complete",
+  "goal-paused": "bc_error",
+}
+
+/** A goal at work: its turns follow one another until it is reached or stopped. */
+const WORKING = new Set(["active", "checking"])
+
+/**
+ * Which chat a notice speaks of, or none (#1005): the phone hears when the person is needed or
+ * the work is over. A helper's (subagent's) end is its caller's business, not the person's; its
+ * question or permission is answered in the chat that called it. A turn of a goal still at work
+ * is one of its iterations — the goal itself tells when it is reached or stopped.
+ */
+export function noticeTarget(
+  kind: NoticeKind,
+  session: { id: string; parentID?: string },
+  goal: string | undefined,
+): string | null {
+  if (session.parentID) return kind === "permission" || kind === "question" ? session.parentID : null
+  if ((kind === "done" || kind === "failed") && goal !== undefined && WORKING.has(goal)) return null
+  return session.id
+}
+
+/** A goal that stopped working: reached, or paused (by a failed turn or the person). */
+export function goalNoticeOf(before: string | undefined, after: string | undefined): NoticeKind | null {
+  if (before === undefined || !WORKING.has(before)) return null
+  if (after === "complete") return "goal-reached"
+  if (after === "paused") return "goal-paused"
+  return null
 }
 
 export function machineNotice(

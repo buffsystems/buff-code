@@ -3,7 +3,8 @@ Write the draft of a chat plugin: a visual drawn in the user's chats in place of
 Call it after `chat_plugin_guide` and after the user agreed to what the visual should show — for a new plugin, or to rewrite a draft whole. To change a plugin that is already saved, call `chat_plugin_edit` instead: it gives you the saved files to edit. Then run `chat_plugin_test`.
 
 - id: the plugin's folder name (lowercase Latin letters, digits, hyphen); not a built-in plugin's id.
-- name, description: for the user and for the model that decides when to use it — the description is always in the prompt, so it says what the visual shows and when to use it, in at most 800 characters; the user's language.
+- name, summary: for the user, in the user's language — the summary is the one line they read in Settings: what the visual shows, in at most 200 characters; not when to use it, nothing addressed to a model.
+- description: for the model that decides when to use it, never shown to the user — it is always in the prompt, so it says what the visual shows and when to use it, in at most 800 characters; the user's language.
 - blocks: names of the code blocks it draws — specific lowercase words (`sales-funnel`), never a programming language's name, never a block another plugin draws.
 - view: the whole page fragment.
 - guide: how a model writes the block; loaded by the model only when it draws one.

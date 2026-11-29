@@ -355,6 +355,7 @@ describe("BuffChatPlugin (#979)", () => {
   const made = {
     id: "funnel",
     name: "Funnel",
+    summary: "Visits down to orders, stage by stage",
     description: "Shows a sales funnel",
     blocks: ["funnel"],
     view: "<div id=f></div><script>buff.onBlock(() => {})</script>",
@@ -386,6 +387,9 @@ describe("BuffChatPlugin (#979)", () => {
       expect((yield* rpc.list()).plugins.map((plugin) => [plugin.id, plugin.origin, plugin.enabled])).toEqual([
         ["funnel", "draft", true],
       ])
+      // The person reads the plugin's own line, not the model's «when to use it» (prod 0.28 check).
+      const listed = (yield* rpc.list()).plugins[0]!
+      expect(BuffChatPlugin.localized(listed, "en").description).toBe("Visits down to orders, stage by stage")
       expect(yield* visuals).toEqual([])
       const saved = yield* store.tools.save({ id: "funnel" }, call())
       expect(saved).toContain("this project only")

@@ -14,6 +14,7 @@ import { useState, type ReactNode } from "react"
 import { useI18n } from "../../../i18n/provider"
 import { useTimeline } from "../context"
 import { MessageActionButton, useCopied, writeClipboard } from "./text"
+import { Markdown } from "../markdown/markdown"
 
 function AttachmentCard(props: { title: string; hover?: string; onClick?: () => void; children: ReactNode }) {
   return (
@@ -105,6 +106,17 @@ function HighlightedText(props: { text: string; files: PromptFileAttachment[]; a
   )
 }
 
+/**
+ * The person's own line breaks, kept as Markdown reads it (#1002): a single break becomes a hard
+ * one; code fences are left as written.
+ */
+export function withBreaks(text: string): string {
+  return text
+    .split(/(^```[\s\S]*?^```[^\n]*$)/m)
+    .map((part, i) => (i % 2 ? part : part.replace(/([^\n])\n(?=[^\n])/g, "$1  \n")))
+    .join("")
+}
+
 /** A prompt as sent: its text with mentions, attachments, comments, and who it went to. */
 export function UserMessage(props: {
   sessionID: string
@@ -139,7 +151,16 @@ export function UserMessage(props: {
             data-comments={props.comments.length > 0 ? "true" : undefined}
             className="timeline-user__text"
           >
-            <HighlightedText text={props.text} files={inlineFiles} agents={props.message.agents ?? []} />
+            {/* Markdown like an answer (#1002); a prompt with mentions keeps them highlighted. */}
+            {inlineFiles.length || props.message.agents?.length ? (
+              <HighlightedText text={props.text} files={inlineFiles} agents={props.message.agents ?? []} />
+            ) : (
+              <Markdown
+                className="timeline-user__markdown"
+                text={withBreaks(props.text)}
+                cacheKey={`user:${props.message.id}`}
+              />
+            )}
             {props.comments.length > 0 && <Comments comments={props.comments} bounded />}
           </div>
         </div>

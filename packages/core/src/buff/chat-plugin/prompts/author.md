@@ -78,6 +78,8 @@ A plugin costs the model's context like a skill does — in three steps, so writ
 
 A plugin with one block and one format needs no references.
 
+The user reads none of these: in Settings they see the plugin's name and its `summary` — one line in their language saying what the visual shows, at most 200 characters, with no "use it when". When you edit a draft's files by hand, it is `summary` in `plugin.json`; add it if it is missing.
+
 ## Console text (optional)
 
 `text`: a script that defines `function text(data, options)` returning a string — what the console shows in place of the visual. `data` is the block's text, `options.width` the columns available. Plain JavaScript: no DOM, no I/O.

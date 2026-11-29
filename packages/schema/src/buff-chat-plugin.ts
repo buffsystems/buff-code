@@ -90,6 +90,8 @@ export type Library = typeof Library.Type
 
 export const Manifest = Schema.Struct({
   name: Schema.String,
+  /** Строка для людей — что показывает визуал, на языке человека; подписи его языка важнее. */
+  summary: Schema.optional(Schema.String),
   description: Schema.String,
   /** По языку («ru», «en»): имя и строка для людей. */
   labels: Labels,
@@ -104,6 +106,8 @@ export const Entry = Schema.Struct({
   /** Имя папки плагина. */
   id: Schema.String,
   name: Schema.String,
+  /** Строка для людей, если плагин её дал. */
+  summary: Schema.optional(Schema.String),
   description: Schema.String,
   /** По языку: имя и строка для людей — если плагин их дал. */
   labels: Labels,
@@ -280,13 +284,18 @@ function labelsOf(value: unknown): Record<string, Label> | undefined {
  * Плагин, как его показывают человеку на его языке: имя и строка «что это» из подписей —
  * точного языка («pt-BR»), затем его основы («pt»); чего нет — остаётся как в описании.
  */
-export function localized<T extends { name: string; description: string; labels?: Readonly<Record<string, Label>> | undefined }>(
-  entry: T,
-  locale: string,
-): T {
+export function localized<
+  T extends {
+    name: string
+    summary?: string | undefined
+    description: string
+    labels?: Readonly<Record<string, Label>> | undefined
+  },
+>(entry: T, locale: string): T {
   const label = entry.labels?.[locale] ?? entry.labels?.[locale.split("-")[0] ?? ""]
-  if (!label) return entry
-  return { ...entry, name: label.name ?? entry.name, description: label.summary ?? entry.description }
+  // Без подписи языка — строка для людей, если она есть: описание обращено к модели.
+  if (!label) return entry.summary ? { ...entry, description: entry.summary } : entry
+  return { ...entry, name: label.name ?? entry.name, description: label.summary ?? entry.summary ?? entry.description }
 }
 
 export function manifestOf(
@@ -296,6 +305,7 @@ export function manifestOf(
   const parsed = parse(text)
   if (!isRecord(parsed)) return { problem: t("The plugin description is not a JSON object.") }
   const name = typeof parsed.name === "string" ? parsed.name.trim() : ""
+  const summary = typeof parsed.summary === "string" ? parsed.summary.trim().slice(0, LIMITS.labelChars) : ""
   const description = typeof parsed.description === "string" ? parsed.description.trim() : ""
   if (!name) return { problem: t("The plugin has no name.") }
   if (!description) return { problem: t("Describe when the plugin is needed: the model decides by the description.") }
@@ -320,6 +330,7 @@ export function manifestOf(
   return {
     manifest: {
       name,
+      ...(summary ? { summary } : {}),
       description,
       ...(labels ? { labels } : {}),
       blocks,
@@ -362,6 +373,8 @@ function librariesOf(
 export interface SaveInput {
   readonly id: string
   readonly name: string
+  /** Строка для людей на их языке; пусто — её нет. */
+  readonly summary?: string
   readonly description: string
   readonly blocks: readonly string[]
   readonly view: string
@@ -381,6 +394,7 @@ export function folderOf(input: SaveInput): { readonly files: Record<string, str
   if (id) return { problem: id }
   const manifest = {
     name: input.name.trim(),
+    ...(input.summary?.trim() ? { summary: input.summary.trim() } : {}),
     description: input.description.trim(),
     blocks: [...input.blocks],
     ...(input.libraries?.length ? { libraries: input.libraries } : {}),
