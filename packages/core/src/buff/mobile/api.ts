@@ -6,6 +6,7 @@ import os from "node:os"
 import type { DeviceRecord, Reply } from "@buff/mobile-protocol"
 import { BuffSchedule } from "@opencode/schema/buff-schedule"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
+import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import type { BuffGoal } from "@opencode/schema/buff-goal"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { BuffPermissionMode } from "@opencode/schema/buff-permission-mode"
@@ -789,7 +790,10 @@ export function mobileApi(
       return {
         commands: [
           ...commands.map((c) => ({ name: c.name, description: c.description ?? "", source: "builtin" })),
-          ...skills.map((k) => ({ name: k.name, id: k.id, description: k.description ?? "", source: "skill" })),
+          // Навык плагина чата — подсказка модели, как рисовать его блок, а не навык человека (#1013).
+          ...skills
+            .filter((k) => !BuffChatPlugin.isPluginSkill(k.id))
+            .map((k) => ({ name: k.name, id: k.id, description: k.description ?? "", source: "skill" })),
         ],
       }
     },
