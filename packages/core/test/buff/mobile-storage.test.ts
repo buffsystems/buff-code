@@ -43,7 +43,7 @@ async function rig(options: { cloud?: boolean; uploadMaxBytes?: number; artifact
     if (route === "/api/rpc/buff.artifacts/list") return { output: { items: options.artifacts?.(home) ?? [], next: 2 } }
     return { data: {} }
   }
-  const limits = { uploadMaxBytes: options.uploadMaxBytes ?? 1000, memoryMaxChars: 500, mcpServersMax: 3 }
+  const limits = { uploadMaxBytes: options.uploadMaxBytes ?? 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 }
   const api = mobileApi(call, undefined, { machine: { home, cloud: options.cloud ?? true, limits } })
   const run = (op: string, args: Record<string, unknown> = {}) =>
     api.run(record, op, { lang: "en", ...args }) as Promise<Record<string, unknown>>

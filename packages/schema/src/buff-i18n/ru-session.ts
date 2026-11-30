@@ -248,6 +248,9 @@ export const session = {
   // #1004: the goal's whole task, opened from its bar.
   Task: "Задача",
   "The goal's task": "Задача цели",
+  // #1020: the last check's comment folds to two lines.
+  "Expand the comment": "Развернуть комментарий",
+  "Collapse the comment": "Свернуть комментарий",
   "The rules of this chat are not set by a mode.": "Правила этого чата заданы не режимом.",
   "Permission mode": "Режим разрешений",
   "Could not change the mode.": "Не удалось сменить режим.",

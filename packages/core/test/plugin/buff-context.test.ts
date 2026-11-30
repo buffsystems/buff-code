@@ -8,6 +8,7 @@ import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
 import { Rpc } from "@opencode/core/rpc"
 import { BuffWorkContext } from "@opencode/core/buff/context"
+import { BuffLogin } from "@opencode/core/buff/login"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayerWithMcp as PluginTestLayer } from "./fixture"
 
@@ -76,6 +77,55 @@ describe("BuffWorkContext (#391)", () => {
       expect(error).toMatchObject({ type: "signed_out" })
       expect(String((error as { message?: string }).message)).toContain("Вход в Buff не выполнен")
     }),
+  )
+
+  // #1015: buff.systems no longer serves organisations — a company sign-in made there ends.
+  it.live("a sign-in the backend ended is removed, and the person is told why once", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          port: 0,
+          fetch: () =>
+            Response.json(
+              {
+                ok: false,
+                error: "Организации на buff.systems больше не обслуживаются — подключите свой сервер Buff (CE/EE)",
+              },
+              { status: 403 },
+            ),
+        }),
+      ),
+      (server) =>
+        Effect.gen(function* () {
+          const credentials = yield* Credential.Service
+          yield* credentials.create({
+            integrationID: Integration.ID.make("buff"),
+            value: Credential.OAuth.make({
+              type: "oauth",
+              methodID: Integration.MethodID.make("device"),
+              access: "dev-access",
+              refresh: "e30.e30.sig",
+              expires: 0,
+              metadata: { connector: server.url.origin, deviceID: "dev_1", login: "ivan", org: "acme" },
+            }),
+          })
+          const login = yield* PluginHost.make(yield* Plugin.Service, "buff.login")
+          yield* login.storage.set(BuffLogin.deviceSlot("dev_1"), { deviceKey: BuffLogin.newDeviceKey().deviceKey })
+          yield* BuffLogin.Plugin.effect(login)
+          yield* addPlugin()
+          const rpc = yield* client()
+          const first = yield* rpc.options().pipe(Effect.flip)
+          expect(first).toMatchObject({
+            type: "unreachable",
+            message: "Организации на buff.systems больше не обслуживаются — подключите свой сервер Buff (CE/EE)",
+          })
+          expect(yield* credentials.list(Integration.ID.make("buff"))).toEqual([])
+          expect(yield* login.storage.get(BuffLogin.deviceSlot("dev_1"))).toBeUndefined()
+          // Said once: afterwards it is an ordinary «not signed in», and a new sign-in is offered.
+          expect(yield* rpc.options().pipe(Effect.flip)).toMatchObject({ type: "signed_out" })
+        }),
+      (server) => Effect.promise(() => server.stop(true)),
+    ),
   )
 
   it.live("the choices come through the connector, read with the developer's own token", () =>

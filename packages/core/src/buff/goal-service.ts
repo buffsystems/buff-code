@@ -3,6 +3,7 @@ export * as BuffGoalService from "./goal-service.js"
 import { Context, Effect, Layer, Schema, Stream } from "effect"
 import type { Scope } from "effect"
 import { BuffGoal } from "@opencode/schema/buff-goal"
+import type { PromptInput } from "@opencode/schema/prompt-input"
 import type { SessionError } from "@opencode/schema/session-error"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Bus } from "../bus.js"
@@ -40,14 +41,19 @@ const make = Effect.gen(function* () {
       remove: (session) => run(kv.remove(key(session))).then(() => undefined),
     },
     // Служебная отметка «Цель», а не сообщение человека: будит модель, человек видит её свёрнутой.
-    // Причина итерации после упавшего хода (#929) — в отметке: телефон скажет её на своём языке.
+    // Без `summary` (первый ход, #1019) — без подписи: экраны её не показывают, за неё говорит
+    // сообщение человека `/goal …`. Причина итерации после упавшего хода (#929) — в отметке.
     prompt: (session, text, summary, note) =>
       run(
         sessions.synthetic({
           sessionID: id(session),
           text,
-          description: BuffLocale.t("Goal"),
-          metadata: { source: "buff-goal", summary, ...(note ? { iteration: note.iteration, cause: note.cause } : {}) },
+          ...(summary ? { description: BuffLocale.t("Goal") } : {}),
+          metadata: {
+            source: "buff-goal",
+            ...(summary ? { summary } : {}),
+            ...(note ? { iteration: note.iteration, cause: note.cause } : {}),
+          },
         }),
       ).then(() => undefined),
     generate: (session, prompt) => run(sessions.generate({ sessionID: id(session), prompt })),
@@ -110,6 +116,20 @@ const make = Effect.gen(function* () {
       ),
     )
 
+  /**
+   * `/goal …` — сообщение человека (#1019): в ленте его словами, как набрано, с вложениями; ход
+   * не будит — его начинает цель. Модель видит его перед своим первым указанием.
+   */
+  const said = (session: string, prompt: PromptInput.Prompt) =>
+    run(
+      sessions.prompt({
+        sessionID: id(session),
+        ...prompt,
+        text: `/goal ${prompt.text.trim()}`,
+        resume: false,
+      }),
+    ).then(() => undefined)
+
   /** Сессия, начатая с `/goal`, без названия — называется целью, чтобы её было видно в списке. */
   const name = (session: string, text: string) =>
     run(sessions.get(id(session))).then(
@@ -120,6 +140,7 @@ const make = Effect.gen(function* () {
   return {
     runner,
     remember,
+    said,
     name,
     listen: (listener: (session: string, goal: BuffGoal.Goal | undefined) => void) => {
       listeners.add(listener)

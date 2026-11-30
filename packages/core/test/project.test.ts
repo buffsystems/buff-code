@@ -92,12 +92,14 @@ describe("Project.update", () => {
         yield* project.update({
           projectID: id,
           name: "Updated",
+          description: "A site for the coffee shop",
           icon: { color: "blue", override: "data:image/png;base64,test" },
           commands: { start: "bun install" },
         }),
       ).toMatchObject({
         id,
         name: "Updated",
+        description: "A site for the coffee shop",
         icon: { color: "blue", override: "data:image/png;base64,test" },
         commands: { start: "bun install" },
       })
@@ -106,6 +108,7 @@ describe("Project.update", () => {
         yield* project.update({
           projectID: id,
           name: "",
+          description: "",
           icon: { color: "", override: "" },
           commands: { start: "" },
         }),

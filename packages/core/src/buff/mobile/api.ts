@@ -12,11 +12,12 @@ import { BuffPermissionMode } from "@opencode/schema/buff-permission-mode"
 import { inLanguage, phoneRefusal } from "./refusal.js"
 import { explain, failedTurn } from "./failure.js"
 import { data, rpc, str, type Kit, type Machine, type ProjectRow } from "./api-kit.js"
-import { machineOf, machineOps } from "./api-machine.js"
+import { importedOf, machineOf, machineOps } from "./api-machine.js"
 import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
 import { insideHome, readPart, storageOps } from "./api-storage.js"
 import { memoryOps } from "./api-memory.js"
+import { importOps } from "./api-imports.js"
 import { mcpOps } from "./api-mcp.js"
 import { pluginOps } from "./api-plugins.js"
 
@@ -322,6 +323,7 @@ export function mobileApi(
         created: x.time.created,
         updated: x.time.updated,
         origin: sessionOrigin(x.metadata?.origin),
+        ...importedOf(x.metadata),
         running: active.has(x.id),
         ...(waiting.has(x.id) ? { waiting: true } : {}),
         // Режим «Настройка» (#765): сессии режима — своей группой на телефоне.
@@ -819,6 +821,8 @@ export function mobileApi(
           sessions: (await sessionPage(p.id, 200)).data.filter(listed).length,
           // Цвет проекта (#969) — когда он задан; старый клиент поля не читает.
           ...(p.icon?.color ? { color: p.icon.color } : {}),
+          // Пояснение (#1008) — для человека, модели не передаётся.
+          ...(p.description ? { description: p.description } : {}),
         })),
       ),
     }),
@@ -1023,11 +1027,12 @@ export function mobileApi(
     ops,
     machineOps(kit),
     chatOps(kit),
-    projectOps(kit, memory.projectHome),
+    projectOps(kit, memory.projectHome, memory.projectInstructions),
     memory.ops,
     mcpOps(kit),
     pluginOps(kit),
     storageOps(kit, { part: READ_PART, isText: BuffMobileText.isText }),
+    importOps(kit),
   )
 
   // Помощник — сессия с родителем; не прочиталась — пусть решит сама команда.

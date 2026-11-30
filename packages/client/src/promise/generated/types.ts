@@ -1436,6 +1436,7 @@ export type Project = {
   canonical: string
   vcs?: ProjectVcs
   name?: string
+  description?: string
   icon?: ProjectIcon
   commands?: ProjectCommands
   time: ProjectTime
@@ -1453,6 +1454,7 @@ export type ProjectUpdated = {
     canonical: string
     vcs?: ProjectVcs
     name?: string
+    description?: string
     icon?: ProjectIcon
     commands?: ProjectCommands
     time: ProjectTime
@@ -5963,24 +5965,35 @@ export type ProjectUpdateInput = {
   readonly canonical?: {
     readonly canonical?: string
     readonly name?: string
+    readonly description?: string
     readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
     readonly commands?: { readonly start?: string }
   }["canonical"]
   readonly name?: {
     readonly canonical?: string
     readonly name?: string
+    readonly description?: string
     readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
     readonly commands?: { readonly start?: string }
   }["name"]
+  readonly description?: {
+    readonly canonical?: string
+    readonly name?: string
+    readonly description?: string
+    readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
+    readonly commands?: { readonly start?: string }
+  }["description"]
   readonly icon?: {
     readonly canonical?: string
     readonly name?: string
+    readonly description?: string
     readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
     readonly commands?: { readonly start?: string }
   }["icon"]
   readonly commands?: {
     readonly canonical?: string
     readonly name?: string
+    readonly description?: string
     readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
     readonly commands?: { readonly start?: string }
   }["commands"]

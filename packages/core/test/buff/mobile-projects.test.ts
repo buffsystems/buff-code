@@ -18,11 +18,11 @@ const record: DeviceRecord = {
   login: "owner",
   org: null,
 }
-const limits = { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3 }
+const limits = { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 }
 
 async function rig(options: { cloud?: boolean; gitHome?: boolean; active?: string[] } = {}) {
   const home = await mkdtemp(path.join(os.tmpdir(), "mobile-projects-"))
-  const projects = new Map<string, { id: string; canonical: string; name?: string; icon?: { color?: string }; time: { updated: number } }>([
+  const projects = new Map<string, { id: string; canonical: string; name?: string; description?: string; icon?: { color?: string }; time: { updated: number } }>([
     ["home", { id: "home", canonical: home, time: { updated: 1 } }],
   ])
   const sessions = new Map<string, { id: string; projectID: string; parentID?: string; time: { created: number; updated: number } }>()
@@ -40,11 +40,19 @@ async function rig(options: { cloud?: boolean; gitHome?: boolean; active?: strin
     if (route.startsWith("/api/project/")) {
       const id = decodeURIComponent(route.slice("/api/project/".length))
       if (method === "DELETE") return void projects.delete(id)
-      const patch = o?.body as { name?: string; icon?: { color?: string } }
-      const next = { ...projects.get(id)!, ...(patch.name === undefined ? {} : { name: patch.name }), ...(patch.icon ? { icon: patch.icon } : {}) }
+      const patch = o?.body as { name?: string; description?: string; icon?: { color?: string } }
+      const { description: _was, ...kept } = projects.get(id)!
+      const next = {
+        ...(patch.description === "" ? kept : projects.get(id)!),
+        ...(patch.name === undefined ? {} : { name: patch.name }),
+        ...(patch.description ? { description: patch.description } : {}),
+        ...(patch.icon ? { icon: patch.icon } : {}),
+      }
       projects.set(id, next)
       return next
     }
+    // The memory plugin (#1008: instructions given when the project is made): one AGENTS.md per folder.
+    if (route.startsWith("/api/rpc/buff.memory/")) return memoryRpc(route.split("/").pop()!, o)
     if (route === "/api/session/active") return { data: Object.fromEntries((options.active ?? []).map((id) => [id, {}])) }
     if (route === "/api/session" && method === "GET") {
       const list = [...sessions.values()].filter((s) => s.projectID === o?.query?.project)
@@ -60,8 +68,19 @@ async function rig(options: { cloud?: boolean; gitHome?: boolean; active?: strin
     if (one && method === "GET") return { data: sessions.get(one[1]!) ?? null }
     return { data: {} }
   }
+  const instructions = new Map<string, string>()
+  const memoryRpc = (method: string, o: Parameters<Call>[2]) => {
+    const directory = String(o?.query?.["location[directory]"] ?? "")
+    const input = (o?.body as { input?: { path?: string; text?: string } } | undefined)?.input
+    const file = path.join(directory, "AGENTS.md")
+    if (method === "list") return { output: { enabled: true, files: [{ scope: "project", path: file, exists: instructions.has(file) }] } }
+    if (method === "write") return void instructions.set(String(input?.path), String(input?.text))
+    if (method === "read") return { output: { text: instructions.get(String(input?.path)) ?? "" } }
+    if (method === "useAccount") return { output: { on: true } }
+    return {}
+  }
   const api = mobileApi(call, undefined, { machine: { home, cloud: options.cloud ?? true, limits } })
-  return { home, projects, sessions, calls, api }
+  return { home, projects, sessions, calls, api, instructions }
 }
 
 describe("project.create", () => {
@@ -97,6 +116,36 @@ describe("project.create", () => {
   })
 })
 
+describe("a description and instructions (#1008)", () => {
+  test("made with a description and instructions: the description is the project's, the instructions its AGENTS.md", async () => {
+    const r = await rig()
+    const made = await r.api.run(record, "project.create", {
+      name: "Shop",
+      description: "  A site for the coffee shop  ",
+      instructions: "Answer briefly.",
+    })
+    const directory = path.join(r.home, "projects", "shop")
+    expect(made).toEqual({ ok: true, project: { id: "p:shop", name: "Shop", description: "A site for the coffee shop", directory } })
+    expect(r.instructions.get(path.join(directory, "AGENTS.md"))).toBe("Answer briefly.")
+  })
+
+  test("no instructions given — no AGENTS.md written; the description changes and clears by project.update", async () => {
+    const r = await rig()
+    await r.api.run(record, "project.create", { name: "Shop", instructions: "  " })
+    expect(r.instructions.size).toBe(0)
+    const set = (await r.api.run(record, "project.update", { project: "p:shop", description: "Coffee" })) as unknown as {
+      project: { description?: string }
+    }
+    expect(set.project.description).toBe("Coffee")
+    const listed = (await r.api.run(record, "projects.list", {})) as unknown as { projects: { id: string; description?: string }[] }
+    expect(listed.projects.find((p) => p.id === "p:shop")?.description).toBe("Coffee")
+    const cleared = (await r.api.run(record, "project.update", { project: "p:shop", description: "" })) as unknown as {
+      project: { description?: string }
+    }
+    expect("description" in cleared.project).toBe(false)
+  })
+})
+
 describe("project.update and the list", () => {
   test("the name and the colour change; the folder stays; the list tells the colour", async () => {
     const r = await rig()
@@ -119,7 +168,7 @@ describe("project.update and the list", () => {
     await r.api.run(record, "project.create", { name: "Shop" })
     r.sessions.set("s1", { id: "s1", projectID: "p:shop", time: { created: 1, updated: 1 } })
     r.sessions.set("s2", { id: "s2", projectID: "p:shop", parentID: "s1", time: { created: 1, updated: 1 } })
-    expect(await r.api.run(record, "project.get", { project: "p:shop" })).toEqual({
+    expect(await r.api.run(record, "project.get", { project: "p:shop" })).toMatchObject({
       ok: true,
       project: { id: "p:shop", name: "Shop", directory: path.join(r.home, "projects", "shop") },
       chats: 1,

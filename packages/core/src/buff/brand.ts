@@ -52,6 +52,8 @@ const RUNNER_CUT = new Set([
   "buff.plan",
   "buff.goal",
   "buff.side",
+  // #973: импорт переписок — работа человека в интерфейсе.
+  "buff.chatImport",
   // #956: облачный поиск — согласие человека, а у раннера спросить некого; websearch он запрещает.
   "opencode.websearch.exa",
   "opencode.websearch.parallel",
@@ -64,12 +66,19 @@ const RUNNER_CUT = new Set([
  */
 const RUNNER_PROVIDERS = new Set(["opencode.provider.dynamic", "opencode.provider.prompt-cache-key"])
 
-export function kept(plugin: { id: string }, runner: boolean): boolean {
+/**
+ * Облачная машина (#1006) живёт в дата-центре установки: Exa и Parallel режут такие адреса
+ * (Cloudflare 403). Там ищет SearXNG установки (`buff.websearch.searxng`).
+ */
+const CLOUD_CUT = new Set(["opencode.websearch.exa", "opencode.websearch.parallel"])
+
+export function kept(plugin: { id: string }, runner: boolean, cloud = false): boolean {
   if (UPSTREAM_CUT.has(plugin.id)) return false
+  if (cloud && CLOUD_CUT.has(plugin.id)) return false
   if (runner && plugin.id.startsWith("opencode.provider.") && !RUNNER_PROVIDERS.has(plugin.id)) return false
   return !runner || !RUNNER_CUT.has(plugin.id)
 }
 
 export function keepPlugin(plugin: { id: string }): boolean {
-  return kept(plugin, BuffRunnerMode.active())
+  return kept(plugin, BuffRunnerMode.active(), process.env.BUFF_CLOUD === "1")
 }

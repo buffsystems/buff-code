@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "3c717dee-97d4-4af7-94d5-8ce1cfaf87e3",
-  "prevIds": ["be60f352-8da1-40e1-8d70-dc41121cfbc5"],
+  "id": "890d2925-8ab2-4878-8867-605510f15af8",
+  "prevIds": ["3c717dee-97d4-4af7-94d5-8ce1cfaf87e3"],
   "ddl": [
     {
       "name": "account_state",
@@ -637,6 +637,16 @@
       "default": null,
       "generated": null,
       "name": "name",
+      "entityType": "columns",
+      "table": "project"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "description",
       "entityType": "columns",
       "table": "project"
     },

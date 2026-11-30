@@ -1,6 +1,6 @@
 // Buff (#969, #999): проекты с телефона и из веба. Проект — папка и проект движка по ней. Новую
 // папку в `~/projects` заводят и на облачной машине, и на своём компьютере (#999: как у лидеров —
-// одно название, и проект готов); на своём компьютере проектом можно сделать и уже существующую
+// одно название, и проект готов; #1008: по желанию пояснение и инструкции); на своём компьютере проектом можно сделать и уже существующую
 // папку дома. Удаляет папки только облачная машина — там дом человека и есть его хранилище.
 import { mkdir, readdir, rm, stat } from "node:fs/promises"
 import path from "node:path"
@@ -19,6 +19,7 @@ const shown = (p: ProjectRow) => ({
   id: p.id,
   name: p.name ?? p.canonical.split("/").pop() ?? p.canonical,
   ...(p.icon?.color ? { color: p.icon.color } : {}),
+  ...(p.description ? { description: p.description } : {}),
   directory: p.canonical,
 })
 
@@ -26,6 +27,8 @@ export function projectOps(
   kit: Kit,
   /** Что страница проекта говорит сверх проекта и числа чатов: инструкции и память. */
   home: (directory: string) => Promise<Record<string, unknown>> = async () => ({}),
+  /** Инструкции нового проекта (#1008) — в его файл инструкций. */
+  instruct: (directory: string, text: string) => Promise<void> = async () => undefined,
 ): Ops {
   const root = projectsRoot(kit.machine)
   const cloudOnly = () => {
@@ -54,8 +57,14 @@ export function projectOps(
   const patch = async (id: string, args: Record<string, unknown>) => {
     const name = typeof args.name === "string" ? args.name.trim() : undefined
     const color = typeof args.color === "string" ? args.color.trim() : undefined
+    // Пояснение (#1008): пустое — стирает.
+    const description = typeof args.description === "string" ? args.description.trim() : undefined
     return (await kit.call("PATCH", `/api/project/${encodeURIComponent(id)}`, {
-      body: { ...(name ? { name } : {}), ...(color !== undefined ? { icon: { color } } : {}) },
+      body: {
+        ...(name ? { name } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(color !== undefined ? { icon: { color } } : {}),
+      },
     })) as ProjectRow
   }
   /** Проект движка по папке; null — папка часть чужого проекта (дом сам стал репозиторием). */
@@ -80,7 +89,11 @@ export function projectOps(
           "A project cannot be made here: the home folder is itself a repository, and every folder inside belongs to it",
         )
       }
-      return { project: shown({ ...(await patch(at.id, { ...args, name })), canonical: directory }) }
+      const made = shown({ ...(await patch(at.id, { ...args, name })), canonical: directory })
+      // Инструкции (#1008) — сразу в файл проекта, как из раздела «Инструкции».
+      const instructions = typeof args.instructions === "string" ? args.instructions.trim() : ""
+      if (instructions) await instruct(directory, instructions)
+      return { project: made }
     },
     // Папки дома для «Открыть существующую папку» (#999): только папки, без скрытых, по имени.
     "folders.list": async (args) => {
@@ -106,7 +119,7 @@ export function projectOps(
       const known = (await kit.call("GET", "/api/project")) as ProjectRow[]
       return { project: shown(known.find((p) => p.id === at.id) ?? { id: at.id, canonical: whole } as ProjectRow) }
     },
-    // Название и цвет; папка не переименовывается — на неё ссылаются чаты.
+    // Название, пояснение и цвет; папка не переименовывается — на неё ссылаются чаты.
     "project.update": async (args) => {
       const p = await own(args)
       return { project: shown({ ...(await patch(p.id, args)), canonical: p.canonical }) }

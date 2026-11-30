@@ -20,6 +20,11 @@ const INTENDED: { path: string; line: RegExp; reason: string }[] = [
     reason: "так отвечает шлюз разработчика — по этому ответу узнаётся ошибка в адресе",
   },
   {
+    path: "packages/core/src/buff/login.ts",
+    line: /^\s*"Организации на buff\.systems больше не обслуживаются/,
+    reason: "так бэкенд завершает вход компании на buff.systems (#1015) — по ответу узнаётся, что вход не вернуть",
+  },
+  {
     path: "packages/core/src/buff/account.ts",
     line: /const REVOKED = new Set\(\["Устройство отозвано/,
     reason: "так сайт аккаунта отвечает об отозванном устройстве — по ответу узнаётся, что вход надо повторить",
@@ -33,6 +38,11 @@ const INTENDED: { path: string; line: RegExp; reason: string }[] = [
     path: "packages/schema/src/buff-project-slug.ts",
     line: /^\s*[а-яё]: "[a-z]*",/,
     reason: "таблица транслитерации имени проекта в имя папки — данные, а не текст интерфейса",
+  },
+  {
+    path: "packages/core/src/buff/chat-import/pasted.ts",
+    line: /const NOTHING = new Set\(\["nothing saved", "ничего не сохранено"\]\)/,
+    reason: "так старый сервис отвечает на промпт памяти, когда сохранять нечего, — по ответу узнаётся, что заметок нет",
   },
   {
     path: "packages/core/src/buff/workflow-tools.ts",

@@ -121,6 +121,8 @@ import { BuffMobilePlugin } from "../buff/mobile.js"
 import { BuffMobileService } from "../buff/mobile-service.js"
 import { BuffSharePlugin } from "../buff/share.js"
 import { BuffShareService } from "../buff/share-service.js"
+import { BuffChatImportService } from "../buff/chat-import-service.js"
+import { BuffChatImportPlugin } from "../buff/chat-import.js"
 import { BuffSidePlugin } from "../buff/side.js"
 import { BuffSetupPlugin } from "../buff/setup.js"
 import { BuffSetupFormPlugin } from "../buff/setup-form.js"
@@ -138,6 +140,7 @@ import { BuffLogin } from "../buff/login.js"
 import { BuffAccount } from "../buff/account.js"
 import { BuffWorkContext } from "../buff/context.js"
 import { WebSearchPlugins } from "./websearch/index.js"
+import { BuffSearxng } from "../buff/searxng.js"
 import { SkillPlugin } from "./skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
@@ -159,6 +162,8 @@ const services = [
   BuffMobileService.Service,
   // Buff (#816): публичные ссылки — служба процесса.
   BuffShareService.Service,
+  // Buff (#973): импорт переписок — служба процесса.
+  BuffChatImportService.Service,
   Agent.Service,
   AppProcess.Service,
   Provider.Service,
@@ -220,6 +225,7 @@ export const requirements = LayerNode.group([
   BuffGoalService.node,
   BuffMobileService.node,
   BuffShareService.node,
+  BuffChatImportService.node,
   Agent.node,
   AppProcess.node,
   Provider.node,
@@ -296,6 +302,8 @@ const pre = [
   BuffMcpPlugin.Plugin,
   BuffProviderPlugin.Plugin,
   ...WebSearchPlugins,
+  // Buff (#1006): поиск облачной машины — SearXNG установки; без адреса не регистрируется.
+  BuffSearxng.Plugin,
   PatchTool.Plugin,
   // Render model prompts after the patch plugin selects the available editing tools.
   ...OptimizePlugin.Plugins,
@@ -360,6 +368,8 @@ const post = [
   BuffGoalPlugin.Plugin,
   BuffMobilePlugin.Plugin,
   BuffSharePlugin.Plugin,
+  // Buff (#973): импорт переписок из других ИИ-сервисов.
+  BuffChatImportPlugin.Plugin,
   BuffSidePlugin.Plugin,
   BuffSetupPlugin.Plugin,
   BuffSetupFormPlugin.Plugin,

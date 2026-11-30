@@ -41,6 +41,10 @@ export const Plugin = define<BuffGoalService.Service | Scope.Scope>({
           execute: (input) =>
             Effect.promise(async () => {
               await goals.remember(input.sessionID)
+              // #1019: what the person typed is their message — before the goal's first turn.
+              const parsed = BuffGoal.parse(input.prompt.text, BuffLocale.t)
+              if ("problem" in parsed) throw new Error(parsed.problem)
+              await goals.said(input.sessionID, input.prompt)
               const done = await goals.runner.set(input.sessionID, input.prompt.text)
               if (done.problem) throw new Error(done.problem)
               await goals.name(input.sessionID, input.prompt.text.trim())

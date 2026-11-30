@@ -4,8 +4,8 @@
 
 import { Button, Dialog } from "@buff/ui/react"
 import { BuffGoal } from "@opencode/schema/buff-goal"
-import { FlaskConical } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { ChevronDown, FlaskConical } from "lucide-react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { Server } from "../../core/servers"
 import { useI18n } from "../../i18n/provider"
 import { useConnection } from "../../react/core"
@@ -65,12 +65,48 @@ export function BuffGoalBar(props: { server: Server; directory: string; sessionI
           {t("Reset")}
         </Button>
       </div>
-      {goal.reason && <span className="buff-bar__reason">{t(goal.reason)}</span>}
+      {goal.reason && <GoalReason key={goal.reason} text={t(goal.reason)} />}
       {reading && (
         <Dialog open onOpenChange={(open) => !open && setReading(false)} title={t("The goal's task")} size="lg" closeLabel={t("Close")}>
           <Markdown text={goal.text} cacheKey={`goal:${props.sessionID}`} />
         </Dialog>
       )}
     </div>
+  )
+}
+
+/**
+ * The last check's comment (#1020): two lines at first, a click shows it whole and folds it back.
+ * The chevron shows only when lines are cut; a new comment (the bar keys it) starts folded again.
+ */
+function GoalReason(props: { text: string }) {
+  const t = useI18n().buff.t
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element || open) return
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [open])
+  return (
+    <button
+      type="button"
+      className="buff-bar__toggle buff-goal__reason"
+      data-action="buff-goal-reason"
+      data-open={open}
+      aria-expanded={open}
+      aria-label={t(open ? "Collapse the comment" : "Expand the comment")}
+      onClick={() => setOpen(!open)}
+    >
+      <span ref={ref} className="buff-bar__reason">
+        {props.text}
+      </span>
+      {(open || cut) && <ChevronDown aria-hidden className="buff-bar__icon buff-bar__chevron" />}
+    </button>
   )
 }

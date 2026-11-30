@@ -104,6 +104,7 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`worktree\` text NOT NULL,
           \`vcs\` text,
           \`name\` text,
+          \`description\` text,
           \`icon_url\` text,
           \`icon_url_override\` text,
           \`icon_color\` text,

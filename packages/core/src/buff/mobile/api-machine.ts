@@ -3,16 +3,23 @@
 // машины: чат без проекта идёт в нём, поэтому проект дома клиент за проект не показывает.
 import path from "node:path"
 import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import { BuffChatImport } from "@opencode/schema/buff-chat-import"
+import { markOf } from "../chat-import/build.js"
 import { data, rpc, type Kit, type Machine, type MachineLimits, type Ops } from "./api-kit.js"
 
-/** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595). */
-export const API_LEVEL = 3
+/** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973). */
+export const API_LEVEL = 4
 /** Папка проектов в доме машины. */
 export const PROJECTS_DIR = "projects"
 
 // Пределы машины, пока оператор не прислал своих: те же значения, что у настроек установки
 // (f/config/chat_*). На облачной машине их заменяет BUFF_CLOUD_LIMITS.
-const LIMITS: MachineLimits = { uploadMaxBytes: 20 * 1024 * 1024, memoryMaxChars: 8000, mcpServersMax: 10 }
+const LIMITS: MachineLimits = {
+  uploadMaxBytes: 20 * 1024 * 1024,
+  memoryMaxChars: 8000,
+  mcpServersMax: 10,
+  importMaxBytes: 2 * 1024 * 1024 * 1024,
+}
 
 const whole = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback
@@ -34,13 +41,21 @@ export function machineOf(env: Record<string, string | undefined>, home: string)
       uploadMaxBytes: whole(sent.uploadMaxBytes, LIMITS.uploadMaxBytes) || LIMITS.uploadMaxBytes,
       memoryMaxChars: whole(sent.memoryMaxChars, LIMITS.memoryMaxChars) || LIMITS.memoryMaxChars,
       mcpServersMax: whole(sent.mcpServersMax, LIMITS.mcpServersMax),
+      importMaxBytes: whole(sent.importMaxBytes, LIMITS.importMaxBytes) || LIMITS.importMaxBytes,
     },
   }
+}
+
+/** Чат пришёл из другого ИИ-сервиса (#973): его имя — «ChatGPT». */
+export const importedOf = (metadata: unknown): { imported?: string } => {
+  const mark = markOf(metadata)
+  return mark ? { imported: BuffChatImport.SOURCE_NAMES[mark.source] } : {}
 }
 
 export const projectsRoot = (machine: Machine) => path.join(machine.home, PROJECTS_DIR)
 
 interface ChatRow {
+  metadata?: Record<string, unknown>
   id: string
   parentID?: string
   projectID: string
@@ -124,6 +139,7 @@ export function machineOps(kit: Kit): Ops {
             ...(waiting.has(x.id) ? { waiting: true } : {}),
             ...(pinned.has(x.id) ? { pinned: true } : {}),
             ...(x.fork?.sessionID ? { branchOf: x.fork.sessionID } : {}),
+            ...importedOf(x.metadata),
           })),
         ...(page.cursor?.next ? { cursor: page.cursor.next } : {}),
       }

@@ -70,8 +70,31 @@
     font-size: 12px;
     color: var(--muted-foreground);
   }
-  .buff-bar[data-open="true"] .buff-bar__chevron {
+  .buff-bar[data-open="true"] .buff-bar__chevron,
+  .buff-goal__reason[data-open="true"] .buff-bar__chevron {
     transform: rotate(180deg);
+  }
+  /* #1020: the check's comment, two lines until a click shows it whole. */
+  .buff-goal__reason {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    width: 100%;
+    text-align: start;
+  }
+  .buff-goal__reason .buff-bar__reason {
+    flex: 1;
+    min-width: 0;
+  }
+  .buff-goal__reason[data-open="false"] .buff-bar__reason {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .buff-goal__reason .buff-bar__chevron {
+    margin-top: 0.125rem;
+    color: var(--muted-foreground);
   }
   .buff-goal__text {
     font-weight: 500;

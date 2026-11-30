@@ -16,7 +16,7 @@ const record: DeviceRecord = {
 }
 const HOME = "/home/user"
 const SHOP = `${HOME}/projects/shop`
-const machine = { home: HOME, cloud: true, limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3 } }
+const machine = { home: HOME, cloud: true, limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 } }
 
 function server(active: string[] = []) {
   const calls: Array<{ method: string; path: string; query?: Record<string, unknown>; body?: unknown }> = []

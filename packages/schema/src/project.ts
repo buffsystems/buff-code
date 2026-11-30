@@ -40,6 +40,8 @@ export const Info = Schema.Struct({
   canonical: AbsolutePath,
   vcs: optional(Vcs),
   name: optional(Schema.String),
+  /** Buff (#1008): what the project is about, for people — the model is not given it. */
+  description: optional(Schema.String),
   icon: optional(Icon),
   commands: optional(Commands),
   time: Time,
@@ -51,6 +53,7 @@ export const UpdateInput = Schema.Struct({
   projectID: ID,
   canonical: optional(AbsolutePath),
   name: optional(Schema.String),
+  description: optional(Schema.String),
   icon: optional(Icon),
   commands: optional(Commands),
 }).annotate({ identifier: "Project.UpdateInput" })

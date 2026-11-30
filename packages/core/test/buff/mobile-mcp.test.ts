@@ -30,7 +30,7 @@ function server(max = 3) {
     if (route === "/api/rpc/buff.mcp/list") return { output: entries }
     return { output: null }
   }
-  const api = mobileApi(call, undefined, { machine: { home: HOME, cloud: true, limits: { uploadMaxBytes: 1, memoryMaxChars: 1, mcpServersMax: max } } })
+  const api = mobileApi(call, undefined, { machine: { home: HOME, cloud: true, limits: { uploadMaxBytes: 1, memoryMaxChars: 1, mcpServersMax: max, importMaxBytes: 1000 } } })
   const run = (op: string, args: Record<string, unknown> = {}) => api.run(record, op, { lang: "en", ...args }) as Promise<Record<string, any>>
   return { calls, run, last: (m: string) => calls.findLast((c) => c.path.endsWith(`/${m}`))?.input }
 }

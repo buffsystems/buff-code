@@ -25,6 +25,14 @@ describe("какие плагины ядра запускает Buff Code у р�
     for (const id of ["opencode.websearch.firecrawl", "opencode.websearch.tavily", "opencode.websearch.tinyfish"])
       expect(BuffBrand.kept({ id }, false)).toBe(false)
   })
+  // #1006: облачная машина живёт в дата-центре — Exa и Parallel режут такие адреса (Cloudflare 403);
+  // там ищет SearXNG установки, а сторонние поиски не запускаются вовсе.
+  test("на облачной машине — SearXNG установки, без Exa и Parallel", () => {
+    for (const id of ["opencode.websearch.exa", "opencode.websearch.parallel"])
+      expect(BuffBrand.kept({ id }, false, true)).toBe(false)
+    expect(BuffBrand.kept({ id: "buff.websearch.searxng" }, false, true)).toBe(true)
+    expect(BuffBrand.kept({ id: "buff.mobile" }, false, true)).toBe(true)
+  })
   // #445: два встроенных навыка апстрима — справка по OpenCode и отчёт об ошибке в его GitHub —
   // разработчику Buff Code не предлагаются.
   test("встроенные навыки апстрима — нет; управление своими серверами и навыками — да", () => {

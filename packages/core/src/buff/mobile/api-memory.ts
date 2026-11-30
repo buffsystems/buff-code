@@ -15,7 +15,12 @@ interface Listed {
 }
 
 /** Команды памяти и то, что о памяти проекта говорит его страница (`project.get`). */
-export function memoryOps(kit: Kit): { ops: Ops; projectHome: (directory: string) => Promise<Record<string, unknown>> } {
+export function memoryOps(kit: Kit): {
+  ops: Ops
+  projectHome: (directory: string) => Promise<Record<string, unknown>>
+  /** Инструкции нового проекта (#1008): пишутся в его файл, как из раздела «Инструкции». */
+  projectInstructions: (directory: string, text: string) => Promise<void>
+} {
   const scopeOf = (args: Record<string, unknown>): Scope => {
     if (args.scope === "account" || args.scope === "project") return args.scope
     throw phoneRefusal("The scope is account or project")
@@ -85,6 +90,11 @@ export function memoryOps(kit: Kit): { ops: Ops; projectHome: (directory: string
       },
     }
   }
+  const projectInstructions = async (directory: string, text: string) => {
+    const file = (await list(directory)).files.find((item) => item.scope === "project" && !item.notes)
+    if (!file) throw phoneRefusal("Instructions are unavailable here")
+    await write(directory, file.path, text)
+  }
   const ops: Ops = {
     "instructions.get": async (args) => {
       const at = await instructionsOf(scopeOf(args), args)
@@ -146,5 +156,5 @@ export function memoryOps(kit: Kit): { ops: Ops; projectHome: (directory: string
       return {}
     },
   }
-  return { ops, projectHome }
+  return { ops, projectHome, projectInstructions }
 }

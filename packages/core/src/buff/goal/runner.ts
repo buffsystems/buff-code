@@ -27,10 +27,11 @@ export interface Deps {
     readonly remove: (session: string) => Promise<void>
   }
   /**
-   * Указание модели в сессии — будит её; `summary` — что видит человек рядом с «Цель» (#711);
+   * Указание модели в сессии — будит её; `summary` — что видит человек рядом с «Цель» (#711),
+   * без него строки нет: первый ход (#1019) — за ним стоит сообщение человека `/goal …`;
    * `note` — причина итерации, когда это упавший ход (#929).
    */
-  readonly prompt: (session: string, text: string, summary: string, note?: Note) => Promise<void>
+  readonly prompt: (session: string, text: string, summary?: string, note?: Note) => Promise<void>
   /** Ответ модели по контексту сессии, без записи в историю. */
   readonly generate: (session: string, prompt: string) => Promise<string>
   /** Отметка в сессии, не будит модель. */
@@ -81,7 +82,7 @@ export function make(deps: Deps) {
       reason: goal.reason ?? "",
       directory: deps.directory(session),
     }
-    if (action === "start") return deps.prompt(session, render(startText, values), goal.text)
+    if (action === "start") return deps.prompt(session, render(startText, values))
     if (action === "continue")
       return deps.prompt(
         session,

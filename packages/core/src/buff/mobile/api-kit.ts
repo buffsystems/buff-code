@@ -11,6 +11,7 @@ export interface ProjectRow {
   id: string
   canonical: string
   name?: string
+  description?: string
   icon?: { color?: string }
   time: { updated: number }
 }
@@ -20,6 +21,8 @@ export interface MachineLimits {
   uploadMaxBytes: number
   memoryMaxChars: number
   mcpServersMax: number
+  /** Самый большой архив выгрузки для импорта переписок (#973). */
+  importMaxBytes: number
 }
 
 /** Что машина знает о себе: домашний каталог, облачная ли она и её пределы. */

@@ -181,6 +181,27 @@ function wait(
   return loop
 }
 
+/**
+ * buff.systems больше не обслуживает организации (#1015): вход компании, открытый там, бэкенд
+ * завершает и говорит это своими словами — по-русски или по-английски. Такой вход не вернуть.
+ */
+const ORGS_GONE = new Set([
+  "Организации на buff.systems больше не обслуживаются — подключите свой сервер Buff (CE/EE)",
+  "Organisations are no longer served on buff.systems — connect your own Buff server (CE/EE)",
+])
+
+/** Вход завершён бэкендом навсегда: ключ устройства уже удалён, сообщение — его слова. */
+export class Ended extends Error {}
+
+/** Слова бэкенда, если причина (или обёртка над ней) — завершённый вход; иначе ничего. */
+export function ended(cause: unknown): string | undefined {
+  for (let at = cause, depth = 0; at && typeof at === "object" && depth < 5; depth++) {
+    if (at instanceof Ended) return at.message
+    at = (at as { cause?: unknown }).cause
+  }
+  return undefined
+}
+
 /** Обновить пару: коннектор пересылает, бэкенд проверяет подпись ключом устройства. */
 export const refresh = Effect.fnUntraced(function* (storage: StorageDomain, credential: Credential.OAuth) {
   const meta = (credential.metadata ?? {}) as Reply
@@ -193,7 +214,13 @@ export const refresh = Effect.fnUntraced(function* (storage: StorageDomain, cred
   const reply = yield* post(connector, "/v1/developer/refresh", {
     refresh: credential.refresh,
     sig: proof(deviceKey, deviceID, jti),
-  })
+  }).pipe(
+    Effect.catch((error) =>
+      ORGS_GONE.has(error.message)
+        ? storage.remove(deviceSlot(deviceID)).pipe(Effect.andThen(Effect.fail(new Ended(error.message))))
+        : Effect.fail(error),
+    ),
+  )
   return withPair(reply, meta)
 })
 

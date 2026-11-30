@@ -27,6 +27,7 @@ import BuffFiles from "../feature-plugins/buff/files"
 import BuffAutomation from "../feature-plugins/buff/automation"
 import BuffPhone from "../feature-plugins/buff/phone"
 import BuffShare from "../feature-plugins/buff/share"
+import BuffImport from "../feature-plugins/buff/import"
 import BuffWorkflow from "../feature-plugins/buff/workflow"
 import BuffTodo from "../feature-plugins/buff/todo"
 import BuffGoal from "../feature-plugins/buff/goal"
@@ -60,6 +61,7 @@ export const builtins = [
   BuffPhone,
   // Buff: публичные ссылки на диалоги (#818).
   BuffShare,
+  BuffImport,
   // Buff: сценарии — субагенты по фазам (#448).
   BuffWorkflow,
   // Buff: список дел — строка прогресса и /todos (#463).

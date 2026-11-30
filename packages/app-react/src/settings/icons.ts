@@ -3,6 +3,7 @@
 import {
   Bell,
   Cpu,
+  FileUp,
   FlaskConical,
   Folder,
   GitBranch,
@@ -32,6 +33,7 @@ export const pageIcons: Record<SettingsRootTab, LucideIcon> = {
   extensions: Puzzle,
   phone: Smartphone,
   shares: Share2,
+  import: FileUp,
   servers: Server,
   experimental: FlaskConical,
   about: Info,
@@ -49,6 +51,7 @@ export const pageLabels = {
   extensions: "settings.tab.extensions",
   phone: { buff: "Phone" },
   shares: { buff: "Public links" },
+  import: { buff: "Import chats" },
   servers: "settings.section.server",
   experimental: "settings.tab.experimental",
   about: "settings.tab.about",

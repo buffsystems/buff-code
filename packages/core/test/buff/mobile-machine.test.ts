@@ -57,18 +57,18 @@ function server() {
   return { calls, call }
 }
 
-const machine = { home: HOME, cloud: true, limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3 } }
+const machine = { home: HOME, cloud: true, limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 } }
 
 describe("machine.info", () => {
   test("a cloud machine names its home, where projects live and the limits it was started with", async () => {
     const api = mobileApi(server().call, undefined, { machine })
     expect(await api.run(record, "machine.info", {})).toEqual({
       ok: true,
-      api: 3,
+      api: 4,
       cloud: true,
       home: { project: "home", directory: HOME },
       projectsRoot: `${HOME}/projects`,
-      limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3 },
+      limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 },
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     })
   })
@@ -89,18 +89,21 @@ describe("machine.info", () => {
     expect(machineOf({}, HOME)).toEqual({
       home: HOME,
       cloud: false,
-      limits: { uploadMaxBytes: 20 * 1024 * 1024, memoryMaxChars: 8000, mcpServersMax: 10 },
+      limits: { uploadMaxBytes: 20 * 1024 * 1024, memoryMaxChars: 8000, mcpServersMax: 10, importMaxBytes: 2 * 1024 * 1024 * 1024 },
     })
     const cloud = machineOf({ BUFF_CLOUD: "1", BUFF_CLOUD_LIMITS: '{"uploadMaxBytes":5,"mcpServersMax":0}' }, HOME)
     expect(cloud.cloud).toBe(true)
-    expect(cloud.limits).toEqual({ uploadMaxBytes: 5, memoryMaxChars: 8000, mcpServersMax: 0 })
+    expect(cloud.limits).toEqual({ uploadMaxBytes: 5, memoryMaxChars: 8000, mcpServersMax: 0, importMaxBytes: 2 * 1024 * 1024 * 1024 })
     // A broken or hostile value never takes the machine down: the defaults stand.
     expect(machineOf({ BUFF_CLOUD_LIMITS: "{oops" }, HOME).limits.uploadMaxBytes).toBe(20 * 1024 * 1024)
     expect(machineOf({ BUFF_CLOUD_LIMITS: '{"uploadMaxBytes":-1,"memoryMaxChars":"9"}' }, HOME).limits).toEqual({
       uploadMaxBytes: 20 * 1024 * 1024,
       memoryMaxChars: 8000,
       mcpServersMax: 10,
+      importMaxBytes: 2 * 1024 * 1024 * 1024,
     })
+    // #973: the import archive's limit comes the same way.
+    expect(machineOf({ BUFF_CLOUD_LIMITS: '{"importMaxBytes":1048576}' }, HOME).limits.importMaxBytes).toBe(1048576)
   })
 })
 

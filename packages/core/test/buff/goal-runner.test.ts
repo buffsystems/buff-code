@@ -5,7 +5,7 @@ import { GoalRunner } from "../../src/buff/goal/runner"
 
 function world(verdicts: string[] = [], failure?: Error) {
   const goals = new Map<string, BuffGoal.Goal>()
-  const prompts: { session: string; text: string; summary: string; note?: GoalRunner.Note }[] = []
+  const prompts: { session: string; text: string; summary?: string; note?: GoalRunner.Note }[] = []
   const notes: { session: string; text: string }[] = []
   const checks: string[] = []
   const changes: (BuffGoal.Goal | undefined)[] = []
@@ -16,7 +16,8 @@ function world(verdicts: string[] = [], failure?: Error) {
       put: async (session, goal) => void goals.set(session, goal),
       remove: async (session) => void goals.delete(session),
     },
-    prompt: async (session, text, summary, note) => void prompts.push({ session, text, summary, ...(note ? { note } : {}) }),
+    prompt: async (session, text, summary, note) =>
+      void prompts.push({ session, text, ...(summary ? { summary } : {}), ...(note ? { note } : {}) }),
     generate: async (_, prompt) => {
       checks.push(prompt)
       if (failure) throw failure
@@ -37,8 +38,8 @@ describe("a goal", () => {
     expect(await w.runner.set("s", "Все тесты зелёные")).toEqual({})
     expect(w.goals.get("s")).toMatchObject({ text: "Все тесты зелёные", status: "active", iteration: 1 })
     expect(w.prompts[0]!.text).toContain("Все тесты зелёные")
-    // #711: the person sees the goal itself beside «Goal», not the model's instruction.
-    expect(w.prompts[0]!.summary).toBe("Все тесты зелёные")
+    // #1019: the first turn has no line of its own — the person's `/goal …` message stands for it.
+    expect(w.prompts[0]!.summary).toBeUndefined()
     expect(w.changes.length).toBe(1)
   })
   test("an empty text is refused", async () => {

@@ -9,7 +9,7 @@ const record: DeviceRecord = { peer: "m", device: "web", dh: "x", display: "Brow
 const HOME = "/home/user"
 const SHOP = `${HOME}/projects/shop`
 const CONFIG = `${HOME}/.config/buff`
-const machine = { home: HOME, cloud: true, limits: { uploadMaxBytes: 1000, memoryMaxChars: 40, mcpServersMax: 3 } }
+const machine = { home: HOME, cloud: true, limits: { uploadMaxBytes: 1000, memoryMaxChars: 40, mcpServersMax: 3, importMaxBytes: 1000 } }
 
 function server() {
   const files = new Map<string, string>([

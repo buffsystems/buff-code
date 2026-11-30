@@ -5,12 +5,14 @@ import type { Scope } from "effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import { BuffContext } from "@opencode/schema/buff-context"
 import { HttpClient, HttpClientRequest } from "effect/unstable/http"
+import { Credential } from "../credential.js"
 import { BuffBillingReader } from "./billing.js"
 import { BuffDraw } from "./draw.js"
 import { BuffModels } from "./models.js"
 import { BuffOutboxSender } from "./outbox-sender.js"
 import { BuffTools } from "./tools.js"
 import { BuffLocale } from "./locale.js"
+import { BuffLogin } from "./login.js"
 
 /**
  * Рабочий контекст Buff Code (#391): организация → проект или «без проекта» →
@@ -53,6 +55,8 @@ export function contextKeys(location: {
 
 /** Каталог, где контекст выбирали последним (#466). */
 const LAST_DIRECTORY_KEY = "last-context-directory"
+/** Почему бэкенд завершил вход (#1015): говорится человеку один раз, при следующем вопросе о списках. */
+const ENDED_KEY = "ended-sign-in"
 
 /** Разрешён ли выбор: организация из списка, проект и пространства — её собственные. */
 export function allowed(choice: BuffContext.Choice, options: BuffContext.Options): boolean {
@@ -63,18 +67,31 @@ export function allowed(choice: BuffContext.Choice, options: BuffContext.Options
   return choice.spaces.every((space) => own(options.spaces, space))
 }
 
-export const Plugin = define<HttpClient.HttpClient | Scope.Scope>({
+export const Plugin = define<HttpClient.HttpClient | Credential.Service | Scope.Scope>({
   id: "buff.context",
   effect: Effect.fn(function* (ctx) {
     const http = yield* HttpClient.HttpClient
+    const credentials = yield* Credential.Service
     const key = contextKey(ctx.location.directory)
 
     /** Вход в Buff: свежий токен разработчика и адрес коннектора компании. */
     const signedIn: Effect.Effect<BuffModels.SignedIn | undefined> = Effect.gen(function* () {
       const connection = yield* ctx.integration.connection.active("buff")
-      const credential = connection
-        ? yield* ctx.integration.connection.resolve(connection).pipe(Effect.orElseSucceed(() => undefined))
-        : undefined
+      // Вход, который бэкенд завершил навсегда (#1015: организации на buff.systems), удаляется,
+      // а его слова ждут вопроса о списках — его задаёт окно, консоль или терминал.
+      const credential =
+        connection && connection.type !== "env"
+          ? yield* ctx.integration.connection.resolve(connection).pipe(
+              Effect.catch((cause) => {
+                const words = BuffLogin.ended(cause)
+                if (words === undefined) return Effect.succeed(undefined)
+                return credentials
+                  .remove(Credential.ID.make(connection.id))
+                  .pipe(Effect.andThen(ctx.storage.set(ENDED_KEY, words)), Effect.as(undefined))
+              }),
+              Effect.orElseSucceed(() => undefined),
+            )
+          : undefined
       const meta = (credential?.metadata ?? {}) as Reply
       const token = credential?.type === "oauth" ? credential.access : undefined
       return token && typeof meta.connector === "string" ? { token, connector: meta.connector } : undefined
@@ -108,7 +125,13 @@ export const Plugin = define<HttpClient.HttpClient | Scope.Scope>({
     /** Списки — через шлюз коннектора, свежим токеном разработчика. */
     const fetchOptions: Effect.Effect<BuffContext.Options, Failure> = Effect.gen(function* () {
       const me = yield* signedIn
-      if (!me) return yield* Effect.fail<Failure>({ kind: "signed_out", message: BuffLocale.t(SIGNED_OUT) })
+      if (!me) {
+        const ended = yield* ctx.storage.get(ENDED_KEY)
+        if (typeof ended !== "string")
+          return yield* Effect.fail<Failure>({ kind: "signed_out", message: BuffLocale.t(SIGNED_OUT) })
+        yield* ctx.storage.remove(ENDED_KEY)
+        return yield* Effect.fail<Failure>({ kind: "unreachable", message: ended })
+      }
       const { token, connector } = me
       const unreachable = (detail: string): Failure => ({
         kind: "unreachable",

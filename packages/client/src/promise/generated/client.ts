@@ -1435,6 +1435,7 @@ export function make(options: ClientOptions) {
             body: {
               canonical: input["canonical"],
               name: input["name"],
+              description: input["description"],
               icon: input["icon"],
               commands: input["commands"],
             },

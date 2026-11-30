@@ -47,7 +47,7 @@ function server(html = "<div>view</div>") {
     return { output: null }
   }
   const api = mobileApi(call, undefined, {
-    machine: { home: HOME, cloud: false, limits: { uploadMaxBytes: 1, memoryMaxChars: 1, mcpServersMax: 1 } },
+    machine: { home: HOME, cloud: false, limits: { uploadMaxBytes: 1, memoryMaxChars: 1, mcpServersMax: 1, importMaxBytes: 1000 } },
   })
   const run = (op: string, args: Record<string, unknown> = {}) =>
     api.run(record, op, { lang: "en", ...args }) as Promise<Record<string, any>>

@@ -14,6 +14,8 @@ export const ProjectTable = sqliteTable("project", {
   worktree: absoluteColumn().notNull(),
   vcs: text().$type<ProjectSchema.Vcs["type"]>(),
   name: text(),
+  // Buff (#1008): the project's description, for people.
+  description: text(),
   icon_url: text(),
   icon_url_override: text(),
   icon_color: text(),

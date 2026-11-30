@@ -336,6 +336,67 @@ describe("BuffLogin (#366)", () => {
     }),
   )
 
+  it.live("an organisation buff.systems no longer serves ends the sign-in: the key goes, the words stay (#1015)", () =>
+    Effect.gen(function* () {
+      for (const words of [
+        "Организации на buff.systems больше не обслуживаются — подключите свой сервер Buff (CE/EE)",
+        "Organisations are no longer served on buff.systems — connect your own Buff server (CE/EE)",
+      ]) {
+        const pair = BuffLogin.newDeviceKey()
+        const server = Bun.serve({ port: 0, fetch: () => Response.json({ ok: false, error: words }, { status: 403 }) })
+        try {
+          const credential = Credential.OAuth.make({
+            type: "oauth",
+            methodID,
+            access: "a",
+            refresh: jwt({ jti: "r1" }),
+            expires: 0,
+            metadata: { connector: server.url.origin, deviceID: "dev_1" },
+          })
+          const storage = memoryStorage({ [BuffLogin.deviceSlot("dev_1")]: { deviceKey: pair.deviceKey } })
+          const error = yield* BuffLogin.refresh(storage, credential).pipe(
+            Effect.provide(FetchHttpClient.layer),
+            Effect.flip,
+          )
+          expect(BuffLogin.ended(error)).toBe(words)
+          expect(BuffLogin.ended({ cause: error })).toBe(words)
+          expect(yield* storage.get(BuffLogin.deviceSlot("dev_1"))).toBeUndefined()
+        } finally {
+          server.stop(true)
+        }
+      }
+    }),
+  )
+
+  it.live("any other refusal keeps the sign-in: it is not ended", () =>
+    Effect.gen(function* () {
+      const server = Bun.serve({
+        port: 0,
+        fetch: () => Response.json({ ok: false, error: "упал бэкенд" }, { status: 502 }),
+      })
+      try {
+        const pair = BuffLogin.newDeviceKey()
+        const credential = Credential.OAuth.make({
+          type: "oauth",
+          methodID,
+          access: "a",
+          refresh: jwt({ jti: "r1" }),
+          expires: 0,
+          metadata: { connector: server.url.origin, deviceID: "dev_1" },
+        })
+        const storage = memoryStorage({ [BuffLogin.deviceSlot("dev_1")]: { deviceKey: pair.deviceKey } })
+        const error = yield* BuffLogin.refresh(storage, credential).pipe(
+          Effect.provide(FetchHttpClient.layer),
+          Effect.flip,
+        )
+        expect(BuffLogin.ended(error)).toBeUndefined()
+        expect(yield* storage.get(BuffLogin.deviceSlot("dev_1"))).toEqual({ deviceKey: pair.deviceKey })
+      } finally {
+        server.stop(true)
+      }
+    }),
+  )
+
   it.live("without the device key a refresh asks to sign in again and sends nothing", () =>
     Effect.gen(function* () {
       const credential = Credential.OAuth.make({
