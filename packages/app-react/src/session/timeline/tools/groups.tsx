@@ -20,6 +20,7 @@ import { PatchTool } from "./file-tools"
 import { contextToolTrigger, isFileChangeTool, readImagePath, samePatchFile, skillToolName, toolTitle } from "./info"
 import { useSessionDirectory } from "./session"
 import type { ContextGroupPart, ContextToolGroupProps, FileToolGroupProps } from "./types"
+import { WorkBadges } from "./work-badges"
 
 type Item = SessionMessageAssistantTool[] | Exclude<ContextGroupPart, SessionMessageAssistantTool>
 
@@ -126,7 +127,12 @@ export function ContextToolGroup(props: ContextToolGroupProps) {
                       {label.title ? " " : ""}
                     </span>
                   )}
-                  {label.count && <span data-slot="context-tool-group-count">{label.count} </span>}
+                  {label.count &&
+                    (props.work ? (
+                      <WorkBadges work={props.work} />
+                    ) : (
+                      <span data-slot="context-tool-group-count">{label.count} </span>
+                    ))}
                   {label.between && <span data-slot="context-tool-group-prefix">{label.between} </span>}
                 </span>
               )}

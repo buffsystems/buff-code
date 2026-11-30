@@ -44,6 +44,7 @@ import { AssistantReasoning, AssistantText } from "./parts/text"
 import { UserMessage } from "./parts/user-message"
 import { ContextToolGroup, FileToolGroup, ShellMessage, ToolDisplay } from "./tools/tool-display"
 import type { ContextGroupPart } from "./tools/types"
+import { toolCalls } from "./tools/work-count"
 import {
   currentToolError,
   currentToolInput,
@@ -576,12 +577,23 @@ function ContextGroup(props: { row: TimelineRow.AssistantPart; refs: PartRef[]; 
       ]
     return []
   })
+  // #1021: the model's rounds and the calls in the group, as badges beside its title.
+  const tools = parts.filter((part): part is SessionMessageAssistantTool => part.type === "tool")
+  const work = {
+    steps: new Set(
+      items.flatMap((item) =>
+        item.content?.type === "tool" || item.content?.type === "reasoning" ? [item.ref.messageID] : [],
+      ),
+    ).size,
+    calls: tools.reduce((sum, tool) => sum + toolCalls(tool), 0) + parts.filter((part) => part.type === "shell").length,
+  }
   const patchGroupKeys = timeline.disclosure.patchGroupKeys
   const toolKey = (tool: SessionMessageAssistantTool) =>
     `${items.find((item) => item.content === tool)?.ref.messageID}:${tool.id}`
   return (
     <ContextToolGroup
       parts={parts}
+      work={work}
       patchGroupKey={(tools) => {
         const keys = tools.map(toolKey)
         const owners = patchOwners(timeline, items)

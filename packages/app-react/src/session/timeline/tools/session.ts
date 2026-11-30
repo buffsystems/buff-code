@@ -2,9 +2,11 @@
 // context: the session's directory, the location's agents, running shells and child sessions.
 
 import type { ShellOutputInput } from "@opencode/client/promise"
+import { useEffect } from "react"
 import { locationKey, type DataState } from "../../../core/data/state"
 import { shallowEqual, useStore } from "../../../react/use-store"
 import { useTimeline } from "../context"
+import { helperWork, type WorkCount } from "./work-count"
 
 const noAgents: { name: string; color?: string }[] = []
 
@@ -57,6 +59,30 @@ export function useTaskSession(input: Record<string, unknown>) {
         .filter((session) => session.parentID === timeline.sessionID && !session.time?.archived)
         .filter((session) => (description ? session.title?.startsWith(description) : true))
         .toSorted((a, b) => (b.time.created ?? 0) - (a.time.created ?? 0))[0]?.id,
+    shallowEqual,
+  )
+}
+
+/**
+ * A helper's work so far (#1021): its rounds and calls, from its own transcript. While it runs the
+ * transcript is read once, whole; the live events keep it current after that.
+ */
+export function useHelperWork(id: string | undefined, running: boolean): WorkCount | undefined {
+  const timeline = useTimeline()
+  const data = timeline.server.data
+  useEffect(() => {
+    if (!id || !running) return
+    void data.session.message
+      .sync(id)
+      .then(() => data.session.message.loadMore(id, { all: true }))
+      .catch(() => undefined)
+  }, [id, running])
+  return useStore(
+    data.state,
+    (state) => {
+      const messages = id ? state.session.message[id] : undefined
+      return messages ? helperWork(messages) : undefined
+    },
     shallowEqual,
   )
 }

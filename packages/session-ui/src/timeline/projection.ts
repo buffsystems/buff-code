@@ -739,6 +739,9 @@ function toolGroupType(
   if (detail) {
     if (content.name === "question" && !currentToolFailed(content)) return undefined
     const category = timelineCategory(content)!
+    // #1021: the helper at work is what the turn is doing now — its card stays in sight.
+    if (category === "subagents" && (content.state.status === "streaming" || content.state.status === "running"))
+      return undefined
     if (detail[category].placement === "grouped") return "context"
     if (currentToolFailed(content)) return undefined
     if (content.name === "patch" || content.name === "edit" || content.name === "write") return "file"

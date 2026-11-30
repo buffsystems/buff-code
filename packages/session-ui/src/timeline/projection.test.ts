@@ -455,3 +455,56 @@ describe("Buff cards", () => {
     }
   })
 })
+
+// #1021: in a preset that groups helpers, the helper at work stays a card of its own under the
+// «Used N» group — it is what the turn is doing now; once it is done it folds into the group.
+describe("a running helper where helpers are grouped", () => {
+  const messages = (status: "running" | "completed") =>
+    [
+      { id: "user-1", type: "user", text: "go", time: { created: 1 } },
+      {
+        id: "assistant-1",
+        type: "assistant",
+        agent: "build",
+        model: { id: "m", providerID: "p" },
+        content: [
+          {
+            id: "read-1",
+            type: "tool",
+            name: "read",
+            state: { status: "completed", input: {}, content: [], structured: {}, metadata: {} },
+            time: { created: 2 },
+          },
+          {
+            id: "helper-1",
+            type: "tool",
+            name: "subagent",
+            state:
+              status === "running"
+                ? { status: "running", input: { description: "review" }, metadata: {} }
+                : { status: "completed", input: { description: "review" }, content: [], structured: {}, metadata: {} },
+            time: { created: 3 },
+          },
+        ],
+        time: status === "running" ? { created: 2 } : { created: 2, completed: 4 },
+      },
+    ] as unknown as SessionMessageInfo[]
+  const rows = (status: "running" | "completed") =>
+    createTimelineProjection({
+      sessionMessages: messages(status),
+      status: status === "running" ? { type: "busy" } : { type: "idle" },
+      reasoningMode: "full",
+      timelineDetail: timelinePresets.find((preset) => preset.id === "compact")!.value,
+    }).rows.flatMap((row) => (row._tag === "AssistantPart" ? [row.group] : []))
+
+  test("is a card of its own while it works", () => {
+    const groups = rows("running")
+    expect(groups.map((group) => group.type)).toEqual(["context", "part"])
+    expect(groups[1]).toMatchObject({ ref: { partID: "helper-1" } })
+  })
+
+  test("folds into the group when it is done", () => {
+    const groups = rows("completed")
+    expect(groups.map((group) => group.type)).toEqual(["context"])
+  })
+})

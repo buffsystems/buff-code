@@ -326,6 +326,15 @@
     color: var(--task-agent-color, var(--foreground));
     font-weight: 500;
   }
+  .tool-work-badges {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+    margin-inline: 0.25rem;
+    vertical-align: middle;
+    font-weight: 400;
+  }
   .tool-task__action {
     display: flex;
     color: var(--muted-foreground);

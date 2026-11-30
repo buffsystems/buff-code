@@ -1,7 +1,16 @@
 import { IconButton, Tooltip } from "@buff/ui/react"
 import { getFilename } from "@opencode/util/path"
 import { Check, ChevronRight, ChevronsUpDown, Copy, FileText, OctagonAlert } from "lucide-react"
-import { useEffect, useId, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react"
 import type { TranslationKey } from "../../../i18n/i18n"
 import { useI18n } from "../../../i18n/provider"
 import { useCopied, writeClipboard } from "../parts/text"
@@ -36,9 +45,39 @@ export function DiagnosticsDisplay(props: { diagnostics: Diagnostic[] }) {
   )
 }
 
+/** How close to the console's end still counts as reading its end. */
+const END_SLACK = 8
+
+/**
+ * A console whose output grows keeps its end in sight while the reader is at the end (#1025); a
+ * reader who scrolled up stays where they are until they come back down.
+ */
+function useFollowEnd() {
+  const ref = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+  const height = useRef(0)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const grew = element.scrollHeight !== height.current
+    const first = height.current === 0
+    height.current = element.scrollHeight
+    // What was there when the console opened is read from its top, as before.
+    if (first || !grew || !following.current) return
+    element.scrollTop = element.scrollHeight
+  })
+  const onScroll = () => {
+    const element = ref.current
+    if (!element) return
+    following.current = element.scrollHeight - element.clientHeight - element.scrollTop <= END_SLACK
+  }
+  return { ref, onScroll }
+}
+
 /** A command's console: the command, its output, and a copy button. */
 export function ConsoleOutput(props: { copy: string; children: ReactNode; variant?: "shell" }) {
   const i18n = useI18n()
+  const follow = useFollowEnd()
   const [copied, markCopied] = useCopied()
   const label = copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copy")
   return (
@@ -58,6 +97,8 @@ export function ConsoleOutput(props: { copy: string; children: ReactNode; varian
         </Tooltip>
       </div>
       <div
+        ref={follow.ref}
+        onScroll={follow.onScroll}
         data-slot="bash-scroll"
         data-scrollable=""
         tabIndex={0}

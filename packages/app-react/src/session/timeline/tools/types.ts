@@ -2,6 +2,7 @@
 
 import type { SessionMessageAssistantReasoning, SessionMessageAssistantTool } from "@opencode/client/promise"
 import type { ReactNode } from "react"
+import type { WorkCount } from "./work-count"
 
 export type ToolProps = {
   input: Record<string, unknown>
@@ -31,6 +32,8 @@ export type ContextGroupPart =
 
 export type ContextToolGroupProps = {
   parts: ContextGroupPart[]
+  /** The model's rounds and the tool calls in the group (#1021), shown as badges. */
+  work?: WorkCount
   busy: boolean
   open: boolean
   onOpenChange: (open: boolean) => void

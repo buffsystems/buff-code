@@ -18,9 +18,11 @@ import {
   useSessionRunning,
   useShellOutputLoader,
   useShellRunning,
+  useHelperWork,
   useTaskSession,
 } from "./session"
 import type { ToolProps } from "./types"
+import { WorkBadges } from "./work-badges"
 
 function useSeen(value: boolean) {
   return useRef(value).current
@@ -183,6 +185,7 @@ export function SubagentTool(props: ToolProps) {
     typeof props.input.description === "string" && props.input.description ? props.input.description : childID
   const subtitle = description && background ? `${description} (background)` : description
   const running = props.status === "streaming" || props.status === "running" || childRunning
+  const work = useHelperWork(childID, running)
   const href = childID ? timeline.actions.sessionHref?.(childID) : undefined
   const clickable = !!(childID && (timeline.actions.navigateToSession || href))
   const open = () => {
@@ -237,6 +240,7 @@ export function SubagentTool(props: ToolProps) {
                   {agent.name ?? i18n.t("ui.tool.agent.default")}
                 </span>
                 {subtitle && <span data-slot="basic-tool-tool-subtitle">{subtitle}</span>}
+                {work && work.steps > 0 && <WorkBadges work={work} />}
               </div>
               {clickable && (
                 <div data-component="task-tool-action" className="tool-task__action">

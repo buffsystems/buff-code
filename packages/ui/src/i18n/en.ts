@@ -126,6 +126,10 @@ const source = {
   "ui.messagePart.context.match.other": "({{count}} matches)",
   "ui.messagePart.tools.used.one": "Used {{count}} {{tools}}",
   "ui.messagePart.tools.used.other": "Used {{count}} {{tools}}",
+  "ui.messagePart.work.steps.one": "{{count}} step",
+  "ui.messagePart.work.steps.other": "{{count}} steps",
+  "ui.messagePart.work.calls.one": "{{count}} call",
+  "ui.messagePart.work.calls.other": "{{count}} calls",
 
   "ui.list.loading": "Loading",
   "ui.list.empty": "No results",
