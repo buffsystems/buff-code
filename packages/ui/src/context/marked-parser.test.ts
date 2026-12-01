@@ -26,6 +26,14 @@ test("reads every LaTeX delimiter", async () => {
   expect(inside).not.toContain("<div")
 })
 
+test("a delimiter right after a paragraph's first character does not split the paragraph", async () => {
+  expect(await parser.parse("(\\[ a \\])")).toMatch(
+    /^<p>\(<span data-math="\\\[ a \\\]" data-math-display="">.*\)<\/p>\n$/s,
+  )
+  expect(await parser.parse("\\\\[\nx")).toBe("<p>\\[\nx</p>\n")
+  expect(await parser.parse("text\n\\[\na\n\\]")).toMatch(/^<p>text<\/p>\n<div data-math/)
+})
+
 test("keeps the lines of a formula from Markdown", async () => {
   const html = await parser.parse("\\[\na\n- b\n# c\n\\]\n\nnext $a_1*b*c_2$")
   expect(html).not.toMatch(/<ul>|<h1|<em>/)

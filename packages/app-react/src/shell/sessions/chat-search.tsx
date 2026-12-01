@@ -16,7 +16,7 @@ import { sessionLabel } from "@opencode/app/react-reuse/session-title"
 import { BuffSearch } from "@opencode/schema/buff-search"
 import type { SessionInfo } from "@opencode/client/promise"
 import { useQuery } from "@tanstack/react-query"
-import { useCallback, useMemo } from "react"
+import { useCallback, useMemo, useRef } from "react"
 import { formatKeybindParts, type KeyLabel } from "../../commands/keybind"
 import { useCommandRegistration, useCommands } from "../../commands/provider"
 import type { Server } from "../../core/servers"
@@ -71,12 +71,23 @@ export function ChatSearchView(props: ChatSearchSource & { onClose: () => void }
   return <SearchDialog open onOpenChange={(open) => !open && props.onClose()} search={search} onPick={props.onPick} />
 }
 
-function ChatSearchDialog(props: { server: Server; onClose: () => void }) {
+/** What a choice does in the window — done by the opener, where the tabs are. */
+type ChatSearchActions = {
+  /** Show the chat as a tab; `session` — what the list knows of it. */
+  openChat: (id: string, session?: SessionInfo) => void
+  newChat: () => void
+}
+
+/**
+ * The search over a server. It is drawn by the window's dialog host, which stands OUTSIDE the
+ * tabs, the commands and the shell's settings (#1038: reading the tabs here took the window
+ * down) — so it reads only what the host has (the core, the router, the queries, the language)
+ * and is handed the rest as plain callbacks.
+ */
+function ChatSearchDialog(props: { server: Server; actions: ChatSearchActions; onClose: () => void }) {
   const i18n = useI18n()
   const core = useCore()
-  const tabs = useTabs()
   const navigate = useNavigate()
-  const actions = useShellActions()
   const server = props.server
   const connected = useConnection(server).status === "connected"
   // The chats column's own list: every chat of the machine, kept fresh by the same query.
@@ -106,13 +117,9 @@ function ChatSearchDialog(props: { server: Server; onClose: () => void }) {
       ask(server, query, after).then((page) => ({ hits: searchHits(page.results, machine.list), next: page.next })),
     [server, machine.list],
   )
-  const openChat = (id: string) => {
-    const known = rows.find((row) => row.id === id)
-    if (known) server.data.session.remember(known.session)
-    tabs.select(tabs.addSessionTab({ server: tabServer(server.key), sessionId: id }))
-  }
+  const openChat = (id: string) => props.actions.openChat(id, rows.find((row) => row.id === id)?.session)
   const pick = (row: SearchRow) => {
-    if (row.kind === "action") return actions.openNewTab()
+    if (row.kind === "action") return props.actions.newChat()
     if (row.kind === "chat") return openChat(row.id)
     const projectsOf = core.serverState.projects(core.scope(server.key))
     if (row.kind === "project") {
@@ -128,10 +135,24 @@ function ChatSearchDialog(props: { server: Server; onClose: () => void }) {
   return <ChatSearchView chats={chats} projects={projects} ask={search} onPick={pick} onClose={props.onClose} />
 }
 
-/** Opens the chat search over the given server. */
+/** Opens the chat search over the given server. Called where the tabs are: inside the shell. */
 function useOpenChatSearch(server: Server | undefined) {
   const dialog = useDialog()
-  return server ? () => void dialog.show((close) => <ChatSearchDialog server={server} onClose={close} />) : undefined
+  const tabs = useTabs()
+  const shell = useShellActions()
+  // The dialog acts through what the shell is at the moment of the choice, not of the opening.
+  const latest = useRef({ tabs, shell })
+  latest.current = { tabs, shell }
+  if (!server) return undefined
+  const actions: ChatSearchActions = {
+    openChat: (id, session) => {
+      if (session) server.data.session.remember(session)
+      const now = latest.current.tabs
+      now.select(now.addSessionTab({ server: tabServer(server.key), sessionId: id }))
+    },
+    newChat: () => latest.current.shell.openNewTab(),
+  }
+  return () => void dialog.show((close) => <ChatSearchDialog server={server} actions={actions} onClose={close} />)
 }
 
 /** «Поиск» (mod+k; mod+alt+f is the old conversations search's) — the command that opens the search. */

@@ -27,8 +27,10 @@ export function createMathExtension(render: (token: MathToken) => string): Marke
         name: "blockKatex",
         level: "block",
         start(src) {
-          const index = src.search(/^ {0,3}(?:\\\[|\$\$)/m)
-          return index < 0 ? undefined : index
+          // marked hands over the text without its first character: only a line break before the
+          // delimiter says it opens a line (#1038 — else `x\\[…` was cut after its first character).
+          const index = src.search(/\n {0,3}(?:\\\[|\$\$)/)
+          return index < 0 ? undefined : index + 1
         },
         tokenizer(src) {
           if (!/^ {0,3}(?:\\\[|\$\$)/.test(src)) return

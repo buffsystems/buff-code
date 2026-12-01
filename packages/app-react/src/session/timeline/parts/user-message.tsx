@@ -15,6 +15,7 @@ import { useI18n } from "../../../i18n/provider"
 import { useTimeline } from "../context"
 import { MessageActionButton, useCopied, writeClipboard } from "./text"
 import { Markdown } from "../markdown/markdown"
+import { openMathFrom, splitMath } from "@opencode/ui/context/math-delimiters"
 
 function AttachmentCard(props: { title: string; hover?: string; onClick?: () => void; children: ReactNode }) {
   return (
@@ -117,6 +118,29 @@ export function withBreaks(text: string): string {
     .join("")
 }
 
+// Brackets are left alone: after an escaped backslash, `\\(` would read as a formula's opening again.
+const escaped = (source: string) => source.replace(/[\\$*_`~<>&|#+=-]/g, "\\$&")
+
+/**
+ * The person's own LaTeX, shown as typed (autonomous-dev/cloud-front#1038): formulas are drawn in
+ * answers only. Each formula the delimiter rules find — and one left open — is escaped for
+ * Markdown, which would otherwise draw it or eat its backslashes. Code fences are left as written.
+ */
+export function typedMath(text: string): string {
+  if (!text.includes("\\") && !text.includes("$")) return text
+  return text
+    .split(/(^```[\s\S]*?^```[^\n]*$)/m)
+    .map((part, i) => {
+      if (i % 2) return part
+      const whole = splitMath(part)
+        .map((piece) => (piece.kind === "math" ? escaped(piece.source) : piece.text))
+        .join("")
+      const open = openMathFrom(whole)
+      return open < 0 ? whole : whole.slice(0, open) + escaped(whole.slice(open, open + 2)) + whole.slice(open + 2)
+    })
+    .join("")
+}
+
 /** A prompt as sent: its text with mentions, attachments, comments, and who it went to. */
 export function UserMessage(props: {
   sessionID: string
@@ -157,7 +181,7 @@ export function UserMessage(props: {
             ) : (
               <Markdown
                 className="timeline-user__markdown"
-                text={withBreaks(props.text)}
+                text={withBreaks(typedMath(props.text))}
                 cacheKey={`user:${props.message.id}`}
               />
             )}

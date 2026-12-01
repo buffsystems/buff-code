@@ -36,8 +36,16 @@ describe("updater", () => {
     expect(action("1.2.3", "1.2.3", "notify")).toBe("none")
   })
 
-  test("reports when latest is lower (rollback)", () => {
-    expect(action("1.2.4", "1.2.3", "notify")).toBe("notify")
+  test("an older number in the channel is not an update; the earlier numbering still moves forward", () => {
+    // Buff (#1030): an older number in the channel is no update — the channel moves at promotion.
+    expect(action("1.2.4", "1.2.3", "notify")).toBe("none")
+    expect(action("0.30.0", "0.29.1", "auto")).toBe("none")
+    expect(action("1.0.0", "0.99.99", "notify")).toBe("none")
+    // …but a console on the earlier numbering still reaches the releases numbered the new way (#848),
+    expect(action("2.0.11-buff.40", "0.24.0", "auto")).toBe("auto")
+    expect(action("2.0.11-buff.40", "0.30.0", "notify")).toBe("notify")
+    // and never goes back to it.
+    expect(action("0.30.0", "2.0.11-buff.40", "notify")).toBe("none")
   })
 
   test("accepts strict release version variants", () => {

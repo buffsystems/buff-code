@@ -10,7 +10,27 @@ export function action(current: string, latest: string, policy: Policy): Action 
   const currentVersion = parseReleaseVersion(current)
   const latestVersion = parseReleaseVersion(latest)
   if (!currentVersion || !latestVersion || sameRelease(currentVersion, latestVersion)) return "none"
+  // Buff (#1030): the channel moves only when a release is promoted, so a console installed straight
+  // from a newer release sees an older number there — that is no update.
+  if (stepBack(currentVersion, latestVersion)) return "none"
   return policy
+}
+
+type Release = NonNullable<ReturnType<typeof parseReleaseVersion>>
+
+/** The numbering before #848: «2.0.11-buff.40». Every release since is «0.24.0» and up. */
+const earlierNumbering = (version: Release) => version.prerelease[0] === "buff"
+
+/**
+ * Is `latest` an earlier release than `current`? Only the release number decides; a console still on
+ * the earlier numbering is older than any release numbered the new way, though its number reads
+ * larger (#848) — those must keep updating.
+ */
+function stepBack(current: Release, latest: Release) {
+  if (earlierNumbering(current) !== earlierNumbering(latest)) return earlierNumbering(latest)
+  const [a, b] = [current.core.split(".").map(BigInt), latest.core.split(".").map(BigInt)]
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return b[i]! < a[i]!
+  return false
 }
 
 export function parseReleaseVersion(input: string) {
