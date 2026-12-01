@@ -11,7 +11,10 @@ afterEach(() => cleanup.splice(0).forEach((run) => run()))
 const labels = { list: "Pictures", open: "Open picture" }
 const png = (text: string) => new Blob([text], { type: "image/png" })
 
-function mount(read: (path: string) => Promise<Blob | undefined>, more: { stamp?: unknown } = {}) {
+function mount(
+  read: (path: string) => Promise<Blob | undefined>,
+  more: { stamp?: unknown; waitMs?: number } = {},
+) {
   const seen = { opened: [] as string[], unread: 0 }
   const node = (stamp: unknown) => (
     <SentPicture
@@ -19,6 +22,7 @@ function mount(read: (path: string) => Promise<Blob | undefined>, more: { stamp?
       name="preview.png"
       read={(path) => read(path)}
       stamp={stamp}
+      waitMs={more.waitMs}
       labels={labels}
       onOpen={(src, name) => seen.opened.push(`${name}:${src}`)}
       onUnread={() => seen.unread++}
@@ -84,4 +88,20 @@ test("a file that gives no picture is told to the caller — it becomes a file's
   })
   await settle()
   expect(failing.seen.unread).toBe(1)
+})
+
+// #1038: a tile never waits for good.
+test("a file that does not come in time gives the tile's place to the card; one that came in time stays a tile", async () => {
+  const never = mount(() => new Promise(() => undefined), { waitMs: 20 })
+  expect(never.view.element.querySelector(".ui-picture__blank")).not.toBeNull()
+  expect(never.seen.unread).toBe(0)
+  await new Promise((done) => setTimeout(done, 40))
+  await settle()
+  expect(never.seen.unread).toBe(1)
+  const quick = mount(async () => png("one"), { waitMs: 20 })
+  await settle()
+  await new Promise((done) => setTimeout(done, 40))
+  await settle()
+  expect(quick.seen.unread).toBe(0)
+  expect(quick.view.element.querySelector("img")).not.toBeNull()
 })

@@ -2,6 +2,9 @@ import { PictureTiles } from "@buff/ui/react"
 import { useEffect, useRef, useState } from "react"
 import type { ReadMarkdownImage } from "../markdown/images"
 
+/** How long a picture may take to be read (ms) before its tile gives the place to the file's card (#1038). */
+export const PICTURE_WAIT_MS = 20_000
+
 /**
  * Buff (#1033): a picture the agent handed over, as a small preview of itself — a tile that opens
  * the picture large, as on the phone and the web. The file is read through the service when the
@@ -19,6 +22,8 @@ export function SentPicture(props: {
   onOpen: (src: string, name: string) => void
   onUnread: () => void
   onContentRendered?: (() => void) | undefined
+  /** How long the file may take before the card takes the tile's place; a test's own. */
+  waitMs?: number | undefined
 }) {
   const [src, setSrc] = useState<string>()
   const shown = useRef<string | undefined>(undefined)
@@ -32,17 +37,30 @@ export function SentPicture(props: {
     const controller = new AbortController()
     // Nothing to show and nothing shown: a card. A picture already shown stays.
     const none = () => (shown.current ? undefined : unread.current())
+    // The wait is bounded (#1038): a file that does not come gives the tile's place to the card.
+    const late = setTimeout(() => {
+      controller.abort()
+      none()
+    }, props.waitMs ?? PICTURE_WAIT_MS)
     void read(path, controller.signal)
       .then((blob) => {
         if (controller.signal.aborted) return
+        clearTimeout(late)
         if (!blob) return none()
         const old = shown.current
         shown.current = URL.createObjectURL(blob)
         setSrc(shown.current)
         if (old) URL.revokeObjectURL(old)
       })
-      .catch(() => (controller.signal.aborted ? undefined : none()))
-    return () => controller.abort()
+      .catch(() => {
+        if (controller.signal.aborted) return
+        clearTimeout(late)
+        none()
+      })
+    return () => {
+      clearTimeout(late)
+      controller.abort()
+    }
   }, [path, read, stamp])
   useEffect(
     () => () => {

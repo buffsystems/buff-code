@@ -450,6 +450,8 @@ export function SendFileTool(props: ToolProps) {
   const working = useServerData(timeline.server, (state) => state.session.active[timeline.sessionID] === "running")
   // A picture that could not be read is a file's card, like any other file.
   const [unread, setUnread] = useState(false)
+  // …until the chat stops or starts working (#1038): a file that could not be read is tried again.
+  useEffect(() => setUnread(false), [working])
   if (!sent)
     return (
       <BasicTool
