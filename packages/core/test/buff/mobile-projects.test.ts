@@ -190,7 +190,10 @@ describe("project.remove", () => {
     const r = await withChats()
     expect(await r.api.run(record, "project.remove", { project: "p:shop", chats: "keep" })).toEqual({ ok: true })
     expect([...r.sessions.values()].map((s) => s.projectID)).toEqual(["home", "home"])
-    expect(r.calls.find((c) => c.path === "/api/session/s1/move")?.body).toEqual({ directory: r.home })
+    // #1049: on a cloud machine a kept chat goes to a folder of its own, its helper with it.
+    const to = (id: string) => (r.calls.find((c) => c.path === `/api/session/${id}/move`)?.body as { directory: string }).directory
+    expect(to("s1")).toMatch(new RegExp(`^${r.home}/chats/`))
+    expect(to("s2")).toBe(to("s1"))
     expect(r.projects.has("p:shop")).toBe(false)
     expect(await readdir(path.join(r.home, "projects"))).toEqual([])
   })

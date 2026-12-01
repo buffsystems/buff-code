@@ -16,6 +16,7 @@ import {
 import * as NodeChildProcess from "node:child_process"
 import { PassThrough } from "node:stream"
 import launch from "cross-spawn"
+import { wrapShellLine, wrapSpawn } from "./spawn-wrapper.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 import { filesystem, path } from "./effect/app-node-platform.js"
 
@@ -271,7 +272,11 @@ const makeCrossSpawnSpawner = Effect.gen(function* () {
     Effect.callback<Spawned, PlatformError.PlatformError>((resume) => {
       const closed = Deferred.makeUnsafe<readonly [code: number | null, signal: NodeJS.Signals | null]>()
       const exited = Deferred.makeUnsafe<readonly [code: number | null, signal: NodeJS.Signals | null]>()
-      const proc = launch(command.command, command.args, opts)
+      // Buff (#1053): the host's wrapper (a cloud machine's jail) starts the program; a shell line
+      // goes to the shell inside it.
+      const line = wrapShellLine([command.command, ...command.args].join(" "), opts.shell)
+      const started = line ?? wrapSpawn(command.command, command.args)
+      const proc = launch(started.command, started.args, line ? { ...opts, shell: false } : opts)
       let end = false
       let exit: readonly [code: number | null, signal: NodeJS.Signals | null] | undefined
       proc.on("error", (err) => {

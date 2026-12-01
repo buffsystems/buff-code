@@ -81,9 +81,9 @@ describe("chat operations", () => {
     expect(last(calls, "/api/session/s1")?.method).toBe("DELETE")
   })
 
-  test("move goes to the project's folder, or home when the project is null", async () => {
+  test("move goes to the project's folder, or home when the project is null (one's own computer, #1049)", async () => {
     const { calls, call } = server()
-    const api = mobileApi(call, undefined, { machine })
+    const api = mobileApi(call, undefined, { machine: { ...machine, cloud: false } })
     await api.run(record, "session.move", { session: "s1", project: "p1" })
     expect(last(calls, "/api/session/s1/move")?.body).toEqual({ directory: SHOP })
     await api.run(record, "session.move", { session: "s1", project: null })

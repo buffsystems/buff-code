@@ -1,24 +1,13 @@
 /*
-  The composer's own Buff pieces (#584): the to-do list of the to-do bar and the attachment
+  The composer's own Buff pieces (#584): the to-do card over the box and the attachment
   previews. The strips' and chips' shared look is src/buff/bar.css.
 */
 @layer components {
-  .buff-todo-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    margin: 0.25rem 0 0.125rem;
-    padding: 0;
-    list-style: none;
-  }
-  .buff-todo-list li {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-  }
-  .buff-todo-list li[data-status="completed"] {
-    color: var(--muted-foreground);
-    text-decoration: line-through;
+  /* The to-do card over the box (#1043): the transcript's card, its list scrolls past a third of the
+     window so the box stays in sight. */
+  .buff-todo-strip .ui-todo__list {
+    max-height: 33dvh;
+    overflow-y: auto;
   }
 
   .buff-preview {

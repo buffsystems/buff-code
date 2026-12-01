@@ -26,7 +26,7 @@ describe("простой ответ", () => {
 })
 
 describe("большой ответ по кускам (of)", () => {
-  const json = JSON.stringify({ ok: true, tiers: [{ id: "fast", name: "Быстрая" }] })
+  const json = JSON.stringify({ ok: true, tiers: [{ id: "fast", name: "Сбалансированная" }] })
   const bytes = Buffer.from(json, "utf8")
   // Граница куска режет многобайтовую букву: склеивать надо байты, а не строки.
   const cut = bytes.indexOf(Buffer.from("Б")) + 1

@@ -4,7 +4,7 @@ import { BuffExport } from "@opencode/schema/buff-export"
 import { BuffI18n } from "@opencode/schema/buff-i18n"
 import { BuffSearch } from "@opencode/schema/buff-search"
 import { BuffLocale } from "../locale.js"
-import { data, rpc, str, type Kit, type Ops } from "./api-kit.js"
+import { chatsRoot, data, rpc, str, type Kit, type Ops } from "./api-kit.js"
 import { phoneRefusal } from "./refusal.js"
 
 /** Переводчик на язык команды (`args.lang`); без языка — язык машины. */
@@ -19,8 +19,11 @@ export function projectOfDirectory(
   directory: string | undefined,
   home: { project: string; directory: string },
   projects: readonly { id: string; canonical: string }[],
+  /** Папка чатов вне проектов облачной машины (#1049): чат в ней — вне проектов. */
+  chats?: string,
 ): string | null {
   if (!directory || directory === home.directory) return null
+  if (chats && directory.startsWith(`${chats}/`)) return null
   // Самый глубокий проект, внутри которого лежит каталог: чат мог начаться в его подпапке.
   const inside = projects
     .filter((p) => p.id !== home.project && (directory === p.canonical || directory.startsWith(`${p.canonical}/`)))
@@ -52,7 +55,10 @@ export function chatOps(kit: Kit): Ops {
     // его ход идёт в прежней папке.
     "session.move": async (args) => {
       const session = str(args, "session")
-      const directory = args.project === null ? (await kit.home()).directory : (await kit.project(str(args, "project"))).canonical
+      // #1049: вынутый из проекта чат облачной машины — в своей новой папке, как новый чат вне проектов.
+      const named = args.project === null ? null : str(args, "project")
+      const loose = named === null || (kit.machine.cloud && named === (await kit.home()).project)
+      const directory = loose ? (await kit.looseChat()).canonical : (await kit.project(named!)).canonical
       if (await running(session)) throw phoneRefusal("The chat is working — wait for it to finish or stop it")
       await kit.call("POST", `/api/session/${session}/move`, { body: { directory } })
       return {}
@@ -107,7 +113,7 @@ export function chatOps(kit: Kit): Ops {
         results: (found?.results ?? []).map((hit) => ({
           session: hit.sessionID,
           title: hit.title ?? "",
-          project: projectOfDirectory(hit.directory, home, projects),
+          project: projectOfDirectory(hit.directory, home, projects, kit.machine.cloud ? chatsRoot(kit.machine) : undefined),
           message: hit.messageID,
           role: hit.role,
           time: hit.time,

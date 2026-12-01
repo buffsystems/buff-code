@@ -30,8 +30,8 @@ const TIERS = {
   tiers: [
     {
       id: "fast",
-      name: "Быстрая",
-      name_en: "Fast",
+      name: "Сбалансированная",
+      name_en: "Balanced",
       context: 200000,
       max_output: 16384,
       input: ["text"],
@@ -40,8 +40,8 @@ const TIERS = {
     },
     {
       id: "optimal",
-      name: "Оптимальная",
-      name_en: "Optimal",
+      name: "Продвинутая",
+      name_en: "Advanced",
       context: 400000,
       max_output: null,
       input: ["text", "image"],
@@ -386,6 +386,67 @@ describe("BuffAccount (#966)", () => {
     },
   )
 
+  // #1054: логин, придуманный при регистрации по почте (user-xxxxxxxx), человеку ничего не говорит.
+  it.live("the person is named by the account's e-mail once the server tells it; the login stays the key", () => {
+    let email: string | undefined = "ivan@example.com"
+    const made = site({
+      developer_refresh: () => ({
+        ok: true,
+        access: "acc-2",
+        refresh: jwt({ jti: "r2" }),
+        exp: 2_000_000_100,
+        device_id: "dev_8",
+        ...(email ? { email } : {}),
+      }),
+      chat_usage: () => ({ ok: true, subscription: TIERS.subscription, windows: [] }),
+    })
+    return withSite(
+      made,
+      Effect.gen(function* () {
+        const host = yield* addPlugin()
+        const integrations = yield* Integration.Service
+        const credentials = yield* Credential.Service
+        const rpc = (yield* Rpc.Service).client(BuffSubscription.Rpc)
+        // Вход, сделанный до того, как сервер стал называть почту: подписан логином, срок токена вышел.
+        yield* host.storage.set(BuffLogin.deviceSlot("dev_8"), { deviceKey: BuffLogin.newDeviceKey().deviceKey })
+        yield* credentials.create({
+          integrationID: BuffAccount.integrationID,
+          label: "user-1a2b3c4d",
+          value: Credential.OAuth.make({
+            type: "oauth",
+            methodID: BuffAccount.codeMethodID,
+            access: "acc-1",
+            refresh: jwt({ jti: "r1-eight" }),
+            expires: 0,
+            metadata: { deviceID: "dev_8", login: "user-1a2b3c4d", host: HOST },
+          }),
+        })
+        expect((yield* integrations.get(BuffAccount.integrationID))?.connections[0]).toMatchObject({
+          label: "user-1a2b3c4d",
+        })
+
+        // Обновление пары приносит почту: ею назван расход и переименован сохранённый вход.
+        expect((yield* rpc.get()).login).toBe("ivan@example.com")
+        expect((yield* integrations.get(BuffAccount.integrationID))?.connections[0]).toMatchObject({
+          label: "ivan@example.com",
+        })
+        const renewed = (yield* credentials.list(BuffAccount.integrationID))[0]!.value as Credential.OAuth
+        expect(renewed.metadata).toEqual({
+          deviceID: "dev_8",
+          login: "user-1a2b3c4d",
+          host: HOST,
+          email: "ivan@example.com",
+        })
+        expect(made.of("chat_usage")).toMatchObject([{ token: "acc-2" }])
+
+        // Сервер, не назвавший почту в этот раз, известную не стирает.
+        email = undefined
+        const again = yield* BuffAccount.refresh(host.storage, renewed)
+        expect(again.metadata).toEqual(renewed.metadata)
+      }),
+    )
+  })
+
   it.live("a revoked device is told in the server's words; a sign-in without its key says to sign in again", () => {
     const made = site({ developer_refresh: () => ({ ok: false, error: "Устройство отозвано — войдите заново." }) })
     return withSite(
@@ -424,13 +485,13 @@ describe("BuffAccount (#966)", () => {
         const fast = yield* models.get(BuffAccount.providerID, Model.ID.make("fast"))
         expect(made.of("chat_models")).toMatchObject([{ token: "acc-1", lang: "ru" }])
         expect(optimal).toMatchObject({
-          name: "Оптимальная",
+          name: "Продвинутая",
           capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
           cost: [],
           variants: [],
         })
         expect(optimal?.limit.context).toBe(400_000)
-        expect(fast).toMatchObject({ name: "Быстрая", limit: { context: 200_000, output: 16_384 } })
+        expect(fast).toMatchObject({ name: "Сбалансированная", limit: { context: 200_000, output: 16_384 } })
         // Пределы — те, что назвал сервер: своего потолка запроса Buff Code не добавляет.
         expect(optimal?.limit.input).toBeUndefined()
         expect(Date.now() - (fast?.time.released ?? 0)).toBeLessThan(60_000)
@@ -568,9 +629,9 @@ describe("BuffAccount (#966)", () => {
         yield* addPlugin()
         const models = yield* Model.Service
         const locale = (yield* Rpc.Service).client(BuffLocaleSchema.Rpc)
-        expect((yield* models.get(BuffAccount.providerID, Model.ID.make("fast")))?.name).toBe("Быстрая")
+        expect((yield* models.get(BuffAccount.providerID, Model.ID.make("fast")))?.name).toBe("Сбалансированная")
         yield* locale.set("en")
-        yield* eventually(models.get(BuffAccount.providerID, Model.ID.make("fast")), (model) => model?.name === "Fast")
+        yield* eventually(models.get(BuffAccount.providerID, Model.ID.make("fast")), (model) => model?.name === "Balanced")
         expect((yield* (yield* Provider.Service).get(BuffAccount.providerID))?.name).toBe("Buff subscription")
         yield* eventually(
           (yield* Integration.Service).get(BuffAccount.integrationID),
@@ -579,7 +640,7 @@ describe("BuffAccount (#966)", () => {
         yield* locale.set("ru")
         yield* eventually(
           models.get(BuffAccount.providerID, Model.ID.make("fast")),
-          (model) => model?.name === "Быстрая",
+          (model) => model?.name === "Сбалансированная",
         )
       }),
     )
@@ -603,13 +664,13 @@ describe("BuffAccount (#966)", () => {
           const host = yield* PluginHost.make(plugins, "buff.account")
           yield* BuffAccount.Plugin.effect(host)
           const models = yield* Model.Service
-          expect((yield* models.get(BuffAccount.providerID, Model.ID.make("fast")))?.name).toBe("Быстрая")
+          expect((yield* models.get(BuffAccount.providerID, Model.ID.make("fast")))?.name).toBe("Сбалансированная")
           // Следующий запуск: подписку заблокировали — сервер уровней больше не называет.
           status = "blocked"
           yield* BuffAccount.Plugin.effect(yield* PluginHost.make(plugins, "buff.account"))
           yield* (yield* Provider.Service).reload()
-          expect((yield* models.get(BuffAccount.providerID, Model.ID.make("fast")))?.name).toBe("Быстрая")
-          expect((yield* models.get(BuffAccount.providerID, Model.ID.make("optimal")))?.name).toBe("Оптимальная")
+          expect((yield* models.get(BuffAccount.providerID, Model.ID.make("fast")))?.name).toBe("Сбалансированная")
+          expect((yield* models.get(BuffAccount.providerID, Model.ID.make("optimal")))?.name).toBe("Продвинутая")
         }),
       )
     },

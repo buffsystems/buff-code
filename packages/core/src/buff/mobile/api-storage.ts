@@ -3,20 +3,18 @@
 // по-прежнему видит только известные проекты. Здесь же «Результаты»: файлы, которые агент отдал.
 //
 // Граница — дом машины: путь не выходит из него ни точками, ни абсолютным адресом, ни ссылкой
-// (проверяется настоящий путь, как у `send_file`). Настройки и переписка Buff Code (`.config`,
-// `.local`) читаются, но отсюда не меняются.
+// (проверяется настоящий путь, как у `send_file`). Настроек и переписки Buff Code в доме нет
+// (#1053): они лежат в служебной папке машины, вне его. Скрытое в самом доме — кэши и настройки
+// программ, которые ставил агент (.npm, .cache, .local): в списке дома их нет никогда.
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile, open } from "node:fs/promises"
 import path from "node:path"
 import type { BuffArtifacts } from "@opencode/schema/buff-artifacts"
 import { BuffSendFile } from "@opencode/schema/buff-send-file"
 import { Effect } from "effect"
 import * as Photon from "../../image/photon.js"
-import { rpc, str, type Kit, type MachineLimits, type Ops } from "./api-kit.js"
+import { isProjectOf, rpc, str, type Kit, type MachineLimits, type Ops } from "./api-kit.js"
 import { projectOfDirectory } from "./api-chats.js"
 import { phoneRefusal } from "./refusal.js"
-
-/** Что отсюда не меняется: настройки и переписка Buff Code. */
-const GUARDED = [".config", ".local"]
 
 /** Абсолютный путь внутри `home` для того, что назвал клиент; undefined — путь из дома выходит. */
 export function insideHome(home: string, given: string): string | undefined {
@@ -25,10 +23,19 @@ export function insideHome(home: string, given: string): string | undefined {
   return whole === home || whole.startsWith(`${home}/`) ? whole : undefined
 }
 
-/** Меняется ли путь отсюда: всё, кроме настроек и переписки Buff Code — и самого дома. */
+/** Меняется ли путь отсюда: всё, кроме самого дома. */
 export function changeable(home: string, whole: string): boolean {
-  const first = path.relative(home, whole).split("/")[0] ?? ""
-  return first !== "" && !GUARDED.includes(first)
+  return path.relative(home, whole) !== ""
+}
+
+/**
+ * Попадает ли имя в список папки (#1053). Скрытое в самом доме — служебное программ машины, его
+ * нет никогда; глубже (.git, .env проекта) — своё человека: видно, когда он просит скрытое.
+ */
+export function listed(home: string, folder: string, name: string, hidden: boolean): boolean {
+  if (name === "lost+found") return false
+  if (!name.startsWith(".")) return true
+  return hidden && folder !== home
 }
 
 /** Часть файла для клиента — как у `files.read`: текст текстом, остальное base64; `next` — откуда дальше. */
@@ -147,8 +154,7 @@ export function storageOps(
     const whole = insideHome(home, given || ".")
     if (!whole) throw phoneRefusal("Only inside your storage")
     await real(whole)
-    if (change && !changeable(home, whole))
-      throw phoneRefusal("This folder holds settings and cannot be changed here")
+    if (change && !changeable(home, whole)) throw phoneRefusal("Only inside your storage")
     return whole
   }
   const shown = (whole: string) => path.relative(home, whole)
@@ -161,8 +167,7 @@ export function storageOps(
       const entries = (
         await Promise.all(
           names
-            // `lost+found` — служебная папка тома, а не файл человека.
-            .filter((name) => name !== "lost+found" && (args.hidden === true || !name.startsWith(".")))
+            .filter((name) => listed(home, whole, name, args.hidden === true))
             .map(async (name) => {
               // Ссылка, ведущая из дома, и то, что не прочиталось, в список не входят.
               const info = await real(path.join(whole, name))
@@ -226,7 +231,8 @@ export function storageOps(
     "artifacts.list": async (args) => {
       cloudOnly()
       const at = await kit.home()
-      const projects = (await kit.projects().catch(() => [])).filter((p) => p.id !== at.project)
+      // #1049: папки чатов вне проектов — не проекты: их файлы — «вне проектов».
+      const projects = (await kit.projects().catch(() => [])).filter((p) => isProjectOf(kit.machine, at, p))
       const wanted =
         args.project === null
           ? { directories: [at.directory], except: projects.map((p) => p.canonical) }

@@ -367,7 +367,7 @@ const make = Effect.gen(function* () {
           })
           const run = api
           agent = new MobileAgent({
-            store: fileStore(path.join(Global.Path.config, "mobile")),
+            store: fileStore(path.join(Global.secretDir(), "mobile")),
             connect: connect(host),
             gatewayHost: host,
             display: () => os.hostname(),

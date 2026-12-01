@@ -5,7 +5,7 @@
 import { mkdir, readdir, rm, stat } from "node:fs/promises"
 import path from "node:path"
 import { BuffProjectSlug } from "@opencode/schema/buff-project-slug"
-import { data, str, type Kit, type Ops, type ProjectRow } from "./api-kit.js"
+import { data, isChatFolder, str, type Kit, type Ops, type ProjectRow } from "./api-kit.js"
 import { projectsRoot } from "./api-machine.js"
 import { insideHome } from "./api-storage.js"
 import { phoneRefusal } from "./refusal.js"
@@ -37,7 +37,8 @@ export function projectOps(
   // Проект, который можно менять: не дом машины (чаты вне проектов — не проект).
   const own = async (args: Record<string, unknown>) => {
     const p = await kit.project(str(args, "project"))
-    if (p.id === (await kit.home()).project) throw phoneRefusal("Chats outside projects are not a project to change")
+    if (p.id === (await kit.home()).project || isChatFolder(kit.machine, p.canonical))
+      throw phoneRefusal("Chats outside projects are not a project to change")
     return p
   }
   // Все сессии проекта, страница за страницей: и сабагенты, и архивные.
@@ -150,9 +151,19 @@ export function projectOps(
         throw phoneRefusal("The chat is working — wait for it to finish or stop it")
       // Сначала основные чаты: сервер удаляет чат вместе с его сабагентами.
       const ordered = [...sessions.filter((s) => !s.parentID), ...sessions.filter((s) => s.parentID)]
+      // #1049: на облачной машине оставленный чат — в своей новой папке, как любой чат вне проектов;
+      // его сабагенты — с ним.
+      const folderOf = new Map<string, string>()
       for (const s of args.chats === "keep" ? ordered : ordered.filter((x) => !x.parentID)) {
-        if (args.chats === "keep") await kit.call("POST", `/api/session/${s.id}/move`, { body: { directory: home.directory } })
-        else await kit.call("DELETE", `/api/session/${s.id}`)
+        if (args.chats !== "keep") {
+          await kit.call("DELETE", `/api/session/${s.id}`)
+          continue
+        }
+        const directory = s.parentID
+          ? (folderOf.get(s.parentID) ?? home.directory)
+          : (await kit.looseChat()).canonical
+        folderOf.set(s.id, directory)
+        await kit.call("POST", `/api/session/${s.id}/move`, { body: { directory } })
       }
       await kit.call("DELETE", `/api/project/${encodeURIComponent(p.id)}`)
       await rm(p.canonical, { recursive: true, force: true })

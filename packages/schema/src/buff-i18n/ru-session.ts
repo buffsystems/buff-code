@@ -298,6 +298,9 @@ export const session = {
   "Show in full": "Показать целиком",
   done: "готово",
   "in progress": "в работе",
+  // #1043: a to-do item's state, read aloud, in the phone's words.
+  completed: "сделано",
+  pending: "ожидает",
   waiting: "ждёт",
   "To-dos": "Дела",
   "The ticked files are no longer among the changes — refresh the list.":

@@ -29,7 +29,9 @@ export function SessionStatusIcon(props: { status?: { kind: BuffSessionMarks.Sta
       data-component="buff-session-status"
       data-kind={props.status?.kind ?? "new"}
       title={label}
-      className="inline-flex size-4 shrink-0 items-center justify-center"
+      // #1042: `relative` anchors the hidden word below to the mark — anchored to the sidebar, the
+      // words of rows scrolled out of the list stood below the window and the whole window scrolled.
+      className="relative inline-flex size-4 shrink-0 items-center justify-center"
     >
       <Icon className={`size-3.5 ${tone}`} />
       {label && <span className="sr-only">{label}</span>}

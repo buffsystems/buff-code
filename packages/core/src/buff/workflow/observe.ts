@@ -1,6 +1,7 @@
 export * as WorkflowObserve from "./observe.js"
 
 import { spawn } from "node:child_process"
+import { wrapSpawn } from "@opencode/util/spawn-wrapper"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 
@@ -20,7 +21,9 @@ interface Spawned {
 
 function exec(cmd: string, args: readonly string[], cwd: string, timeoutMs = DEFAULT_TIMEOUT): Promise<Spawned> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, [...args], { cwd, stdio: ["ignore", "pipe", "pipe"] })
+    // #1053: через обёртку хозяина (клетка облачной машины), как любая запускаемая программа.
+    const started = wrapSpawn(cmd, args)
+    const child = spawn(started.command, started.args, { cwd, stdio: ["ignore", "pipe", "pipe"] })
     const out: Buffer[] = []
     const err: Buffer[] = []
     const timer = setTimeout(() => {

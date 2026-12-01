@@ -58,7 +58,7 @@ const make = Effect.gen(function* () {
         Effect.promise(async () => {
           const call = loopback(server.url, server.password)
           const made = new ShareLinks({
-            store: fileShareStore(path.join(Global.Path.config, "share")),
+            store: fileShareStore(path.join(Global.secretDir(), "share")),
             gatewayHost: mobile.gateway.host(),
             publish: async (id, expiresAt) =>
               (await mobile.gateway.command("share_publish", { id, ...(expiresAt ? { expiresAt } : {}) })).ok,

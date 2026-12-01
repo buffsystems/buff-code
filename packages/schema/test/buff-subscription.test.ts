@@ -10,8 +10,8 @@ const reply = {
   tiers: [
     {
       id: "fast",
-      name: "Быстрая",
-      name_en: "Fast",
+      name: "Сбалансированная",
+      name_en: "Balanced",
       context: 200000,
       max_output: 16384,
       input: ["text"],
@@ -20,8 +20,8 @@ const reply = {
     },
     {
       id: "optimal",
-      name: "Оптимальная",
-      name_en: "Optimal",
+      name: "Продвинутая",
+      name_en: "Advanced",
       context: null,
       max_output: null,
       input: ["text", "image"],
@@ -47,8 +47,8 @@ describe("уровни моделей подписки", () => {
     expect(models.tiers).toEqual([
       {
         id: "fast",
-        name: "Быстрая",
-        nameEn: "Fast",
+        name: "Сбалансированная",
+        nameEn: "Balanced",
         context: 200000,
         output: 16384,
         input: ["text"],
@@ -57,8 +57,8 @@ describe("уровни моделей подписки", () => {
       },
       {
         id: "optimal",
-        name: "Оптимальная",
-        nameEn: "Optimal",
+        name: "Продвинутая",
+        nameEn: "Advanced",
         input: ["text", "image"],
         outputs: ["text"],
         tools: true,
@@ -112,8 +112,8 @@ describe("уровни моделей подписки", () => {
 
   test("имя уровня и тарифа — на языке человека", () => {
     const [fast] = BuffSubscription.models(reply).tiers
-    expect(BuffSubscription.tierName(fast!, "ru")).toBe("Быстрая")
-    expect(BuffSubscription.tierName(fast!, "en")).toBe("Fast")
+    expect(BuffSubscription.tierName(fast!, "ru")).toBe("Сбалансированная")
+    expect(BuffSubscription.tierName(fast!, "en")).toBe("Balanced")
     const plan = BuffSubscription.models(reply).plan
     expect(BuffSubscription.planName(plan, "ru")).toBe("Средний")
     expect(BuffSubscription.planName(plan, "en")).toBe("Plus")

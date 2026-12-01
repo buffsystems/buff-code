@@ -1,5 +1,6 @@
 import { dlopen } from "bun:ffi"
 import { spawn } from "bun-pty"
+import { wrapSpawn } from "@opencode/util/spawn-wrapper"
 import type { Opts, Proc } from "./pty.js"
 
 export type { Disp, Exit, Opts, Proc } from "./pty.js"
@@ -20,7 +21,9 @@ if (process.platform === "win32") {
 }
 
 function spawnPty(file: string, args: string[], opts: Opts): Proc {
-  const pty = spawn(file, args, opts)
+  // Buff (#1053): the terminal's shell starts through the host's wrapper, like every other program.
+  const started = wrapSpawn(file, args)
+  const pty = spawn(started.command, started.args, opts)
   return {
     pid: pty.pid,
     onData(listener) {

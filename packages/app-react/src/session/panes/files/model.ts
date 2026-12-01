@@ -2,6 +2,7 @@
 // search, as the Solid window's file model keeps them, in a plain-TS store. Filesystem events of the
 // workspace reload what is open and relist what is shown.
 
+import { readLocalImage } from "@opencode/app/react-reuse/server-image"
 import { fileContent } from "@opencode/app/react-reuse/file-content"
 import { createPathHelpers } from "@opencode/app/react-reuse/file-path"
 import { invalidateFromWatcher } from "@opencode/app/react-reuse/file-watcher"
@@ -169,6 +170,15 @@ export function createFiles(input: FilesInput) {
   return {
     store,
     directory: input.directory,
+    /** The files of a folder by name, for the links of a previewed document (#1048). */
+    fileNames: (folder: string): Promise<string[]> =>
+      input
+        .api()
+        .file.list({ path: folder, location: { directory: input.directory } })
+        .then((result) => result.data.filter((entry) => entry.type === "file").map((entry) => getFilename(entry.path))),
+    /** A picture a previewed document names (#1047); undefined — not a picture. */
+    readPicture: (file: string, signal: AbortSignal): Promise<Blob | undefined> =>
+      readLocalImage(input.api(), input.directory, file, signal),
     normalize: path.normalize,
     /** A directory key as the tree keeps it (Windows separators and a trailing one folded). */
     normalizeDir: path.normalizeDir,

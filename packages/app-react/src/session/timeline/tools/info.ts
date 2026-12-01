@@ -184,6 +184,14 @@ export function toolErrorSubtitle(props: ToolProps, i18n: Translator, directory:
   return undefined
 }
 
+/** #1044: a failed call as it was made — the command, the code, or the arguments as written. */
+export function toolErrorCall(props: ToolProps) {
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined)
+  if (props.tool === "shell") return text(props.input.command) ?? text(props.metadata.command)
+  if (props.tool === "execute") return text(props.input.code)
+  return Object.keys(props.input).length > 0 ? JSON.stringify(props.input, null, 2) : undefined
+}
+
 export function toolDisplayError(props: ToolProps & { error?: string }, fallback: string) {
   if (props.status === "error") return props.error
   if (props.tool !== "execute" || !executeToolFailed(props.metadata)) return undefined

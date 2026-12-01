@@ -34,6 +34,13 @@ const paths = {
 
 export const Path = paths
 
+/**
+ * Buff (#1053): where the service keeps what the programs it starts must not read — its password,
+ * the phone's key and pairs, share links. A cloud machine names a folder its jail hides
+ * (BUFF_SECRET_DIR); elsewhere these files stay in the config folder, as before.
+ */
+export const secretDir = (config: string = paths.config): string => process.env.BUFF_SECRET_DIR || config
+
 Flock.setGlobal({ state })
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Global") {}

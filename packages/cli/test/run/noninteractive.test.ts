@@ -534,11 +534,11 @@ describe("runNonInteractivePrompt", () => {
     expect(output.exitCode).toBe(1)
   })
 
-  // #966: человек видит имя модели — у подписки Buff это уровень («Быстрая»), а не идентификатор.
+  // #966: человек видит имя модели — у подписки Buff это уровень («Сбалансированная»), а не идентификатор.
   test("the step header names the model as people know it; an unlisted model keeps its id", async () => {
     const turn = (messageID: string) => [prompted(messageID), stepStarted(), executionFailed("Execution failed")]
-    const named = await capture({ turn, models: [{ providerID: "test", id: "test-model", name: "Быстрая" }] })
-    expect(named.stderr).toContain("> build · Быстрая")
+    const named = await capture({ turn, models: [{ providerID: "test", id: "test-model", name: "Сбалансированная" }] })
+    expect(named.stderr).toContain("> build · Сбалансированная")
     expect(named.stderr).not.toContain("test-model")
     const foreign = await capture({ turn, models: [{ providerID: "other", id: "test-model", name: "Чужая" }] })
     expect(foreign.stderr).toContain("> build · test-model")

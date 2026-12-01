@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, realpathSync, statSync } from "node:fs"
 import path from "node:path"
 import type { Database } from "../database/database.js"
+import { wrapSpawn } from "@opencode/util/spawn-wrapper"
 import { gitExecutable } from "../util/git-executable.js"
 
 /**
@@ -41,7 +42,9 @@ export function paths(tool: string, result: unknown, input?: unknown): string[] 
 
 function git(cwd: string, ...args: string[]): string | null {
   try {
-    return execFileSync(gitExecutable, ["-c", "safe.directory=*", "-C", cwd, ...args], { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] })
+    // #1053: git читает настройки и хуки репозитория — через обёртку хозяина, как любая программа.
+    const started = wrapSpawn(gitExecutable, ["-c", "safe.directory=*", "-C", cwd, ...args])
+    return execFileSync(started.command, started.args, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] })
   } catch {
     return null
   }

@@ -11,7 +11,7 @@ import { useI18n } from "../../../i18n/provider"
 import { useTimeline } from "../context"
 import { ToolErrorCard } from "./common"
 import { EditTool, PatchTool, WriteTool } from "./file-tools"
-import { buffToolTitle, toolDisplayError, toolErrorSubtitle, webSearchProviderLabel } from "./info"
+import { buffToolTitle, toolDisplayError, toolErrorCall, toolErrorSubtitle, webSearchProviderLabel } from "./info"
 import { useSessionDirectory } from "./session"
 import { ExecuteTool, ShellTool, SubagentTool } from "./shell-tools"
 import {
@@ -87,6 +87,7 @@ export function ToolDisplay(props: ToolProps & { id: string; error?: string }) {
         <ToolErrorCard
           tool={props.tool}
           error={error}
+          call={toolErrorCall(props)}
           title={
             props.tool === "websearch"
               ? webSearchProviderLabel(props.metadata.provider, i18n)

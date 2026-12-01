@@ -126,7 +126,6 @@ export const phone = {
   "Choose what happens to the project's chats: delete or keep": "Выберите, что делать с чатами проекта: удалить или оставить",
   // веб-клиент (#969): хранилище облачной машины
   "Only inside your storage": "Только внутри вашего хранилища",
-  "This folder holds settings and cannot be changed here": "В этой папке настройки — здесь её менять нельзя",
   "No such folder": "Такой папки нет",
   "A file with this name is already there": "Файл с таким именем уже есть",
   "The file is larger than {n} MB": "Файл больше {n} МБ",

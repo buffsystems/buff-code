@@ -2,7 +2,9 @@
 // (тот же сервер, что у окна и консоли; второй реализации логики нет). Телефон — владелец машины,
 // но только в известных проектах: новая сессия — проект и модель лишь из списков службы,
 // произвольный путь не открывается.
+import { mkdir } from "node:fs/promises"
 import os from "node:os"
+import path from "node:path"
 import type { DeviceRecord, Reply } from "@buff/mobile-protocol"
 import { BuffSchedule } from "@opencode/schema/buff-schedule"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
@@ -13,7 +15,7 @@ import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { BuffPermissionMode } from "@opencode/schema/buff-permission-mode"
 import { inLanguage, phoneRefusal } from "./refusal.js"
 import { explain, failedTurn } from "./failure.js"
-import { data, rpc, str, type Kit, type Machine, type ProjectRow } from "./api-kit.js"
+import { chatFolderName, chatsRoot, data, isChatFolder, rpc, str, type Kit, type Machine, type ProjectRow } from "./api-kit.js"
 import { importedOf, machineOf, machineOps } from "./api-machine.js"
 import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
@@ -279,6 +281,17 @@ export function mobileApi(
     if (typeof args.project === "string" && args.project.trim()) return project(args.project.trim())
     const at = await home()
     return { id: at.project, canonical: at.directory }
+  }
+  // #1049: чат вне проектов облачной машины — в своей новой папке, не во всём доме: его «Файлы» —
+  // эта папка, а правила машины (`external_directory` — нельзя) держат файловые инструменты агента в ней.
+  const looseChat = async (): Promise<{ id: string; canonical: string }> => {
+    if (!machine.cloud) return place({})
+    const directory = path.join(chatsRoot(machine), chatFolderName(new Date()))
+    await mkdir(directory, { recursive: true })
+    const r = (await call("GET", "/api/location", { query: { "location[directory]": directory } })) as {
+      project: { id: string }
+    }
+    return { id: r.project.id, canonical: directory }
   }
   const projects = async () =>
     // /api/project отвечает массивом, без обёртки data.
@@ -835,8 +848,11 @@ export function mobileApi(
       return {}
     },
     "projects.list": async () => ({
+      // #1049: папка чата вне проектов — проект для движка, но не для человека.
       projects: await Promise.all(
-        (await projects()).map(async (p) => ({
+        (await projects())
+          .filter((p) => !isChatFolder(machine, p.canonical))
+          .map(async (p) => ({
           id: p.id,
           name: p.name ?? p.canonical.split("/").pop() ?? p.canonical,
           directory: p.canonical,
@@ -926,7 +942,11 @@ export function mobileApi(
       ),
     // Новая сессия: проект и модель — только из списков машины; без проекта — в доме машины (#969).
     "session.new": async (args, record) => {
-      const p = await place(args)
+      // #1049: the phone names the home as a project («user»): on a cloud machine that is no project
+      // either — the chat gets a folder of its own.
+      const named = typeof args.project === "string" && args.project.trim()
+      const homeNamed = named && machine.cloud && named === (await home()).project
+      const p = named && !homeNamed ? await place(args) : await looseChat()
       const wanted = str(args, "model")
       const model = (await models(p.canonical)).find((m) => modelKey(m) === wanted)
       if (!model) throw phoneRefusal("No such model in this Buff Code")
@@ -1040,6 +1060,7 @@ export function mobileApi(
     projects,
     project,
     directoryOf,
+    looseChat,
     takeUpload: (id) => {
       const u = uploaded(id)
       return { name: u.name, mime: u.mime, bytes: Buffer.from(u.parts.join(""), "base64") }

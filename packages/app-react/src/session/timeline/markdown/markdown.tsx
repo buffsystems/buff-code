@@ -5,6 +5,7 @@ import { usePluginFrames } from "../../../buff/chat-plugins/timeline"
 import { createMarkdownView, type MarkdownInput } from "./markdown-view"
 import { goToHeading, markHeadings } from "./heading-anchors"
 import { selectedMathSource } from "./math-copy"
+import { linkFiles, useMarkdownFiles } from "./files"
 // Buff (#1029): the formulas of an answer are KaTeX's HTML — this window had no styles for it.
 import "katex/dist/katex.min.css"
 
@@ -30,6 +31,10 @@ export function Markdown(props: MarkdownInput & { className?: string; onRendered
   const view = useRef<ReturnType<typeof createMarkdownView>>(undefined)
   // Buff (#595): the blocks chat plugins draw get their frames after each paint.
   const plugins = usePluginFrames(props.cacheKey)
+  // Buff (#1048): a link to a file opens it only where the file is.
+  const markdownFiles = useMarkdownFiles()
+  const files = useRef(markdownFiles)
+  files.current = markdownFiles
   const scanPlugins = useRef(plugins.scan)
   scanPlugins.current = plugins.scan
 
@@ -42,6 +47,7 @@ export function Markdown(props: MarkdownInput & { className?: string; onRendered
       readImage,
       onPainted: (root) => {
         markHeadings(root)
+        if (files.current) void linkFiles(root, files.current)
         previewImages(root, (src, alt) => preview.current(src, alt), labels.current.image)
         scanPlugins.current(root)
       },

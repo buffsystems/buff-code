@@ -8,16 +8,7 @@ import { BuffQuestion } from "@opencode/schema/buff-question"
 import { BuffSendFile } from "@opencode/schema/buff-send-file"
 import { BuffTodo } from "@opencode/schema/buff-todo"
 import { getFilename } from "@opencode/util/path"
-import {
-  Check,
-  ChevronRight,
-  Circle,
-  CircleDot,
-  File as FileIcon,
-  FileImage,
-  FileText,
-  SquareArrowOutUpRight,
-} from "lucide-react"
+import { ChevronRight, File as FileIcon, FileImage, FileText, SquareArrowOutUpRight } from "lucide-react"
 import { useEffect, useRef, useState, type MouseEvent } from "react"
 import { createMarkdownImages } from "../markdown/images"
 import { previewImages, usePreviewImage, useReadImage } from "../markdown/image-preview"
@@ -28,6 +19,7 @@ import { usePlatform } from "../../../platform/context"
 import { useServerData } from "../../../react/core"
 import { useTimeline } from "../context"
 import { SentPicture } from "./sent-picture"
+import { BuffTodoCard } from "../../todo/todo-card"
 import { Markdown } from "../markdown/markdown"
 import { BasicTool, Shimmer } from "../parts/basic-tool"
 import { writeClipboard } from "../parts/text"
@@ -393,43 +385,11 @@ export function SkillTool(props: ToolProps) {
   )
 }
 
-const todoIcon = { completed: Check, in_progress: CircleDot, pending: Circle } as const
-const todoStatus = { completed: "done", in_progress: "in progress", pending: "waiting" } as const
-
-/** Buff (#463): the to-do list — done, in progress or waiting. */
-export function TodoList(props: { items: readonly BuffTodo.Item[] }) {
-  const i18n = useI18n()
-  return (
-    <ul data-component="buff-todo-list" className="tool-todos">
-      {props.items.map((item, index) => {
-        const Icon = todoIcon[item.status]
-        return (
-          <li key={index} data-status={item.status}>
-            <Icon role="img" aria-label={i18n.buff.t(todoStatus[item.status])} className="tool-todos__icon" />
-            <span>{item.content}</span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
+/** Buff (#463, #1043): the to-do list — the design system's card, as on the phone. */
 export function TodoTool(props: ToolProps) {
-  const i18n = useI18n()
   const items = BuffTodo.fromInput(props.input) ?? []
-  const state = BuffTodo.progress(items)
-  return (
-    <BasicTool
-      {...passThrough(props)}
-      hasContent={items.length > 0}
-      trigger={{
-        title: i18n.buff.t("To-dos"),
-        subtitle: `${state.done}/${state.total}${state.current ? ` · ${state.current}` : ""}`,
-      }}
-    >
-      <TodoList items={items} />
-    </BasicTool>
-  )
+  if (items.length === 0) return null
+  return <BuffTodoCard items={items} />
 }
 
 /**

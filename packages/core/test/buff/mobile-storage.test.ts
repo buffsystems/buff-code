@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import type { DeviceRecord } from "@buff/mobile-protocol"
 import { mobileApi, type Call } from "../../src/buff/mobile/api"
-import { changeable, insideHome } from "../../src/buff/mobile/api-storage"
+import { changeable, insideHome, listed } from "../../src/buff/mobile/api-storage"
 
 const record: DeviceRecord = {
   peer: "m",
@@ -70,12 +70,21 @@ describe("the path rule", () => {
       expect(insideHome("/home/user", out)).toBeUndefined()
   })
 
-  test("settings and the transcript store are read-only from here; so is the home itself", () => {
+  test("everything in the home may change from here; the home itself may not", () => {
     expect(changeable("/home/user", "/home/user/projects/a")).toBe(true)
-    expect(changeable("/home/user", "/home/user")).toBe(false)
-    expect(changeable("/home/user", "/home/user/.config/buff/x")).toBe(false)
-    expect(changeable("/home/user", "/home/user/.local")).toBe(false)
     expect(changeable("/home/user", "/home/user/.cache/x")).toBe(true)
+    expect(changeable("/home/user", "/home/user")).toBe(false)
+  })
+
+  // #1053: the engine's own files are not in the home; what is hidden at its top are the caches
+  // and settings of programs the agent installed — never listed. Deeper, a dot name is the person's.
+  test("hidden names at the top of the home are never listed; deeper ones only when asked for", () => {
+    expect(listed("/home/user", "/home/user", "notes.txt", false)).toBe(true)
+    expect(listed("/home/user", "/home/user", ".npm", false)).toBe(false)
+    expect(listed("/home/user", "/home/user", ".npm", true)).toBe(false)
+    expect(listed("/home/user", "/home/user/projects/site", ".env", false)).toBe(false)
+    expect(listed("/home/user", "/home/user/projects/site", ".env", true)).toBe(true)
+    expect(listed("/home/user", "/home/user", "lost+found", true)).toBe(false)
   })
 })
 
@@ -89,8 +98,9 @@ describe("storage", () => {
       ["notes.txt", "file", 12],
     ])
     expect(listed.entries[2]!.modified).toBeGreaterThan(1_600_000_000_000)
+    // #1053: a dot name at the top of the home is a program's cache or settings — never listed.
     const all = (await r.run("storage.list", { path: "", hidden: true })) as { entries: { name: string }[] }
-    expect(all.entries.map((e) => e.name)).toContain(".config")
+    expect(all.entries.map((e) => e.name)).toEqual(["pictures", "projects", "notes.txt"])
     await expect(r.run("storage.list", { path: "nope" })).rejects.toThrow("No such folder")
   })
 
@@ -141,15 +151,13 @@ describe("storage", () => {
     await expect(r.run("storage.remove", { path: "docs" })).rejects.toThrow("No such file")
   })
 
-  test("settings are not changed from here, and the home is not removed", async () => {
+  test("the home itself is not removed or written over", async () => {
     const r = await rig()
     await r.upload("u1", Buffer.from("x"))
-    const refused = "This folder holds settings and cannot be changed here"
-    await expect(r.run("storage.write", { path: ".config/buff/AGENTS.md", upload_id: "u1" })).rejects.toThrow(refused)
-    await expect(r.run("storage.remove", { path: ".local" })).rejects.toThrow(refused)
+    const refused = "Only inside your storage"
     await expect(r.run("storage.remove", { path: "" })).rejects.toThrow(refused)
-    await expect(r.run("storage.rename", { path: "notes.txt", to: ".config/x" })).rejects.toThrow(refused)
-    expect(await readFile(path.join(r.home, ".config", "buff", "AGENTS.md"), "utf8")).toBe("rules")
+    await expect(r.run("storage.write", { path: "", upload_id: "u1" })).rejects.toThrow(refused)
+    expect(await readFile(path.join(r.home, "notes.txt"), "utf8")).toBe("привет")
   })
 
   test("an upload larger than the operator's limit is refused with the limit named", async () => {

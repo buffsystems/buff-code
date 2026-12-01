@@ -35,3 +35,19 @@ test("an HTML file's preview is the page in a sandboxed frame; Source shows the 
   expect(view.element.querySelector('[data-testid="source"]')).not.toBeNull()
   expect(view.element.querySelector('[data-component="buff-preview-page"]')).toBeNull()
 })
+
+// #1045, #1046: the panel's preview was dressed as the attachment dialog (`.buff-preview`, 70vh
+// high, a scroller of its own): a document stopped at 70% of the window, and its source — a
+// virtualized view scrolled by the panel — drew a screenful and never scrolled.
+test("the panel's preview is not the attachment dialog's box: the panel scrolls it whole", async () => {
+  const view = renderSessionSlot(
+    <FilePreview files={{} as Files} path="README.md" source={"# Tea shop"}>
+      <span data-testid="source" />
+    </FilePreview>,
+  )
+  cleanup.push(view.unmount)
+  await settle()
+  const box = view.element.querySelector('[data-component="buff-preview"]')
+  expect(box).not.toBeNull()
+  expect(box?.classList.contains("buff-preview")).toBe(false)
+})

@@ -97,7 +97,8 @@ const paths = Effect.gen(function* () {
       ...(legacy ? [path.join(global.state, legacy)] : []),
       ...(name !== "service.json" && OPENCODE_CHANNEL !== "local" ? [path.join(global.state, "service.json")] : []),
     ],
-    configFile: path.join(global.config, name),
+    // Buff (#1053): the file holds the service password — it lies where the host keeps secrets.
+    configFile: path.join(Global.secretDir(global.config), name),
   }
 })
 

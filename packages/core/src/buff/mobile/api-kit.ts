@@ -2,6 +2,7 @@
 // по группам (`api-*.ts`), а то, что им нужно от соседей, приходит одним набором.
 import type { DeviceRecord } from "@buff/mobile-protocol"
 import type { Call } from "./api.js"
+import path from "node:path"
 import { phoneRefusal } from "./refusal.js"
 
 export type Op = (args: Record<string, unknown>, record: DeviceRecord) => Promise<unknown>
@@ -32,10 +33,19 @@ export interface MachineLimits {
 }
 
 /** Что машина знает о себе: домашний каталог, облачная ли она и её пределы. */
+/** Слова облачного уровня (#1052), как их задал оператор: модель уровня — `gw/<id>`. */
+export interface TierWords {
+  id: string
+  name: { ru: string; en: string }
+  hint: { ru: string; en: string }
+}
+
 export interface Machine {
   home: string
   cloud: boolean
   limits: MachineLimits
+  /** Названия и подсказки облачных уровней (#1052) в порядке оператора; не прислал — нет. */
+  tiers?: TierWords[]
 }
 
 export interface Kit {
@@ -49,7 +59,30 @@ export interface Kit {
   directoryOf(session: string): Promise<string>
   /** Загруженный частями файл (`attachment_upload`) — целиком и один раз; не догрузился — отказ. */
   takeUpload(id: string): { name: string; mime: string; bytes: Buffer }
+  /**
+   * Где начинается чат вне проектов (#1049): на облачной машине — своя новая папка в ~/chats,
+   * на своём компьютере — дом машины.
+   */
+  looseChat(): Promise<{ id: string; canonical: string }>
 }
+
+/** Папка чатов вне проектов облачной машины (#1049): у каждого такого чата своя папка в ней. */
+export const chatsRoot = (machine: Machine): string => path.join(machine.home, "chats")
+
+/** Папка чата вне проектов (#1049): для движка это проект, для человека — нет. */
+export const isChatFolder = (machine: Machine, directory: string): boolean =>
+  machine.cloud && directory.startsWith(`${chatsRoot(machine)}/`)
+
+/** Проект машины, который человек видит проектом: не дом и не папка чата (#1049). */
+export const isProjectOf = (
+  machine: Machine,
+  home: { project: string },
+  p: { id: string; canonical: string },
+): boolean => p.id !== home.project && !isChatFolder(machine, p.canonical)
+
+/** Имя папки нового чата (#1049): день и шесть случайных знаков — `2026-12-01-k3x9q2`. */
+export const chatFolderName = (now: Date, random: () => number = Math.random): string =>
+  `${now.toISOString().slice(0, 10)}-${Array.from({ length: 6 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(random() * 36)]).join("")}`
 
 export const data = <T>(reply: unknown): T => (reply as { data: T }).data
 

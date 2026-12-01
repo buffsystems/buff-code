@@ -54,6 +54,8 @@ export type SimpleTranscriptProps = {
   openFile?: (path: string) => void
   /** A file's bytes: pictures the agent handed over show themselves. */
   readFile?: (path: string) => Promise<Blob>
+  /** Buff (#1048): which paths of an answer are files of the chat's folder that are there. */
+  fileExists?: (paths: string[]) => Promise<ReadonlySet<string>>
   /** Whether this view is the one shown: session views stay mounted, detached, when another is. */
   active: boolean
 }
@@ -325,10 +327,11 @@ export function SimpleTranscript(props: SimpleTranscriptProps) {
       t: chatWords(locale),
       locale,
       ...(props.readFile ? { readFile: props.readFile } : {}),
+      ...(props.fileExists ? { fileExists: props.fileExists } : {}),
       picturesStamp,
       modelName: (model) => (model ? (names.get(model) ?? model) : undefined),
     }),
-    [locale, props.readFile, names, picturesStamp],
+    [locale, props.readFile, props.fileExists, names, picturesStamp],
   )
   const messagesNow = useRef(messages)
   messagesNow.current = messages
@@ -373,6 +376,7 @@ export function SimpleTranscript(props: SimpleTranscriptProps) {
     },
     [],
   )
+  const checked = !!props.fileExists
   const links = useMemo<FileLinks | null>(
     () =>
       openFile
@@ -380,11 +384,13 @@ export function SimpleTranscript(props: SimpleTranscriptProps) {
             // No address: a file opens beside the chat, there is no page of its own to link to.
             href: () => null,
             open: openFile,
-            textHref: () => null,
-            textOpen: () => undefined,
+            // Buff (#1048): a path in an answer opens its file beside the chat — once the file is
+            // known to be there (`fileExists`); a path to no file stays text.
+            textHref: (path) => (checked ? `#${encodeURI(path)}` : null),
+            textOpen: (path) => (checked ? openFile(path) : undefined),
           }
         : null,
-    [openFile],
+    [openFile, checked],
   )
 
   return (

@@ -39,7 +39,7 @@ function server() {
         { id: "p1", canonical: `${HOME}/projects/shop`, name: "Shop", time: { updated: 3 } },
       ]
     if (route === "/api/model")
-      return { data: [{ id: "optimal", modelID: "optimal", providerID: "gw", name: "Optimal" }] }
+      return { data: [{ id: "optimal", modelID: "optimal", providerID: "gw", name: "Advanced" }] }
     if (route === "/api/agent") return { data: [] }
     if (route === "/api/session" && method === "POST") return { data: { id: "new" } }
     if (route === "/api/session") {
@@ -114,12 +114,36 @@ describe("machine.info", () => {
     expect(machineOf({ BUFF_CLOUD_LIMITS: '{"searchPageMax":30}' }, HOME).limits.searchPageMax).toBe(30)
     expect(machineOf({}, HOME).limits.searchPageMax).toBeUndefined()
   })
+
+  // #1052: the operator names the cloud tiers; the clients take the words from machine.info.
+  test("BUFF_CLOUD_TIERS carries the tiers' names and hints; machine.info hands them on in the operator's order", async () => {
+    const words = [
+      { id: "fast", name: { ru: "Сбалансированная", en: "Balanced" }, hint: { ru: "Короткие ответы", en: "Short answers" } },
+      { id: "optimal", name: { ru: "Продвинутая", en: "Advanced" }, hint: { ru: "", en: "" } },
+    ]
+    const cloud = machineOf({ BUFF_CLOUD: "1", BUFF_CLOUD_TIERS: JSON.stringify(words) }, HOME)
+    expect(cloud.tiers).toEqual(words)
+    const api = mobileApi(server().call, undefined, { machine: cloud })
+    expect((await api.run(record, "machine.info", {})).tiers).toEqual(words)
+    // Nothing sent, broken or not a list — no tiers; a broken entry is left out, the rest stand.
+    expect(machineOf({}, HOME).tiers).toBeUndefined()
+    expect(machineOf({ BUFF_CLOUD_TIERS: "{oops" }, HOME).tiers).toBeUndefined()
+    expect(machineOf({ BUFF_CLOUD_TIERS: '{"id":"fast"}' }, HOME).tiers).toBeUndefined()
+    const mixed = [words[0], { id: "strong", name: { ru: 7 } }, { name: { ru: "x", en: "x" } }]
+    expect(machineOf({ BUFF_CLOUD_TIERS: JSON.stringify(mixed) }, HOME).tiers).toEqual([words[0]])
+    // A missing hint or English name: the hint is empty, the English name is the Russian one.
+    const bare = [{ id: "genius", name: { ru: "Гениальная" } }]
+    expect(machineOf({ BUFF_CLOUD_TIERS: JSON.stringify(bare) }, HOME).tiers).toEqual([
+      { id: "genius", name: { ru: "Гениальная", en: "Гениальная" }, hint: { ru: "", en: "" } },
+    ])
+    expect(JSON.stringify(await api.run(record, "machine.info", {}))).not.toMatch(/model|provider|gw/i)
+  })
 })
 
 describe("a chat outside projects", () => {
-  test("session.new without a project starts in the machine's home", async () => {
+  test("session.new without a project starts in the machine's home — on one's own computer (#1049)", async () => {
     const { calls, call } = server()
-    const api = mobileApi(call, undefined, { machine })
+    const api = mobileApi(call, undefined, { machine: { ...machine, cloud: false } })
     expect(await api.run(record, "session.new", { model: "gw/optimal", prompt: "hi" })).toEqual({
       ok: true,
       session: { id: "new" },

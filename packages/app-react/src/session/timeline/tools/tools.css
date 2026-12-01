@@ -373,6 +373,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* #1044: the call as it was made, above the error, in the console a successful step opens to. */
+  .tool-error .tool-console {
+    margin-top: 0.25rem;
+  }
   .tool-error__content {
     position: relative;
     padding: 0.25rem 2rem 0.5rem 0;
@@ -454,35 +458,6 @@
   }
   .tool-answers__question {
     color: var(--muted-foreground);
-  }
-  .tool-todos {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    margin: 0;
-    padding: 0.375rem 0.125rem;
-    list-style: none;
-    font-size: 13px;
-    line-height: 16px;
-    color: var(--foreground);
-  }
-  .tool-todos li {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.375rem;
-  }
-  .tool-todos__icon {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex-shrink: 0;
-    margin-top: 1px;
-  }
-  .tool-todos li[data-status="completed"] {
-    color: var(--muted-foreground);
-    text-decoration: line-through;
-  }
-  .tool-todos li[data-status="in_progress"] {
-    font-weight: 500;
   }
   .tool-plan__text {
     position: relative;

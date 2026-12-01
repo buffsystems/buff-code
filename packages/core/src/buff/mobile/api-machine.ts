@@ -5,7 +5,7 @@ import path from "node:path"
 import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { BuffChatImport } from "@opencode/schema/buff-chat-import"
 import { markOf } from "../chat-import/build.js"
-import { data, rpc, type Kit, type Machine, type MachineLimits, type Ops } from "./api-kit.js"
+import { data, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
 
 /** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973). */
 export const API_LEVEL = 4
@@ -24,7 +24,32 @@ const LIMITS: MachineLimits = {
 const whole = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback
 
-/** Машина по окружению: BUFF_CLOUD=1 — облачная; BUFF_CLOUD_LIMITS — JSON пределов от оператора. */
+const text = (value: unknown) => (typeof value === "string" ? value : undefined)
+
+/** Слова уровней от оператора (#1052): JSON-список `{id, name: {ru, en}, hint: {ru, en}}`. Сломанное
+ *  целиком — нет слов; сломанная запись пропускается. Нет английского — русское; нет подсказки — пустая. */
+function tiersOf(raw: string | undefined): TierWords[] | undefined {
+  const parsed: unknown = (() => {
+    try {
+      return JSON.parse(raw || "null")
+    } catch {
+      return null
+    }
+  })()
+  if (!Array.isArray(parsed)) return undefined
+  return parsed.flatMap((entry: unknown): TierWords[] => {
+    const t = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>
+    const name = (t.name && typeof t.name === "object" ? t.name : {}) as Record<string, unknown>
+    const hint = (t.hint && typeof t.hint === "object" ? t.hint : {}) as Record<string, unknown>
+    const id = text(t.id)
+    const ru = text(name.ru)
+    if (!id || !ru) return []
+    return [{ id, name: { ru, en: text(name.en) || ru }, hint: { ru: text(hint.ru) ?? "", en: text(hint.en) ?? "" } }]
+  })
+}
+
+/** Машина по окружению: BUFF_CLOUD=1 — облачная; BUFF_CLOUD_LIMITS — JSON пределов от оператора;
+ *  BUFF_CLOUD_TIERS — названия и подсказки уровней (#1052). */
 export function machineOf(env: Record<string, string | undefined>, home: string): Machine {
   const sent = (() => {
     try {
@@ -34,9 +59,11 @@ export function machineOf(env: Record<string, string | undefined>, home: string)
       return {}
     }
   })()
+  const tiers = tiersOf(env.BUFF_CLOUD_TIERS)
   return {
     home,
     cloud: env.BUFF_CLOUD === "1",
+    ...(tiers ? { tiers } : {}),
     limits: {
       uploadMaxBytes: whole(sent.uploadMaxBytes, LIMITS.uploadMaxBytes) || LIMITS.uploadMaxBytes,
       memoryMaxChars: whole(sent.memoryMaxChars, LIMITS.memoryMaxChars) || LIMITS.memoryMaxChars,
@@ -89,17 +116,29 @@ export function machineOps(kit: Kit): Ops {
       limits: kit.machine.limits,
       // Часы машины (R15-01): на облачной — пояс человека (TZ); расписание без своего пояса — по ним.
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      // Названия и подсказки облачных уровней (#1052): клиент показывает их, своих слов не держит.
+      ...(kit.machine.tiers ? { tiers: kit.machine.tiers } : {}),
     }),
     // Чаты всех проектов одним списком, свежие первыми. `project` не назван — все; null — только
     // вне проектов; id — этого проекта. Сабагенты и побочные диалоги в список не входят.
     "chats.list": async (args) => {
       const home = await kit.home()
-      const wanted = args.project === null ? home.project : typeof args.project === "string" ? args.project : undefined
+      const loose = args.project === null
+      const wanted = loose ? undefined : typeof args.project === "string" ? args.project : undefined
       if (wanted && wanted !== home.project) await kit.project(wanted)
+      // #1049: вне проектов — дом машины и папки чатов облачной машины (у каждой свой проект движка).
+      const folders = kit.machine.cloud
+        ? new Set(
+            (await kit.projects().catch(() => []))
+              .filter((p) => isChatFolder(kit.machine, p.canonical))
+              .map((p) => p.id),
+          )
+        : new Set<string>()
+      const outside = (id: string) => id === home.project || folders.has(id)
       const [page, active, marks] = await Promise.all([
         kit.call("GET", "/api/session", {
           query: {
-            ...(wanted ? { project: wanted } : {}),
+            ...(wanted ? { project: wanted } : loose && !folders.size ? { project: home.project } : {}),
             limit: Number(args.limit ?? 50),
             order: "desc",
             ...(typeof args.cursor === "string" ? { cursor: args.cursor } : {}),
@@ -113,7 +152,7 @@ export function machineOps(kit: Kit): Ops {
           () => undefined,
         ),
       ])
-      const rows = page.data ?? []
+      const rows = (page.data ?? []).filter((x) => !loose || outside(x.projectID))
       // Кого ждут — разрешения или ответа, своего или сабагента: по каталогам проектов страницы.
       const known = await kit.projects().catch(() => [])
       const directories = [...new Set(rows.map((x) => x.projectID))].map((id) =>
@@ -137,7 +176,7 @@ export function machineOps(kit: Kit): Ops {
           .map((x) => ({
             id: x.id,
             title: x.title ?? "",
-            project: x.projectID === home.project ? null : x.projectID,
+            project: outside(x.projectID) ? null : x.projectID,
             created: x.time.created,
             updated: x.time.updated,
             running: active.has(x.id),

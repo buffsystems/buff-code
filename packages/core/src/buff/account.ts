@@ -25,7 +25,7 @@ import { BuffProviderFetch } from "./provider-fetch.js"
  * авторизации с PKCE через страницу веб-клиента: пароль вводится только на сайте. Браузер на
  * этом компьютере — страница сама возвращает код на 127.0.0.1; браузера нет (SSH, WSL) —
  * человек открывает ссылку где угодно и вставляет показанный код. Подписка одна на сайт,
- * телефон и компьютер; модели — её уровни («Быстрая», «Оптимальная», …), настоящих имён нет.
+ * телефон и компьютер; модели — её уровни («Сбалансированная», «Продвинутая», …), настоящих имён нет.
  *
  * Вход компании через коннектор (`login.ts`, интеграция `buff`) и собственные ключи провайдеров
  * остаются как были: это отдельная интеграция и отдельный провайдер.
@@ -129,6 +129,8 @@ function withPair(reply: Reply, methodID: Integration.MethodID, previous: Reply)
       ...previous,
       deviceID: str(reply.device_id) ?? previous.deviceID,
       login: str(reply.login) ?? str(BuffLogin.claims(access).sub) ?? previous.login,
+      // #1054: почта аккаунта — ею человек назван; сервер, не назвавший её, известную не стирает.
+      ...(str(reply.email) ? { email: str(reply.email) } : {}),
     },
   })
 }
@@ -314,8 +316,12 @@ const paste = (storage: StorageDomain) =>
     label,
   }) satisfies IntegrationOAuthMethodRegistration
 
+/**
+ * Кем человек назван (#1054): почтой аккаунта — логин, придуманный при регистрации по почте,
+ * ему ничего не говорит, — а где сервер почту не назвал, логином. Ключом остаётся логин.
+ */
 function label(credential: Credential.OAuth) {
-  return str(credential.metadata?.login)
+  return str(credential.metadata?.email) ?? str(credential.metadata?.login)
 }
 
 // --- слова -----------------------------------------------------------------------------------
@@ -414,6 +420,10 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
       )
       if (credential?.type !== "oauth") return undefined
       remember(credential)
+      // #1054: вход, подписанный логином, переименовывается, как только сервер назвал почту.
+      const name = label(credential)
+      if (name && stored && stored.label === str(credential.metadata?.login) && stored.label !== name)
+        yield* credentials.update(stored.id, { label: name })
       host = str(credential.metadata?.host) ?? BuffAccountPkce.host(process.env)
       return { id: connection.id, deviceID, credential, host }
     })
@@ -561,7 +571,7 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
       const reply = yield* dropRevoked(me, ask(me.host, "chat_usage", { token: me.credential.access })).pipe(
         Effect.mapError(failure),
       )
-      return BuffSubscription.usage(reply, str(me.credential.metadata?.login) ?? null)
+      return BuffSubscription.usage(reply, label(me.credential) ?? null)
     })
     yield* ctx.rpc
       .register(BuffSubscription.Rpc, {

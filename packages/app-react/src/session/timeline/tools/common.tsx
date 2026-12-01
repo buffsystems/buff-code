@@ -288,10 +288,12 @@ const errorTitles: Record<string, TranslationKey> = {
   question: "ui.tool.questions",
 }
 
-/** A failed call: its summary on the title row, the detail and a copy button when opened. */
+/** A failed call: its summary on the title row; opened, the call as it was made and the error whole
+ *  with a copy button (#1044: it opened only when the error read «summary: detail»). */
 export function ToolErrorCard(props: {
   tool: string
   error: string
+  call?: string
   title?: string
   defaultOpen?: boolean
   open?: boolean
@@ -314,8 +316,6 @@ export function ToolErrorCard(props: {
   const tail = cleaned.startsWith(`${props.tool} `) ? cleaned.slice(props.tool.length + 1) : cleaned
   const head = (tail.split(": ")[0] ?? "").trim()
   const summary = head ? head[0]!.toUpperCase() + head.slice(1) : i18n.t("ui.toolErrorCard.failed")
-  const parts = tail.split(": ")
-  const detail = parts.length <= 1 ? "" : parts.slice(1).join(": ").trim()
   const state = open ? { "data-expanded": "" } : { "data-closed": "" }
   const copyLabel = copied ? i18n.t("ui.message.copied") : i18n.t("ui.toolErrorCard.copyError")
   return (
@@ -370,8 +370,13 @@ export function ToolErrorCard(props: {
             </div>
           </div>
         </button>
-        {detail && open && (
+        {open && (
           <div data-slot="collapsible-content" className="ui-collapsible__content" data-expanded="">
+            {props.call && (
+              <ConsoleOutput copy={props.call} variant="shell">
+                <span data-slot="bash-command">{props.call}</span>
+              </ConsoleOutput>
+            )}
             <div data-slot="tool-error-card-content" className="tool-error__content">
               <div data-slot="tool-error-card-copy" className="tool-error__copy">
                 <Tooltip content={copyLabel}>
@@ -387,7 +392,7 @@ export function ToolErrorCard(props: {
                   />
                 </Tooltip>
               </div>
-              <p className="tool-error__detail">{detail}</p>
+              <p className="tool-error__detail">{cleaned}</p>
             </div>
           </div>
         )}

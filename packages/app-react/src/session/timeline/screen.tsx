@@ -14,6 +14,7 @@ import type { Server } from "../../core/servers"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { retryInput } from "@opencode/app/react-reuse/retry-turn"
 import { readLocalImage } from "@opencode/app/react-reuse/server-image"
+import { folderProbe, MarkdownFilesContext, type MarkdownFiles } from "./markdown/files"
 import { useCore } from "../../react/core"
 import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
@@ -171,6 +172,11 @@ function TimelineView(props: { server: Server; sessionID: string; active: boolea
     [server, directory],
   )
   const openFile = useCallback((path: string) => void sideActions()?.openFile(path), [])
+  // Buff (#1048): a link to a file of the chat's folder is one only to a file that is there.
+  const markdownFiles = useMemo<MarkdownFiles | undefined>(
+    () => (directory ? { exists: folderProbe(() => server.api(), directory), open: openFile } : undefined),
+    [server, directory, openFile],
+  )
   // Buff (#595): the chat's plugins, for both layouts.
   const withPlugins = (transcript: ReactNode) => (
     <ChatPlugins server={server} sessionID={props.sessionID} directory={directory} readOnly={child}>
@@ -195,22 +201,25 @@ function TimelineView(props: { server: Server; sessionID: string; active: boolea
             })}
         openFile={openFile}
         readFile={readFile}
+        {...(markdownFiles ? { fileExists: markdownFiles.exists } : {})}
         active={props.active}
       />,
     )
   return withPlugins(
-    <SessionTimeline
-      server={server}
-      sessionID={props.sessionID}
-      detail={detail}
-      active={props.active}
-      centered
-      actions={actions}
-      readImage={readImage}
-      preparing={props.preparing}
-      // A phone shows the title in its tab sheet; a session being prepared shows it here too.
-      header={header}
-    />,
+    <MarkdownFilesContext value={markdownFiles}>
+      <SessionTimeline
+        server={server}
+        sessionID={props.sessionID}
+        detail={detail}
+        active={props.active}
+        centered
+        actions={actions}
+        readImage={readImage}
+        preparing={props.preparing}
+        // A phone shows the title in its tab sheet; a session being prepared shows it here too.
+        header={header}
+      />
+    </MarkdownFilesContext>,
   )
 }
 
