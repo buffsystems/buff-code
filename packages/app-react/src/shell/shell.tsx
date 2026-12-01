@@ -9,7 +9,7 @@ import { warmMarkdownWorker } from "@opencode/session-ui/markdown-worker"
 import { useShellCommands } from "./actions"
 import { useMobile } from "./media"
 import { usePaletteSources } from "./palette"
-import { useTranscriptSearchCommand } from "./sessions/transcript-search"
+import { useChatSearchCommand } from "./sessions/chat-search"
 import { useSessionsServer } from "./sessions/session-list"
 import { AppMounts } from "./mounts"
 import { useReadFailureToasts } from "./notifications/read-failures"
@@ -67,7 +67,7 @@ function ShellFrame(props: { tabLayout?: TabLayout; sessions?: ReactNode; childr
     onToggleSidebar: sidebar ? () => setFolded((value) => !value) : undefined,
   })
   usePaletteSources()
-  useTranscriptSearchCommand(useSessionsServer())
+  useChatSearchCommand(useSessionsServer())
   useReadFailureToasts()
   useIdlePreload()
   const vertical = sidebar && !folded

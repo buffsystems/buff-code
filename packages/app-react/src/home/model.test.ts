@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test"
-import type { SessionInfo } from "@opencode/client/promise"
+import { pathKey } from "@opencode/app/react-reuse/path-key"
+import type { Project, SessionInfo } from "@opencode/client/promise"
 import {
   groupSessions,
   homeProjects,
   homeRecords,
+  machineProjects,
   moveSearchKey,
   searchHomeRecords,
   toggleHomeSelection,
@@ -107,4 +109,75 @@ test("selection toggles a project off back to the server; arrow keys wrap", () =
   expect(moveSearchKey(["x", "y"], "y", 1)).toBe("x")
   expect(moveSearchKey(["x", "y"], "", -1)).toBe("y")
   expect(moveSearchKey([], "", 1)).toBe("")
+})
+
+// #1031: проект, открытый в окне по ссылке или подпапкой, движок знает под каноническим путём — окно
+// узнаёт его id у движка (location), а чат с телефона в каноническом пути попадает на страницу проекта.
+const engine = (id: string, canonical: string, patch: Partial<Project> = {}): Project => ({
+  id,
+  canonical,
+  sandboxes: [],
+  time: { created: 1, updated: 1 },
+  ...patch,
+})
+
+test("a project opened under another path takes its engine id from the resolved location", () => {
+  expect(
+    homeProjects([{ worktree: "/w/link", expanded: true }], [engine("prj_real", "/data/real", { name: "Real" })], {
+      [pathKey("/w/link")]: "prj_real",
+    }),
+  ).toEqual([{ worktree: "/w/link", expanded: true, id: "prj_real", name: "Real", sandboxes: [] }])
+})
+
+test("a project's chats are its folder's and every chat the engine files under its id", () => {
+  const records = homeRecords({
+    fetched: [
+      session("ses_window", 3, { projectID: "prj_real", location: { directory: "/w/link" } }),
+      session("ses_phone", 2, { projectID: "prj_real", location: { directory: "/data/real" } }),
+      session("ses_other", 1, { projectID: "prj_other", location: { directory: "/other" } }),
+    ],
+    known: [],
+    projects: [],
+    directories: ["/w/link"],
+    projectID: "prj_real",
+    now: at(now),
+  })
+  expect(records.map((record) => record.session.id)).toEqual(["ses_window", "ses_phone"])
+})
+
+test("the global project groups unrelated folders: its id does not widen a project's chats", () => {
+  const records = homeRecords({
+    fetched: [
+      session("ses_here", 2, { projectID: "global", location: { directory: "/w/a" } }),
+      session("ses_there", 1, { projectID: "global", location: { directory: "/w/b" } }),
+    ],
+    known: [],
+    projects: [],
+    directories: ["/w/a"],
+    projectID: "global",
+    now: at(now),
+  })
+  expect(records.map((record) => record.session.id)).toEqual(["ses_here"])
+})
+
+// #1031 (владелец: «Показывать все»): проекты машины — открытые в окне и все, что знает движок
+// (созданные с телефона, из консоли); убранный из окна вручную сам не возвращается; дом машины и
+// global — не проекты.
+test("machine projects: the window's, then the engine's not yet open, minus the closed, home and global", () => {
+  const local = [{ worktree: "/w/link", expanded: true }]
+  const known = [
+    engine("prj_real", "/data/real"),
+    engine("prj_phone", "/home/me/Projects/report", { name: "Отчёт" }),
+    engine("prj_closed", "/w/closed"),
+    engine("prj_home", "/home/me"),
+    engine("global", "/"),
+  ]
+  const list = machineProjects(homeProjects(local, known, { [pathKey("/w/link")]: "prj_real" }), known, {
+    closed: ["/w/closed"],
+    home: "prj_home",
+  })
+  expect(list.map((project) => [project.worktree, project.id, project.name])).toEqual([
+    ["/w/link", "prj_real", undefined],
+    ["/home/me/Projects/report", "prj_phone", "Отчёт"],
+  ])
 })

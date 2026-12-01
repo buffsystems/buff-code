@@ -11,7 +11,7 @@ import type { BuffArtifacts } from "@opencode/schema/buff-artifacts"
 import { BuffSendFile } from "@opencode/schema/buff-send-file"
 import { Effect } from "effect"
 import * as Photon from "../../image/photon.js"
-import { rpc, str, type Kit, type Ops } from "./api-kit.js"
+import { rpc, str, type Kit, type MachineLimits, type Ops } from "./api-kit.js"
 import { projectOfDirectory } from "./api-chats.js"
 import { phoneRefusal } from "./refusal.js"
 
@@ -62,28 +62,62 @@ export async function readPart(
   }
 }
 
-/** A preview: its longest side and its size, small enough for one relay reply. */
+/** A preview's longest side and the heaviest picture decoded for one, unless the machine's limits name theirs. */
 const THUMB_SIDE = 480
-const THUMB_BASE64 = 80 * 1024
-/** A picture larger than this is not decoded for a preview. */
 const THUMB_SOURCE_MAX = 32 * 1024 * 1024
+/** A preview's size: small enough for one relay reply — the relay's part, not a setting. */
+const THUMB_BASE64 = 80 * 1024
+/** Previews kept ready in memory, each under its file's version: a rewritten file never meets its old one. */
+const THUMB_KEPT = 48
 /** The resizer, loaded once: the photon wasm the model's pictures already go through. */
 let resizer: Promise<Effect.Success<typeof Photon.make>> | undefined
+const kept = new Map<string, { mime: string; base64: string }>()
 
-/** A picture made small (#969): a card of «Результаты» draws it without the whole original. */
-export async function thumbnail(whole: string, shown: string) {
+/** A file's version (#1033): its size and the moment it was last written. A rewritten file has another. */
+export const versionOf = (info: { size: number; mtimeMs: number }): string => `${info.size}-${Math.round(info.mtimeMs)}`
+
+/**
+ * A picture made small (#969): a card of «Результаты» and a chat's row (#1033) draw it without the
+ * whole original. The reply names the file's version; a client that holds a preview says which
+ * (`known`) and gets the bytes only when the file has changed since.
+ */
+export async function thumbnail(whole: string, shown: string, options: { known?: unknown; limits?: MachineLimits } = {}) {
   const info = await stat(whole).catch(() => undefined)
   if (!info?.isFile()) throw phoneRefusal("No such file")
   const mime = BuffSendFile.mimeOf(whole)
-  if (!mime.startsWith("image/") || info.size > THUMB_SOURCE_MAX) throw phoneRefusal("No preview for this file")
+  const side = options.limits?.thumbSide || THUMB_SIDE
+  if (!mime.startsWith("image/") || info.size > (options.limits?.thumbSourceMaxBytes || THUMB_SOURCE_MAX))
+    throw phoneRefusal("No preview for this file")
+  const version = versionOf(info)
+  if (options.known === version) return { path: shown, version, same: true as const }
+  const key = [whole, version, side].join("\0")
+  const ready = kept.get(key)
+  if (ready) return { path: shown, version, ...ready }
   resizer ??= Effect.runPromise(Photon.make)
   const normalize = await resizer
   const content = { uri: shown, content: (await readFile(whole)).toString("base64"), encoding: "base64" as const, mime }
   const small = await Effect.runPromise(
-    normalize(shown, content, { autoResize: true, maxWidth: THUMB_SIDE, maxHeight: THUMB_SIDE, maxBase64Bytes: THUMB_BASE64 }),
+    normalize(shown, content, { autoResize: true, maxWidth: side, maxHeight: side, maxBase64Bytes: THUMB_BASE64 }),
   ).catch(() => undefined)
   if (!small) throw phoneRefusal("No preview for this file")
-  return { path: shown, mime: small.mime, base64: small.content }
+  const made = { mime: small.mime, base64: small.content }
+  kept.set(key, made)
+  for (const old of kept.keys()) {
+    if (kept.size <= THUMB_KEPT) break
+    kept.delete(old)
+  }
+  return { path: shown, version, ...made }
+}
+
+/** A chat's file by its path inside the chat's folder; a path or a link that leaves it is refused. */
+export async function insideFolder(folder: string, given: string): Promise<string> {
+  const root = await realpath(folder)
+  const whole = path.resolve(root, given.replace(/^\.?\/+/, ""))
+  if (given.includes("\0") || (whole !== root && !whole.startsWith(`${root}/`))) throw phoneRefusal("Only inside the project")
+  const resolved = await realpath(whole).catch(() => undefined)
+  if (resolved === undefined) throw phoneRefusal("No such file")
+  if (!resolved.startsWith(`${root}/`)) throw phoneRefusal("Only inside the project")
+  return resolved
 }
 
 export function storageOps(
@@ -158,7 +192,7 @@ export function storageOps(
     },
     "storage.thumb": async (args) => {
       const whole = await place(args)
-      return thumbnail(whole, shown(whole))
+      return thumbnail(whole, shown(whole), { known: args.known, limits: kit.machine.limits })
     },
     // Файл приходит частями (`attachment_upload`), сюда — уже целиком.
     "storage.write": async (args) => {

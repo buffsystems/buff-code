@@ -1,6 +1,6 @@
 export * as BuffSearchPlugin from "./search.js"
 
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import type { Scope } from "effect"
 import { define, type Context } from "@opencode/plugin/effect/plugin"
@@ -27,8 +27,107 @@ const contains = (text: string) => {
   return sql`${SessionMessageTable.data} LIKE ${pattern} ESCAPE '!'`
 }
 
-export const register = Effect.fn("BuffSearch.register")(function* (ctx: Context) {
+/** Сообщения основных чатов, где искомое встречается хоть где-то. */
+const matching = (query: string) =>
+  and(
+    isNull(SessionTable.parent_id),
+    inArray(SessionMessageTable.type, ["user", "assistant"]),
+    or(...BuffSearch.variants(query).map(contains)),
+  )
+
+/** Сколько раз подряд добираем страницу, если база дала чаты без настоящего совпадения в тексте. */
+const ROUNDS = 5
+
+/**
+ * Страница поиска (#1032). Ничего не читается целиком: база сама отбирает чаты (по свежему
+ * совпадению, не больше просимого) и считает совпадения в каждом; из чата читаются только
+ * его последние сообщения с искомым — чтобы вырезать фрагмент.
+ */
+export const page = Effect.fn("BuffSearch.page")(function* (input: { query: string; limit?: number; after?: string }) {
   const { db } = yield* Database.Service
+  const limit = BuffSearch.limitOf(input.limit)
+  const latest = sql<number>`max(${SessionMessageTable.time_created})`
+
+  const candidates = Effect.fnUntraced(function* (after: ReturnType<typeof BuffSearch.cursorOf>, count: number) {
+    const chats = db
+      .select({
+        sessionID: SessionMessageTable.session_id,
+        title: SessionTable.title,
+        directory: SessionTable.directory,
+        latest,
+        count: sql<number>`count(*)`,
+      })
+      .from(SessionMessageTable)
+      .innerJoin(SessionTable, eq(SessionTable.id, SessionMessageTable.session_id))
+      .where(matching(input.query))
+      .groupBy(SessionMessageTable.session_id)
+    const rows = yield* (
+      after
+        ? chats.having(
+            or(
+              lt(latest, after.latest),
+              and(eq(latest, after.latest), lt(SessionMessageTable.session_id, after.sessionID as never)),
+            ),
+          )
+        : chats
+    )
+      .orderBy(desc(latest), desc(SessionMessageTable.session_id))
+      .limit(count)
+      .all()
+      .pipe(Effect.orDie)
+    return rows.map((row) => ({
+      sessionID: String(row.sessionID),
+      title: row.title ?? undefined,
+      directory: row.directory ? String(row.directory) : undefined,
+      latest: Number(row.latest),
+      count: Number(row.count),
+    }))
+  })
+
+  const hitsOf = Effect.fnUntraced(function* (chat: { sessionID: string }) {
+    const rows = yield* db
+      .select({
+        id: SessionMessageTable.id,
+        type: SessionMessageTable.type,
+        time: SessionMessageTable.time_created,
+        data: SessionMessageTable.data,
+      })
+      .from(SessionMessageTable)
+      .innerJoin(SessionTable, eq(SessionTable.id, SessionMessageTable.session_id))
+      .where(and(eq(SessionMessageTable.session_id, chat.sessionID as never), matching(input.query)))
+      .orderBy(desc(SessionMessageTable.time_created), desc(SessionMessageTable.id))
+      .limit(BuffSearch.PER_CHAT)
+      .all()
+      .pipe(Effect.orDie)
+    return rows.map((row) => ({
+      sessionID: chat.sessionID,
+      messageID: String(row.id),
+      role: row.type === "user" ? ("user" as const) : ("assistant" as const),
+      time: Number(row.time),
+      text: BuffSearch.texts({ ...(row.data as object), type: row.type }).join("\n"),
+    }))
+  })
+
+  const results: BuffSearch.Result[] = []
+  let after = BuffSearch.cursorOf(input.after)
+  let next: string | null = null
+  for (let round = 0; round < ROUNDS; round++) {
+    const need = limit - results.length
+    const found = yield* candidates(after, need + 1)
+    const head = found.slice(0, need)
+    const read = yield* Effect.forEach(head, (chat) => hitsOf(chat).pipe(Effect.map((hits) => ({ ...chat, hits }))))
+    results.push(...BuffSearch.pageRows(read, input.query))
+    const last = head.at(-1)
+    next = found.length > need && last ? BuffSearch.cursorAfter(last) : null
+    if (!next || results.length >= limit) break
+    after = BuffSearch.cursorOf(next)
+  }
+  return { results, next }
+})
+
+export const register = Effect.fn("BuffSearch.register")(function* (ctx: Context) {
+  const database = yield* Database.Service
+  const { db } = database
 
   const search = Effect.fnUntraced(function* (query: string) {
     const rows = yield* db
@@ -43,13 +142,7 @@ export const register = Effect.fn("BuffSearch.register")(function* (ctx: Context
       })
       .from(SessionMessageTable)
       .innerJoin(SessionTable, eq(SessionTable.id, SessionMessageTable.session_id))
-      .where(
-        and(
-          isNull(SessionTable.parent_id),
-          inArray(SessionMessageTable.type, ["user", "assistant"]),
-          or(...BuffSearch.variants(query).map(contains)),
-        ),
-      )
+      .where(matching(query))
       .orderBy(desc(SessionMessageTable.time_created))
       .all()
       .pipe(Effect.orDie)
@@ -77,6 +170,12 @@ export const register = Effect.fn("BuffSearch.register")(function* (ctx: Context
       sessions: (input, call) => {
         const problem = BuffSearch.problem(input.query)
         return problem ? Effect.fail(call.error("invalid", BuffLocale.t(problem), {}) as never) : search(input.query)
+      },
+      page: (input, call) => {
+        const problem = BuffSearch.problem(input.query)
+        return problem
+          ? Effect.fail(call.error("invalid", BuffLocale.t(problem), {}) as never)
+          : page(input).pipe(Effect.provideService(Database.Service, database))
       },
     })
     .pipe(Effect.orDie)

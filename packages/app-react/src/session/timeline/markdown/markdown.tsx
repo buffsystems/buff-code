@@ -4,6 +4,9 @@ import { previewImages, usePreviewImage, useReadImage } from "./image-preview"
 import { usePluginFrames } from "../../../buff/chat-plugins/timeline"
 import { createMarkdownView, type MarkdownInput } from "./markdown-view"
 import { goToHeading, markHeadings } from "./heading-anchors"
+import { selectedMathSource } from "./math-copy"
+// Buff (#1029): the formulas of an answer are KaTeX's HTML — this window had no styles for it.
+import "katex/dist/katex.min.css"
 
 /**
  * Rendered markdown (#584). React owns only the element; the view controller patches its
@@ -71,6 +74,13 @@ export function Markdown(props: MarkdownInput & { className?: string; onRendered
         data-component="markdown"
         onClickCapture={(event) => {
           if (root.current && goToHeading(root.current, event.target)) event.preventDefault()
+        }}
+        onCopy={(event) => {
+          // Buff (#1029): a copy takes each formula as its LaTeX, not as the glyphs drawn for it.
+          const text = root.current ? selectedMathSource(root.current) : undefined
+          if (text === undefined) return
+          event.clipboardData.setData("text/plain", text)
+          event.preventDefault()
         }}
         dir="auto"
         className={`ui-prose ui-prose--chat ${props.className ?? ""}`}

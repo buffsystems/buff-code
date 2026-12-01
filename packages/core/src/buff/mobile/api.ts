@@ -6,6 +6,7 @@ import os from "node:os"
 import type { DeviceRecord, Reply } from "@buff/mobile-protocol"
 import { BuffSchedule } from "@opencode/schema/buff-schedule"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
+import { isSizeRefusal } from "@opencode/schema/buff-turn-failure"
 import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import type { BuffGoal } from "@opencode/schema/buff-goal"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
@@ -16,7 +17,7 @@ import { data, rpc, str, type Kit, type Machine, type ProjectRow } from "./api-k
 import { importedOf, machineOf, machineOps } from "./api-machine.js"
 import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
-import { insideHome, readPart, storageOps } from "./api-storage.js"
+import { insideFolder, insideHome, readPart, storageOps, thumbnail } from "./api-storage.js"
 import { memoryOps } from "./api-memory.js"
 import { importOps } from "./api-imports.js"
 import { mcpOps } from "./api-mcp.js"
@@ -578,9 +579,14 @@ export function mobileApi(
       : new Map<string, string>()
     return (message: unknown, shown: unknown = message): unknown => {
       const failed = failedTurn(message)
-      return failed
-        ? { ...(shown as object), failure: explain(failed, known.get(failed.providerID)) }
-        : shown
+      if (!failed) return shown
+      const failure = explain(failed, known.get(failed.providerID))
+      // #1034: телефон строит карточку с файлами по `error.attachments` — у отказа по размеру её нет
+      // (и у записанного до этой правки тоже).
+      const error = (shown as { error?: { attachments?: unknown } }).error
+      if (!error?.attachments || !isSizeRefusal(failed.error)) return { ...(shown as object), failure }
+      const { attachments: _attachments, ...plain } = error
+      return { ...(shown as object), error: plain, failure }
     }
   }
   /** Страница сообщений для телефона: вывод инструментов — началом, отказы хода объяснены. */
@@ -673,6 +679,19 @@ export function mobileApi(
         ...(from + part.length < bytes.length ? { next: from + part.length } : {}),
         ...(text ? { text: new TextDecoder().decode(part) } : { base64: Buffer.from(part).toString("base64") }),
       }
+    },
+    // Картинка чата маленькой (#1033): лента показывает её превью, не читая файл целиком. Те же
+    // границы, что у `files.read`; ответ называет версию файла — переписанный даёт новую.
+    "files.thumb": async (args) => {
+      const where = await directoryOf(str(args, "session"))
+      const given = str(args, "path")
+      const options = { known: args.known, limits: machine.limits }
+      if (given.startsWith("/")) {
+        const whole = machine.cloud ? insideHome(machine.home, given) : undefined
+        if (!whole) throw phoneRefusal(machine.cloud ? "Only inside your storage" : "Only inside the project")
+        return thumbnail(whole, given, options)
+      }
+      return thumbnail(await insideFolder(where, given), given.replace(/^\.?\/+/, ""), options)
     },
     "terminal.open": async (args, record) => {
       const session = str(args, "session")

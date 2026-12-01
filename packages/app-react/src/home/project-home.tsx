@@ -20,6 +20,8 @@ export function ProjectHome(props: {
   project: HomeProject
   /** The project is on this computer: its folder and files can be opened by the computer's programs. */
   local: boolean
+  /** The chats outside projects (#1031): the machine's home is no project — a new chat, nothing else. */
+  outside?: boolean
   onNewChat(): void
   onMemory(): void
   onSettings(): void
@@ -47,27 +49,31 @@ export function ProjectHome(props: {
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" size="sm" data-action="buff-project-new-chat" onClick={props.onNewChat}>
           <SquarePen aria-hidden className="size-4" />
-          {t("New chat in the project")}
+          {t(props.outside ? "New chat" : "New chat in the project")}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          data-action="buff-project-files"
-          aria-expanded={files}
-          onClick={() => setFiles(!files)}
-        >
-          {files ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}
-          {t("Files")}
-        </Button>
-        <Button variant="outline" size="sm" data-action="buff-project-memory" onClick={props.onMemory}>
-          <NotebookText aria-hidden className="size-4" />
-          {t("Instructions and memory")}
-        </Button>
-        <Button variant="outline" size="sm" data-action="buff-project-settings" onClick={props.onSettings}>
-          <Settings aria-hidden className="size-4" />
-          {t("Project settings")}
-        </Button>
-        {props.local && platform.openPath && (
+        {!props.outside && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              data-action="buff-project-files"
+              aria-expanded={files}
+              onClick={() => setFiles(!files)}
+            >
+              {files ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}
+              {t("Files")}
+            </Button>
+            <Button variant="outline" size="sm" data-action="buff-project-memory" onClick={props.onMemory}>
+              <NotebookText aria-hidden className="size-4" />
+              {t("Instructions and memory")}
+            </Button>
+            <Button variant="outline" size="sm" data-action="buff-project-settings" onClick={props.onSettings}>
+              <Settings aria-hidden className="size-4" />
+              {t("Project settings")}
+            </Button>
+          </>
+        )}
+        {!props.outside && props.local && platform.openPath && (
           <Button
             variant="ghost"
             size="sm"

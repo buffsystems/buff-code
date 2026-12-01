@@ -19,6 +19,7 @@ import { SessionError } from "@opencode/schema/session-error"
 import { Context, Effect, Layer, Stream } from "effect"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
+import { Image } from "../image.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { llmClient } from "../effect/app-node-platform.js"
 import { SessionEvent } from "./event.js"
@@ -235,6 +236,7 @@ export const retainUsers = (
   messages: readonly SessionMessage.Info[],
   model: Pick<SessionRunnerModel.Resolved, "ref" | "capabilities">,
   keepTokens: number,
+  pictureBudget?: number,
 ) => {
   const users = SessionModelRequest.boundImages(
     SessionModelRequest.unsupportedParts(
@@ -244,6 +246,7 @@ export const retainUsers = (
       ),
       model.capabilities,
     ),
+    pictureBudget,
   )
   let tokens = 0
   let start = users.length
@@ -399,6 +402,7 @@ export const layer = Layer.effect(
     const bus = yield* Bus.Service
     const llm = yield* LLMClient.Service
     const db = (yield* Database.Service).db
+    const image = yield* Image.Service
 
     const state = State.create<Settings & { readonly native: NativeStrategy[] }, Editor>({
       name: "session-compaction",
@@ -535,8 +539,8 @@ export const layer = Layer.effect(
           strategy({
             request,
             options: prepared.options,
-            retained: original(context.session.id).pipe(
-              Effect.map((messages) => retainUsers(messages, context.model, state.get().tokens)),
+            retained: Effect.all([original(context.session.id), image.requestBudget]).pipe(
+              Effect.map(([messages, budget]) => retainUsers(messages, context.model, state.get().tokens, budget)),
             ),
           }),
         )
@@ -810,5 +814,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Bus.node, Database.node, llmClient],
+  deps: [Bus.node, Database.node, llmClient, Image.node],
 })

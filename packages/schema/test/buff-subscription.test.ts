@@ -182,6 +182,95 @@ describe("расход подписки", () => {
     expect(BuffSubscription.warning(spent, now)).toBe("5-hour limit is used up — resets in 2 h 30 min.")
   })
 
+  // #1014: неизрасходованный остаток недели переносится — оба окна больше тарифных на carry_pct %.
+  const carried = (carry_pct: unknown, windows: unknown[] = [{ id: "week", used_pct: 40, reset_at: null }]) =>
+    BuffSubscription.usage({ ok: true, subscription: reply.subscription, windows, carry_pct }, "ivan")
+
+  test("перенос остатка: целое число больше нуля; сервер старше поля или чужое значение — переноса нет", () => {
+    expect(carried(40).carryPct).toBe(40)
+    expect(carried(0).carryPct).toBe(0)
+    expect(usage.carryPct).toBe(0)
+    for (const odd of [undefined, null, "40", 12.5, -5, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(carried(odd).carryPct).toBe(0)
+  })
+
+  test("строка о переносе — на обоих языках; без переноса и без окон её нет", () => {
+    expect(BuffSubscription.carryLabel(carried(40), ru)).toBe(
+      "Лимит увеличен на 40 % — перенесён неизрасходованный остаток прошлых недель.",
+    )
+    expect(BuffSubscription.carryLabel(carried(40))).toBe(
+      "Limit raised by 40% — the unspent remainder of past weeks is carried over.",
+    )
+    expect(BuffSubscription.carryLabel(carried(0), ru)).toBeUndefined()
+    expect(BuffSubscription.carryLabel(usage, ru)).toBeUndefined()
+    expect(BuffSubscription.carryLabel(carried(40, []), ru)).toBeUndefined()
+    // Служба старше окна поля не называет вовсе.
+    const { carryPct: _, ...older } = carried(40)
+    expect(BuffSubscription.carryLabel(older, ru)).toBeUndefined()
+  })
+
+  test("при увеличенном лимите доля — от него: 100 % — исчерпан, меньше — нет", () => {
+    const now = Date.parse("2026-11-24T10:00:00Z")
+    const spent = carried(40, [
+      { id: "5h", used_pct: 30, reset_at: "2026-11-24T12:30:00Z" },
+      { id: "week", used_pct: 100, reset_at: "2026-11-27T13:00:00Z" },
+    ])
+    expect(BuffSubscription.shortLabel(spent, ru)).toBe("неделя · 100 %")
+    expect(BuffSubscription.warning(spent, now, ru)).toBe("Лимит на неделю исчерпан — обновится через 3 д 3 ч.")
+    const almost = carried(40, [{ id: "week", used_pct: 99.9, reset_at: null }])
+    expect(almost.windows[0]!.usedPct).toBe(99)
+    expect(BuffSubscription.warning(almost, now, ru)).toBe("Лимит на неделю: израсходовано 99 %.")
+  })
+
+  // #1014: порог предупреждения и частоту проверки задаёт оператор (`hints`) — одни на сайт, телефон и компьютер.
+  const hinted = (hints: unknown, used = 85) =>
+    BuffSubscription.usage(
+      {
+        ok: true,
+        subscription: reply.subscription,
+        windows: [{ id: "week", used_pct: used, reset_at: null }],
+        ...(hints === undefined ? {} : { hints }),
+      },
+      "ivan",
+    )
+
+  test("порог предупреждения — от сервера; сервер старше поля или чужое значение — прежние 90 %", () => {
+    expect(BuffSubscription.warnAt(hinted({ warn_pct: 80, poll_seconds: 60 }))).toBe(80)
+    expect(BuffSubscription.warnAt(hinted({ warn_pct: 1 }))).toBe(1)
+    expect(BuffSubscription.warnAt(hinted({ warn_pct: 100 }))).toBe(100)
+    for (const odd of [undefined, null, "x", {}, { warn_pct: 0 }, { warn_pct: 101 }, { warn_pct: "80" }, { warn_pct: Number.NaN }])
+      expect(BuffSubscription.warnAt(hinted(odd))).toBe(BuffSubscription.LOW_PCT)
+    expect(BuffSubscription.warnAt(usage)).toBe(90)
+  })
+
+  test("частота проверки — от сервера; сервер старше поля или чужое значение — прежняя", () => {
+    const usual = 5 * 60_000
+    expect(BuffSubscription.pollMs(hinted({ warn_pct: 80, poll_seconds: 60 }), usual)).toBe(60_000)
+    expect(BuffSubscription.pollMs(hinted({ poll_seconds: 10 }), usual)).toBe(10_000)
+    expect(BuffSubscription.pollMs(hinted({ poll_seconds: 3600 }), usual)).toBe(3_600_000)
+    for (const odd of [undefined, {}, { poll_seconds: 9 }, { poll_seconds: 3601 }, { poll_seconds: "60" }, { poll_seconds: Number.NaN }])
+      expect(BuffSubscription.pollMs(hinted(odd), usual)).toBe(usual)
+    expect(BuffSubscription.pollMs(undefined, usual)).toBe(usual)
+  })
+
+  test("предупреждение и состояние окна идут за порогом сервера", () => {
+    const now = Date.parse("2026-11-24T10:00:00Z")
+    expect(BuffSubscription.warning(hinted({ warn_pct: 80 }), now, ru)).toBe("Лимит на неделю: израсходовано 85 %.")
+    expect(BuffSubscription.warning(hinted({ warn_pct: 86 }), now, ru)).toBeUndefined()
+    expect(BuffSubscription.warning(hinted(undefined), now, ru)).toBeUndefined()
+    expect(BuffSubscription.warning(hinted(undefined, 90), now, ru)).toBe("Лимит на неделю: израсходовано 90 %.")
+    expect(BuffSubscription.warning(hinted({ warn_pct: 100 }, 99), now, ru)).toBeUndefined()
+    expect(BuffSubscription.warning(hinted({ warn_pct: 100 }, 100), now, ru)).toBe("Лимит на неделю исчерпан.")
+    // Одно окно и вся подписка: спокойно, почти исчерпано, исчерпано.
+    expect(BuffSubscription.tone(hinted({ warn_pct: 80 }))).toBe("low")
+    expect(BuffSubscription.tone(hinted({ warn_pct: 86 }))).toBe("ok")
+    expect(BuffSubscription.tone(hinted(undefined, 100))).toBe("exhausted")
+    expect(BuffSubscription.tone({ ...hinted(undefined, 5), plan: { ...usage.plan, status: "grace" } })).toBe("exhausted")
+    expect(BuffSubscription.tone({ ...usage, windows: [] })).toBe("ok")
+    const mixed = { ...hinted({ warn_pct: 80 }), windows: [...usage.windows, { id: "x", usedPct: 100, resetAt: null }] }
+    expect(mixed.windows.map((window) => BuffSubscription.windowTone(window, mixed))).toEqual(["ok", "low", "exhausted"])
+  })
+
   test("состояние подписки — словами", () => {
     const plan = usage.plan
     expect(BuffSubscription.statusLabel(plan, ru)).toBe("действует")

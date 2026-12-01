@@ -313,14 +313,22 @@ export function SimpleTranscript(props: SimpleTranscriptProps) {
       : [],
   )
 
+  // Buff (#1033): a turn that ended, or a file handed over, may have rewritten a picture shown
+  // above — its tile reads the file again and never keeps it as it was.
+  const picturesStamp = useMemo(() => {
+    const turns = rows.flatMap((row) => (row.kind === "turn" ? [row.turn] : []))
+    const settled = turns.filter((turn) => turn.status !== "running").length
+    return `${settled}:${turns.reduce((count, turn) => count + turn.files.length, 0)}`
+  }, [rows])
   const host = useMemo<ChatHost>(
     () => ({
       t: chatWords(locale),
       locale,
       ...(props.readFile ? { readFile: props.readFile } : {}),
+      picturesStamp,
       modelName: (model) => (model ? (names.get(model) ?? model) : undefined),
     }),
-    [locale, props.readFile, names],
+    [locale, props.readFile, names, picturesStamp],
   )
   const messagesNow = useRef(messages)
   messagesNow.current = messages

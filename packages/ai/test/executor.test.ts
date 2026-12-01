@@ -58,6 +58,27 @@ describe("RequestExecutor", () => {
     }),
   )
 
+  it.effect("reads a 422 budget refusal as exhausted quota, for a plain and a streamed call alike", () =>
+    Effect.gen(function* () {
+      const executor = yield* RequestExecutor.Service
+      const plain = yield* executor.execute(request).pipe(Effect.flip)
+      const streamed = yield* RequestExecutor.stream(executor, request).pipe(Stream.runDrain, Effect.flip)
+      for (const error of [plain, streamed]) {
+        expectAIError(error)
+        expect(error.reason._tag).toBe("QuotaExceeded")
+        expect(error.message).toBe("Лимит подписки исчерпан.")
+        expect(error.reason.http).toMatchObject({ status: 422 })
+      }
+    }).pipe(
+      Effect.provide(
+        fixedResponse('{"error":{"message":"Лимит подписки исчерпан.","type":"budget_exceeded","code":"422"}}', {
+          status: 422,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    ),
+  )
+
   it.effect("retains the original body-read failure on an HTTP status error", () =>
     Effect.gen(function* () {
       const cause = new Error("response body disconnected")

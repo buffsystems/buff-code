@@ -104,6 +104,15 @@ describe("machine.info", () => {
     })
     // #973: the import archive's limit comes the same way.
     expect(machineOf({ BUFF_CLOUD_LIMITS: '{"importMaxBytes":1048576}' }, HOME).limits.importMaxBytes).toBe(1048576)
+    // #1033: a preview's side and the heaviest picture it is made of — only when the operator names them.
+    expect(machineOf({ BUFF_CLOUD_LIMITS: '{"thumbSide":320,"thumbSourceMaxBytes":1048576}' }, HOME).limits).toMatchObject({
+      thumbSide: 320,
+      thumbSourceMaxBytes: 1048576,
+    })
+    expect(machineOf({ BUFF_CLOUD_LIMITS: '{"thumbSide":0}' }, HOME).limits.thumbSide).toBeUndefined()
+    // #1032: how many chats one search answer may bring — the operator's number, else the engine's own.
+    expect(machineOf({ BUFF_CLOUD_LIMITS: '{"searchPageMax":30}' }, HOME).limits.searchPageMax).toBe(30)
+    expect(machineOf({}, HOME).limits.searchPageMax).toBeUndefined()
   })
 })
 

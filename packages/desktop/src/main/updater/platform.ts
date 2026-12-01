@@ -24,6 +24,9 @@ export const make = Effect.gen(function* () {
   }
   updateClient.channel = "latest"
   updateClient.allowPrerelease = false
+  // Buff: «откат» разрешён ради перехода со старой нумерации (2.0.11-buff.N → 0.24+, #848) — без него
+  // такие окна застрянут. Настоящее понижение (канал отстал от установленной сборки, #1030) отсекает
+  // сам Updater: обновлением считается только более поздний выпуск (`isNewer`).
   updateClient.allowDowngrade = true
   updateClient.autoDownload = false
   updateClient.autoInstallOnAppQuit = process.platform === "darwin"

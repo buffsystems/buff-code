@@ -16,6 +16,8 @@ export const subscription = {
   week: "неделя",
   "{window} is used up": "{window} исчерпан",
   "{window}: {used}": "{window}: {used}",
+  "Limit raised by {pct}% — the unspent remainder of past weeks is carried over.":
+    "Лимит увеличен на {pct} % — перенесён неизрасходованный остаток прошлых недель.",
   // Вход (ядро).
   "Buff account": "Аккаунт Buff",
   "Buff subscription": "Подписка Buff",

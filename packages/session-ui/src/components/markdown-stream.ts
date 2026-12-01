@@ -1,5 +1,7 @@
-import { marked, type Tokens } from "marked"
+import { Marked, type Tokens } from "marked"
 import remend from "remend"
+import { createMathExtension } from "@opencode/ui/context/marked-math"
+import { openMathFrom } from "@opencode/ui/context/math-delimiters"
 import { completedProjection } from "./markdown-projection"
 
 export type Block = {
@@ -46,7 +48,20 @@ function closesFence(raw: string, suffix: string) {
   return `${raw.slice(-(mark.length - 1))}${suffix}`.includes(mark)
 }
 
+// Buff (#1029): the lexer that cuts a streaming text into blocks knows a formula on its own lines,
+// so its lines are never split into a list or a heading of their own.
+const marked = new Marked().use(createMathExtension(() => ""))
+
 function heal(text: string) {
+  // Buff (#1029): a formula still being written is LaTeX so far — its `*`, `_` and `[` are not
+  // Markdown to be closed (mending turned `\\[` into a bare backslash).
+  const open = openMathFrom(text)
+  if (open >= 0) {
+    // Mending drops the spaces at the end of what it is given: they stand before the formula.
+    const head = text.slice(0, open)
+    const space = head.slice(head.trimEnd().length)
+    return remend(head, { linkMode: "text-only" }) + space + text.slice(open)
+  }
   return remend(text, { linkMode: "text-only" })
 }
 

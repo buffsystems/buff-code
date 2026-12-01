@@ -11,6 +11,9 @@ import { phoneRefusal } from "./refusal.js"
 export const languageOf = (args: Record<string, unknown>): BuffI18n.T =>
   args.lang === "ru" || args.lang === "en" ? (text, params) => BuffI18n.t(args.lang as "ru" | "en", text, params) : BuffLocale.t
 
+/** Сколько чатов отдаёт один ответ поиска, пока оператор не назвал своего предела (`searchPageMax`). */
+export const SEARCH_PAGE_MAX = 50
+
 /** Каталог чата → его проект для клиента: null — вне проектов (дом машины и всё, что не проект). */
 export function projectOfDirectory(
   directory: string | undefined,
@@ -85,18 +88,23 @@ export function chatOps(kit: Kit): Ops {
             : JSON.stringify(BuffExport.json(transfer), null, 2),
       }
     },
-    // Поиск по тексту переписки; слишком короткий запрос — пустая выдача, без отказа: клиент
-    // ищет по мере набора.
+    // Поиск по тексту переписки, страницами (#1032): `limit` чатов (не больше предела машины),
+    // `after` — курсор прошлой страницы, в ответе `next` (null — страница последняя). Слишком
+    // короткий запрос — пустая выдача, без отказа: клиент ищет по мере набора.
     search: async (args) => {
       const query = typeof args.query === "string" ? args.query : ""
-      if (BuffSearch.problem(query)) return { results: [] }
+      if (BuffSearch.problem(query)) return { results: [], next: null }
       const home = await kit.home()
       const [found, projects] = await Promise.all([
-        rpc<BuffSearch.Result[] | undefined>(kit, home.directory, "buff.search", "sessions", { query: query.trim() }),
+        rpc<BuffSearch.Page | undefined>(kit, home.directory, "buff.search", "page", {
+          query: query.trim(),
+          limit: BuffSearch.limitOf(args.limit, kit.machine.limits.searchPageMax ?? SEARCH_PAGE_MAX),
+          ...(typeof args.after === "string" && args.after ? { after: args.after } : {}),
+        }),
         kit.projects().catch(() => []),
       ])
       return {
-        results: (found ?? []).map((hit) => ({
+        results: (found?.results ?? []).map((hit) => ({
           session: hit.sessionID,
           title: hit.title ?? "",
           project: projectOfDirectory(hit.directory, home, projects),
@@ -106,6 +114,7 @@ export function chatOps(kit: Kit): Ops {
           fragment: hit.fragment,
           more: hit.more,
         })),
+        next: found?.next ?? null,
       }
     },
   }

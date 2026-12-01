@@ -128,7 +128,7 @@ interface Listed {
 export interface Section<Item> {
   readonly key: string
   readonly title: string
-  readonly kind: "active" | "setup" | "pinned" | "group" | "time" | "recent"
+  readonly kind: "setup" | "pinned" | "group" | "time" | "recent"
   readonly group?: Group
   readonly items: readonly Item[]
 }
@@ -142,8 +142,8 @@ const newestFirst = <Item extends Listed>(items: readonly Item[]) => items.toSor
 
 /**
  * Список сессий по разделам: закреплённые (в порядке закрепления), группы, затем по времени.
- * Когда окно даёт `active` (#922, Recents): работающие и ждущие человека — первым разделом, откуда бы
- * они ни были, а вместо дней — один плоский список, свежее сообщение выше.
+ * `recents` (окно, #1031 — как «Недавние» Claude Code): вместо дней один плоский список, свежее изменение
+ * выше; работающие и ждущие стоят на своём месте по времени, их видно по значку состояния.
  * Архивные и побочные диалоги не показываются. Группа видна и пустой — в неё можно класть. При поиске пустые
  * разделы пропадают.
  */
@@ -152,16 +152,14 @@ export function sections<Item extends Listed>(
   marks: State,
   now: number,
   query = "",
-  active?: (item: Item) => boolean,
+  recents = false,
 ): Section<Item>[] {
   const needle = query.trim().toLowerCase()
   const out = hidden(marks)
   const shown = sessions.filter(
     (item) => !out.has(item.id) && (!needle || (item.title ?? "").toLowerCase().includes(needle)),
   )
-  const live = active ? newestFirst(shown.filter(active)) : []
-  const liveIDs = new Set(live.map((item) => item.id))
-  const listed = shown.filter((item) => !liveIDs.has(item.id))
+  const listed = shown
   // Режим «Настройка» — своим разделом: он виден и пустым, это вход в режим (#765).
   const setup = newestFirst(listed.filter((item) => item.setup))
   const byID = new Map(listed.filter((item) => !item.setup).map((item) => [item.id, item]))
@@ -174,12 +172,11 @@ export function sections<Item extends Listed>(
   })
   const rest = newestFirst(listed.filter((item) => !taken.has(item.id)))
   const head = [
-    ...(live.length ? [{ key: "active", title: "Active chats", kind: "active" as const, items: live }] : []),
     ...(!needle || setup.length ? [{ key: "setup", title: "Self-setup", kind: "setup" as const, items: setup }] : []),
     ...(pinned.length ? [{ key: "pinned", title: "Pinned", kind: "pinned" as const, items: pinned }] : []),
     ...groups.filter((section) => !needle || section.items.length),
   ]
-  if (active)
+  if (recents)
     return [...head, ...(rest.length ? [{ key: "recent", title: "Recent", kind: "recent" as const, items: rest }] : [])]
   const today = startOfDay(now)
   const time: Section<Item>[] = [
@@ -203,7 +200,7 @@ export function archive<Item extends Listed>(sessions: readonly Item[], marks: S
 
 // --- состояние ------------------------------------------------------------------------------
 
-export type StatusKind = "permission" | "question" | "running" | "failed" | "unread"
+export type StatusKind = "permission" | "question" | "running" | "failed" | "unread" | "stopped" | "done"
 
 /** Подписи — английские исходные строки; переводит их экран (#472). */
 const STATUS: Record<StatusKind, string> = {
@@ -212,6 +209,8 @@ const STATUS: Record<StatusKind, string> = {
   running: "Running",
   failed: "Error",
   unread: "Unread",
+  stopped: "Stopped",
+  done: "Done",
 }
 
 /** Состояние сессии одним словом: сначала то, что требует человека. */
@@ -221,7 +220,13 @@ export function status(input: {
   running?: boolean
   failed?: boolean
   unread?: boolean
+  /** Последний ход прерван (#1031). */
+  stopped?: boolean
+  /** Последний ход завершён. */
+  done?: boolean
 }): { kind: StatusKind; label: string } | undefined {
-  const kind = (["permission", "question", "running", "failed", "unread"] as const).find((key) => input[key])
+  const kind = (["permission", "question", "running", "failed", "unread", "stopped", "done"] as const).find(
+    (key) => input[key],
+  )
   return kind ? { kind, label: STATUS[kind] } : undefined
 }

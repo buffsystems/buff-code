@@ -35,6 +35,20 @@ test("a keybind runs its command; the palette keybind opens the palette", () => 
   expect(event.defaultPrevented).toBe(true)
 })
 
+// #1032: mod+k opens the chat search (as in the web client), from a text field too; the palette keeps mod+shift+p.
+test("mod+k is a command's, not the palette's; a modified key works from a field", () => {
+  const registry = createCommandRegistry({})
+  const ran: string[] = []
+  registry.register(undefined, () => [
+    { id: "buff.session.search", title: "Search", keybind: "mod+k,mod+alt+f", onSelect: () => ran.push("search") },
+    { id: PALETTE_ID, title: "Palette", hidden: true, onSelect: () => ran.push("palette") },
+  ])
+  registry.handleKeyDown(press({ key: "k", ctrlKey: true }, document.createElement("input")))
+  registry.handleKeyDown(press({ key: "f", ctrlKey: true, altKey: true }))
+  registry.handleKeyDown(press({ key: "P", ctrlKey: true, shiftKey: true }))
+  expect(ran).toEqual(["search", "search", "palette"])
+})
+
 test("plain keys typed into a field stay with the field", () => {
   const registry = createCommandRegistry({})
   const ran: string[] = []

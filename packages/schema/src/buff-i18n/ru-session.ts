@@ -8,6 +8,8 @@ export const session = {
   "{n} line|{n} lines": "{n} строка|{n} строки|{n} строк",
   // #708: a file the agent handed over — its card in the conversation.
   "File for you": "Файл для вас",
+  "Pictures": "Картинки",
+  "Open picture": "Открыть картинку",
   "Handing over the file…": "Передаю файл…",
   "Show in folder": "Показать в папке",
   // #808: the file the agent handed over, opened from the console or previewed in the window.
@@ -115,6 +117,9 @@ export const session = {
   // #757: модель отвергла запрос с файлами — карточка с тремя путями дальше.
   "The model did not accept the request with the files {files} ({said}). It may not read this kind of file — choose how to continue.":
     "Модель не приняла запрос с файлами {files} ({said}). Возможно, она не читает такие файлы — выберите, как продолжить.",
+  // #1034: провайдер отверг запрос по размеру — дело не в формате файлов.
+  "The request is too large for the model provider ({said}): the whole chat, with its pictures and files, is sent with every request. Start a new chat or compact this one: «Compact chat» (/compact).":
+    "Запрос слишком большой для провайдера модели ({said}): с каждым запросом отправляется весь чат вместе с картинками и файлами. Начните новый чат или сожмите этот: «Сжать чат» (/compact).",
   image: "картинка",
   audio: "аудио",
   video: "видео",

@@ -937,6 +937,16 @@
                       }
                     ]
                   },
+                  "limit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Session.ContextLimit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "location": {
                     "anyOf": [
                       {
@@ -1835,6 +1845,92 @@
                   }
                 },
                 "required": ["model"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/session/{sessionID}/context-limit": {
+      "post": {
+        "tags": ["session"],
+        "operationId": "session.switchContextLimit",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^ses"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Cap the context window of subsequent provider turns below the model's; null restores the model's window.",
+        "summary": "Switch session context limit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Session.ContextLimit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["limit"],
                 "additionalProperties": false
               }
             }
@@ -4880,6 +4976,7 @@
                   "enum": [
                     "agent-switched",
                     "model-switched",
+                    "context-switched",
                     "location-switched",
                     "user",
                     "synthetic",
@@ -7435,6 +7532,9 @@
                   "name": {
                     "type": "string"
                   },
+                  "description": {
+                    "type": "string"
+                  },
                   "icon": {
                     "$ref": "#/components/schemas/Project.Icon"
                   },
@@ -7448,6 +7548,68 @@
           },
           "required": true
         }
+      },
+      "delete": {
+        "tags": ["project"],
+        "operationId": "project.remove",
+        "parameters": [
+          {
+            "name": "projectID",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProjectNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Forget a project that has no sessions left. Its directory is not touched; a project with sessions answers a conflict.",
+        "summary": "Remove project"
       }
     },
     "/api/form": {
@@ -12881,6 +13043,13 @@
           "default_agent": {
             "type": "string"
           },
+          "thinking": {
+            "type": "string"
+          },
+          "context": {
+            "type": "integer",
+            "minimum": 0
+          },
           "update": {
             "type": "string",
             "enum": ["disable", "notify", "auto"]
@@ -12984,6 +13153,10 @@
                     "exclusiveMinimum": 0
                   },
                   "max_base64_bytes": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "max_request_base64_bytes": {
                     "type": "integer",
                     "exclusiveMinimum": 0
                   }
@@ -13380,9 +13553,29 @@
                 "type": "null"
               }
             ]
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["shell"],
         "additionalProperties": false
       },
       "Config.Plugin.EntryEncoded": {
@@ -13850,6 +14043,9 @@
             "$ref": "#/components/schemas/Form.MultiselectField"
           },
           {
+            "$ref": "#/components/schemas/Form.SecretField"
+          },
+          {
             "$ref": "#/components/schemas/Form.ExternalField"
           }
         ]
@@ -14125,6 +14321,41 @@
           }
         },
         "required": ["answer"],
+        "additionalProperties": false
+      },
+      "Form.SecretField": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "when": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Form.When"
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": ["secret"]
+          },
+          "placeholder": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "type"],
         "additionalProperties": false
       },
       "Form.State": {
@@ -15590,6 +15821,9 @@
               },
               "output": {
                 "type": "integer"
+              },
+              "assumed": {
+                "type": "boolean"
               }
             },
             "required": ["context", "output"],
@@ -16257,6 +16491,9 @@
           "name": {
             "type": "string"
           },
+          "description": {
+            "type": "string"
+          },
           "icon": {
             "$ref": "#/components/schemas/Project.Icon"
           },
@@ -16861,6 +17098,17 @@
         "required": ["_tag", "message"],
         "additionalProperties": false
       },
+      "Session.ContextLimit": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": ["context"],
+        "additionalProperties": false
+      },
       "Session.ForkBoundary": {
         "anyOf": [
           {
@@ -17161,6 +17409,9 @@
           },
           "model": {
             "$ref": "#/components/schemas/Model.Ref"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/Session.ContextLimit"
           },
           "cost": {
             "$ref": "#/components/schemas/Money.USD"
@@ -17625,6 +17876,56 @@
         "required": ["type", "id", "time", "status", "reason", "summary", "recent"],
         "additionalProperties": false
       },
+      "Session.Message.ContextSelected": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^msg_"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "time": {
+            "type": "object",
+            "properties": {
+              "created": {
+                "type": "number"
+              }
+            },
+            "required": ["created"],
+            "additionalProperties": false
+          },
+          "type": {
+            "type": "string",
+            "enum": ["context-switched"]
+          },
+          "limit": {
+            "type": "object",
+            "properties": {
+              "context": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": ["context"],
+            "additionalProperties": false
+          },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "context": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": ["context"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "time", "type"],
+        "additionalProperties": false
+      },
       "Session.Message.Idle": {
         "type": "object",
         "properties": {
@@ -17664,6 +17965,9 @@
           },
           {
             "$ref": "#/components/schemas/Session.Message.ModelSelected"
+          },
+          {
+            "$ref": "#/components/schemas/Session.Message.ContextSelected"
           },
           {
             "$ref": "#/components/schemas/Session.Message.LocationSwitched"
@@ -18205,9 +18509,28 @@
             "type": "integer",
             "minimum": 100,
             "maximum": 599
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session.StructuredError.Attachment"
+            }
           }
         },
         "required": ["type", "message"],
+        "additionalProperties": false
+      },
+      "Session.StructuredError.Attachment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "required": ["mime"],
         "additionalProperties": false
       },
       "SessionActive": {

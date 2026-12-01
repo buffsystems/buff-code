@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { foldChat } from "@buff/ui/chat-logic"
-import type { SessionMessageInfo } from "@opencode/client/promise"
+import { chatWords, foldChat, headlineOf, progressOf, summaryLine } from "@buff/ui/chat-logic"
+import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
 import { failureOf, isRequest, replaceable, requestText, tail, toChat } from "./chat"
 
 const user = (id: string, text: string): SessionMessageInfo => ({ type: "user", id, text, time: { created: 1 } })
@@ -240,4 +240,43 @@ test("the chat's tail tells growth at the end from a page read in above", () => 
   expect(tail([messages[0]!, grown])).not.toBe(same)
   expect(tail([...messages, user("u3", "next")])).not.toBe(same)
   expect(tail([])).toBe("")
+})
+
+// #1024: the plate of a running turn carries the latest thing a person understands.
+test("a working session's line is the model's latest sentence between its calls, not «думает»", () => {
+  const call = (id: string): SessionMessageAssistantTool => ({
+    type: "tool",
+    id,
+    name: "bash",
+    state: {
+      status: "completed",
+      input: { command: `python3 read.py ${id}` },
+      content: [{ type: "text", text: "ok" }],
+    },
+    time: { created: 2, ran: 3, completed: 4 },
+  })
+  const working: SessionMessageInfo = {
+    type: "assistant",
+    id: "a1",
+    agent: "build",
+    model: { id: "sonnet", providerID: "rig" },
+    time: { created: 2 },
+    content: [
+      { type: "text", text: "Список получен. Читаю партиями." },
+      call("t1"),
+      { type: "text", text: "Партия 4 готова. Читаю 17–18 ноября." },
+      call("t2"),
+    ],
+  }
+  const rows = foldChat(toChat([user("u1", "разбери почту"), working], true), { running: true, waiting: false })
+  const turn = rows[0]?.kind === "turn" ? rows[0].turn : undefined
+  expect(turn?.status).toBe("running")
+  const ru = chatWords("ru")
+  expect(headlineOf(turn!, ru)).toEqual({ kind: "note", text: "Партия 4 готова. Читаю 17–18 ноября." })
+  expect(summaryLine(turn!, 42_002, ru, "ru")).toBe("Партия 4 готова. Читаю 17–18 ноября. · 0:42")
+  // Under the closed line: how far it got and the call done last.
+  expect(progressOf(turn!, ru, "ru")).toMatchObject({
+    steps: "2 шага",
+    latest: { verb: "Выполнил команду", running: false },
+  })
 })

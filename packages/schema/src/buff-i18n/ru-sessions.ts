@@ -8,9 +8,26 @@ export const sessions = {
   Yesterday: "Вчера",
   Earlier: "Раньше",
   Pinned: "Закреплённые",
-  // Recents (#922)
-  "Active chats": "Активные",
+  // Recents (#922, #1031)
   Recent: "Недавние",
+  Scheduled: "Запланированные",
+  // страница «Проекты» (#1031)
+  "Every project of this computer — opened here, made on the phone or in the console.":
+    "Все проекты этого компьютера — открытые здесь, созданные с телефона или из консоли.",
+  "New project": "Новый проект",
+  "Search projects": "Поиск проектов",
+  Order: "Порядок",
+  "By activity": "По активности",
+  "By name": "По алфавиту",
+  "No projects yet.": "Проектов пока нет.",
+  "Without a project": "Без проекта",
+  "Chats outside projects, in the computer's home folder": "Чаты вне проектов, в домашней папке компьютера",
+  "chat|chats": "чат|чата|чатов",
+  "Running: {count}": "работают: {count}",
+  // страница чатов проекта (#1031)
+  "Running now": "Работают",
+  "Needs action": "Нужно действие",
+  Archived: "Архив",
   // состояние сессии
   "Waiting for permission": "Ждёт разрешения",
   "Waiting for an answer": "Ждёт ответа",

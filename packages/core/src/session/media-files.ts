@@ -6,6 +6,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { LLMRequest } from "@opencode/ai"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
+import { isSizeRefusal } from "@opencode/schema/buff-turn-failure"
 import type { Model } from "@opencode/schema/model"
 import type { SessionError } from "@opencode/schema/session-error"
 import type { Content } from "@opencode/schema/tool"
@@ -147,7 +148,8 @@ const FILE_FAILURES = new Set([
 
 /** Отказ модели на запросе с файлами называет эти файлы — по ним клиенты предлагают, как быть. */
 export function withAttachments(error: SessionError.Error, messages: Messages): SessionError.Error {
-  if (!FILE_FAILURES.has(error.type)) return error
+  // #1034: отказ по размеру запроса — не о формате файлов: карточку с файлами клиенты не строят.
+  if (!FILE_FAILURES.has(error.type) || isSizeRefusal(error)) return error
   const seen = new Set<string>()
   const attachments = eachMedia(messages).flatMap((media) => {
     if (!BuffAttachment.modalityOf(media.mime)) return []

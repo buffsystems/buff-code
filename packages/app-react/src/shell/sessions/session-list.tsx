@@ -1,7 +1,9 @@
-// Every session of the server beside the work (#584, Buff #452), Recents (#922): the running and the
-// waiting on top, then pinned, groups and the rest newest first — no projects, the open tabs show
-// those; each row with its state in a word or the date of its last message. A row's menu pins,
-// renames, files into a group and archives; the archive restores. Marks are the core's.
+// Every session of the server beside the work (#584, Buff #452), Recents (#922, #1031 — like Claude
+// Code): every chat of the machine, whoever started it (the window, the console, the phone, outside
+// projects), pinned and groups first, then one list by the last change; each row with its state as a
+// mark before the title and its time. A row's menu pins, renames, files into a group and archives;
+// the archive restores. Marks are the core's. The field-shaped button on top opens the chat search
+// (#1032): titles, projects and what was said — it used to be a small box filtering this column.
 
 import {
   Button,
@@ -15,7 +17,6 @@ import {
   Input,
 } from "@buff/ui/react"
 import { loadHomeSessionIndex, mergeHomeSessionIndex } from "@opencode/app/react-reuse/home-session-index"
-import { sessionFormRequest, sessionPermissionRequest } from "@opencode/app/react-reuse/session-request-tree"
 import { sessionLabel } from "@opencode/app/react-reuse/session-title"
 import { BuffMobile } from "@opencode/schema/buff-mobile"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
@@ -23,18 +24,20 @@ import type { SessionInfo } from "@opencode/client/promise"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { followDeletions } from "./deletions"
-import { inProjects, lastMessageLabel, sessionRows, type Row } from "./rows"
+import { lastMessageLabel, sessionRows, unviewed, type Row } from "./rows"
+import { sessionStatus } from "./status"
+import { followUnknown } from "./live"
+import { ScheduledSection } from "./scheduled"
+import { SessionStatusIcon } from "./status-icon"
 import { followSetupOpened, openSetupSession } from "./setup"
-import { TranscriptSearchResult, useOpenTranscriptResult, useTranscriptSearch } from "./transcript-search"
+import { ChatSearchButton } from "./chat-search"
 import { Plus, Smartphone } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
-import type { DataState } from "../../core/data/state"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { serverKey, type Server } from "../../core/servers"
 import { useDialog } from "../../dialog/dialogs"
 import { useSessionMarks } from "../../home/marks"
-import { homeProjects } from "../../home/model"
 import { useI18n } from "../../i18n/provider"
-import { useConnection, useServerData, useServerProjects, useServers } from "../../react/core"
+import { useConnection, useServerData, useServers } from "../../react/core"
 import { shallowEqual } from "../../react/use-store"
 import { ContextMenu } from "../menu/context-menu"
 import { showToast } from "../notifications/toast"
@@ -67,7 +70,6 @@ function ServerSessionList(props: { server: Server; current?: string }) {
   const i18n = useI18n()
   const connected = useConnection(props.server).status === "connected"
   const marks = useSessionMarks(props.server)
-  const [query, setQuery] = useState("")
   const [archiveOpen, setArchiveOpen] = useState(false)
   const index = useQuery({
     queryKey: ["home-sessions", props.server.key],
@@ -84,31 +86,20 @@ function ServerSessionList(props: { server: Server; current?: string }) {
     () => followDeletions(props.server.event, client, ["home-sessions", props.server.key]),
     [props.server, client],
   )
+  // #1031: a chat known only from the index joins the live data on its first event, so its state follows.
+  useEffect(() => followUnknown(props.server.event, props.server.data), [props.server])
   const live = useServerData(props.server, (state) => state.session.info)
-  const opened = useServerProjects(props.server).list
-  const known = useServerData(props.server, (state) => state.project.info)
-  const projects = useMemo(() => homeProjects(opened, Object.values(known)), [opened, known])
   const rows = useMemo(
     () =>
-      inProjects(
-        sessionRows(mergeHomeSessionIndex(index.data ?? [], Object.values(live)), (session) =>
-          sessionLabel(session, i18n.buff.t),
-        ),
-        projects,
+      sessionRows(mergeHomeSessionIndex(index.data ?? [], Object.values(live)), (session) =>
+        sessionLabel(session, i18n.buff.t),
       ),
-    [index.data, live, projects, i18n],
+    [index.data, live, i18n],
   )
-  const autoApprove = useShellSettings((settings) => settings.autoApprove)
-  // #922: the running and the waiting stay on top.
-  const active = useServerData(
-    props.server,
-    (state) => rows.filter((row) => rowStatus(state, row.id, autoApprove)).map((row) => row.id),
-    shallowEqual,
-  )
-  const sections = BuffSessionMarks.sections(rows, marks, Date.now(), query, (row) => active.includes(row.id))
-  // #453: the same query searches the conversations' text too.
-  const search = useTranscriptSearch(props.server, query)
-  const openResult = useOpenTranscriptResult(props.server)
+  useMarkViewed(props.server, props.current ? live[props.current] : undefined)
+  const sections = BuffSessionMarks.sections(rows, marks, Date.now(), "", true)
+  // #1031: Scheduled sits under the pinned (and the setup section), above the groups and the recent.
+  const scheduledAt = sections.filter((section) => section.kind === "setup" || section.kind === "pinned").length
   const archived = BuffSessionMarks.archive(rows, marks)
   const openSession = useOpenSession(props.server)
   const latest = useRef({ refresh: index.refetch, show: openSession })
@@ -127,57 +118,37 @@ function ServerSessionList(props: { server: Server; current?: string }) {
   }, [connected, props.server])
   return (
     <div data-component="buff-sessions" className="mt-4 flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex shrink-0 flex-col gap-1.5 px-1">
-        <span className="ui-eyebrow">{i18n.buff.t("All chats")}</span>
-        <Input
-          compact
-          aria-label={i18n.buff.t("Search by title")}
-          placeholder={i18n.buff.t("Search by title")}
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          onFocus={() => void index.refetch()}
-        />
+      <div data-action="buff-search-open" className="flex shrink-0 flex-col gap-1.5 px-1">
+        <ChatSearchButton server={props.server} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pe-1">
-        {sections.map((section) => (
-          <div key={section.key} data-section={section.key} className="flex flex-col gap-0.5">
-            <SectionTitle section={section} server={props.server} onOpen={openSession} />
-            {section.items.length === 0 ? (
-              <span className="ui-note px-1.5 text-xs">
-                {section.kind === "setup"
-                  ? i18n.buff.t("Nothing connected yet — press + and ask to connect something.")
-                  : i18n.buff.t("Empty — add a chat from its menu.")}
-              </span>
-            ) : (
-              section.items.map((row) => (
-                <SessionRow
-                  key={row.id}
-                  row={row}
-                  server={props.server}
-                  marks={marks}
-                  current={row.id === props.current}
-                />
-              ))
-            )}
-          </div>
+        {sections.map((section, at) => (
+          <Fragment key={section.key}>
+            {at === scheduledAt && <ScheduledSection server={props.server} />}
+            <div data-section={section.key} className="flex flex-col gap-0.5">
+              <SectionTitle section={section} server={props.server} onOpen={openSession} />
+              {section.items.length === 0 ? (
+                <span className="ui-note px-1.5 text-xs">
+                  {section.kind === "setup"
+                    ? i18n.buff.t("Nothing connected yet — press + and ask to connect something.")
+                    : i18n.buff.t("Empty — add a chat from its menu.")}
+                </span>
+              ) : (
+                section.items.map((row) => (
+                  <SessionRow
+                    key={row.id}
+                    row={row}
+                    server={props.server}
+                    marks={marks}
+                    current={row.id === props.current}
+                  />
+                ))
+              )}
+            </div>
+          </Fragment>
         ))}
-        {sections.length === 0 && (
-          <span className="ui-note px-1.5 text-xs">
-            {query ? i18n.buff.t("Nothing found by title.") : i18n.buff.t("No chats yet.")}
-          </span>
-        )}
-        {search.results.length > 0 && (
-          <div data-section="content" className="flex flex-col gap-0.5">
-            <span className="ui-eyebrow px-1.5">{i18n.buff.t("In conversations")}</span>
-            {search.results.map((result) => (
-              <TranscriptSearchResult
-                key={`${result.sessionID}:${result.fragment.before}${result.fragment.match}`}
-                result={result}
-                onOpen={() => openResult(result)}
-              />
-            ))}
-          </div>
-        )}
+        {scheduledAt === sections.length && <ScheduledSection server={props.server} />}
+        {sections.length === 0 && <span className="ui-note px-1.5 text-xs">{i18n.buff.t("No chats yet.")}</span>}
         {archived.length > 0 && (
           <div data-section="archive" className="flex flex-col gap-0.5">
             <button
@@ -198,6 +169,19 @@ function ServerSessionList(props: { server: Server; current?: string }) {
       </div>
     </div>
   )
+}
+
+/** The chat on screen: its last turn counts as read (#1031) — every client sees the mark go. */
+function useMarkViewed(server: Server, session: SessionInfo | undefined) {
+  const idle = session ? unviewed(session) : undefined
+  const id = session?.id
+  useEffect(() => {
+    if (!id || idle === undefined) return
+    void server
+      .api()
+      .session.view({ sessionID: id, idle })
+      .catch(() => undefined)
+  }, [server, id, idle])
 }
 
 function useMarkChange(server: Server) {
@@ -242,7 +226,10 @@ function SessionRow(props: {
   const id = props.row.id
   const status = useServerData(
     props.server,
-    (state) => (props.archived ? undefined : rowStatus(state, id, autoApprove)),
+    (state) =>
+      props.archived
+        ? undefined
+        : sessionStatus(state, state.session.info[id] ?? props.row.session, autoApprove, props.current),
     shallowEqual,
   )
   // Buff (#640): a session started on a phone is marked with it.
@@ -340,44 +327,28 @@ function SessionRow(props: {
           data-session={id}
           data-current={props.current}
           data-status={status?.kind}
-          className="flex w-full min-w-0 flex-col items-start rounded-md px-1.5 py-1 text-start hover:bg-accent data-[current=true]:bg-accent"
+          title={status ? i18n.buff.t(status.label) : undefined}
+          className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-start hover:bg-accent data-[current=true]:bg-accent"
           onClick={open}
         >
-          <span className="w-full truncate text-[13px] leading-4">{props.row.title}</span>
-          <span className="w-full truncate text-xs text-muted-foreground">
-            {status ? (
-              <span data-kind={status.kind} className={status.kind === "failed" ? "text-destructive" : "text-primary"}>
-                {i18n.buff.t(status.label)}
-              </span>
-            ) : (
-              <>
-                {phone && (
-                  <span data-origin="phone" title={i18n.buff.t("Started on the phone")}>
-                    <Smartphone size={11} aria-hidden className="inline align-[-1px]" /> {phone.device ?? ""}
-                    {" · "}
-                  </span>
-                )}
-                {lastMessageLabel(props.row.updated, Date.now(), i18n.intl)}
-              </>
-            )}
+          <SessionStatusIcon status={status} />
+          <span className="min-w-0 flex-1 truncate text-[13px] leading-4">{props.row.title}</span>
+          {phone && (
+            <span
+              data-origin="phone"
+              title={i18n.buff.t("Started on the phone") + (phone.device ? ` · ${phone.device}` : "")}
+              className="shrink-0 text-muted-foreground"
+            >
+              <Smartphone size={11} aria-hidden />
+            </span>
+          )}
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {lastMessageLabel(props.row.updated, Date.now(), i18n.intl)}
           </span>
         </button>
       )}
     </ContextMenu>
   )
-}
-
-/** A session's state in a word; its subagents' requests count, they wait on the main session. */
-function rowStatus(state: DataState, sessionID: string, autoApprove: boolean) {
-  const family = [...new Set([sessionID, ...(state.session.family[sessionID] ?? [])])].flatMap((id) => {
-    const info = state.session.info[id]
-    return info ? [info] : []
-  })
-  return BuffSessionMarks.status({
-    permission: !autoApprove && !!sessionPermissionRequest(family, state.session.permission, sessionID),
-    question: !!sessionFormRequest(family, state.session.form, sessionID),
-    running: [sessionID, ...family.map((item) => item.id)].some((id) => state.session.active[id] === "running"),
-  })
 }
 
 function SectionTitle(props: {

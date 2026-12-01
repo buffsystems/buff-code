@@ -14,7 +14,8 @@ import "./subscription.css"
 
 /**
  * Подписка личного аккаунта Buff в окне (#966): самое занятое окно рядом с выбором модели и окно
- * «Расход подписки» — тариф и оба лимита: сколько израсходовано и когда обновится. То же — в
+ * «Расход подписки» — тариф и оба лимита: сколько израсходовано и когда обновится, и строка о
+ * лимитах, увеличенных переносом остатка прошлых недель (#1014). То же — в
  * настройках провайдеров. Что и какими словами показать, решает `@opencode/schema/buff-subscription`,
  * как в консоли. Остаток организации (вход компании) — рядом, в `billing.tsx`.
  */
@@ -27,11 +28,12 @@ type Known = { readonly usage?: BuffSubscription.Usage; readonly problem?: strin
 // Подписка — человека, а не каталога: одно состояние на окно.
 const [known, setKnown] = createSignal<Known>({})
 
-/** Как читается самое занятое окно: спокойно, почти исчерпано, исчерпано — или подписка не действует. */
-export function usageState(usage: BuffSubscription.Usage): "ok" | "low" | "exhausted" {
-  const used = BuffSubscription.tightest(usage)?.usedPct ?? 0
-  if (usage.plan.status !== "active" || used >= 100) return "exhausted"
-  return used >= BuffSubscription.LOW_PCT ? "low" : "ok"
+/**
+ * Как читается самое занятое окно: спокойно, почти исчерпано (с порога оператора), исчерпано —
+ * или подписка не действует.
+ */
+export function usageState(usage: BuffSubscription.Usage): BuffSubscription.Tone {
+  return BuffSubscription.tone(usage)
 }
 
 /** День на языке окна: «24.12.2026». */
@@ -104,9 +106,7 @@ function Summary(props: { usage: BuffSubscription.Usage }) {
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.min(window.usedPct, 100)}
-              data-state={
-                window.usedPct >= 100 ? "exhausted" : window.usedPct >= BuffSubscription.LOW_PCT ? "low" : "ok"
-              }
+              data-state={BuffSubscription.windowTone(window, props.usage)}
             >
               <span style={{ width: `${Math.min(window.usedPct, 100)}%` }} />
             </div>
@@ -116,6 +116,13 @@ function Summary(props: { usage: BuffSubscription.Usage }) {
           </div>
         )}
       </For>
+      <Show when={BuffSubscription.carryLabel(props.usage, t)}>
+        {(carry) => (
+          <span class="buff-billing-note" data-slot="carry">
+            {carry()}
+          </span>
+        )}
+      </Show>
     </div>
   )
 }
@@ -164,7 +171,8 @@ function SubscriptionDialog(props: { subscription: ReturnType<typeof createBuffS
 
 /**
  * Самое занятое окно подписки рядом с выбором модели. Чип же следит за свежестью: при появлении,
- * после каждого хода на уровне подписки и раз в несколько минут.
+ * после каждого хода на уровне подписки и с частотой, заданной оператором (без неё — раз в
+ * несколько минут).
  */
 export function BuffUsageChip() {
   const data = useData()
@@ -178,10 +186,12 @@ export function BuffUsageChip() {
     void dialog.show(() => <SubscriptionDialog subscription={subscription} />)
   }
 
-  onMount(() => {
-    const timer = setInterval(() => void subscription.refresh(), RECHECK_MS)
+  onMount(() => void subscription.refresh())
+  // Как часто — говорит оператор вместе с расходом; пока он неизвестен — раз в несколько минут.
+  const every = createMemo(() => BuffSubscription.pollMs(subscription.usage(), RECHECK_MS))
+  createEffect(() => {
+    const timer = setInterval(() => void subscription.refresh(), every())
     onCleanup(() => clearInterval(timer))
-    void subscription.refresh()
   })
   // Ход на уровне подписки закончился — расход вырос: перечитать чуть погодя.
   const spent = createMemo(() => {

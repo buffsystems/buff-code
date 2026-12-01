@@ -1,0 +1,26 @@
+// A chat's state in a word (#922, #1031): what needs the person, running, or how its last turn ended.
+// The sidebar's Recents and a project's page on Home read it the same way.
+
+import { sessionFormRequest, sessionPermissionRequest } from "@opencode/app/react-reuse/session-request-tree"
+import type { SessionInfo } from "@opencode/client/promise"
+import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import type { DataState } from "../../core/data/state"
+import { finished, unreadSince } from "./rows"
+
+const UNREAD_SINCE = unreadSince(typeof localStorage === "undefined" ? undefined : localStorage, Date.now())
+
+/** Its subagents' requests count, they wait on the main session. A finished turn shows unread until
+ *  viewed, else how it ended. */
+export function sessionStatus(state: DataState, session: SessionInfo, autoApprove: boolean, current: boolean) {
+  const sessionID = session.id
+  const family = [...new Set([sessionID, ...(state.session.family[sessionID] ?? [])])].flatMap((id) => {
+    const info = state.session.info[id]
+    return info ? [info] : []
+  })
+  return BuffSessionMarks.status({
+    permission: !autoApprove && !!sessionPermissionRequest(family, state.session.permission, sessionID),
+    question: !!sessionFormRequest(family, state.session.form, sessionID),
+    running: [sessionID, ...family.map((item) => item.id)].some((id) => state.session.active[id] === "running"),
+    ...finished(session, current, UNREAD_SINCE),
+  })
+}

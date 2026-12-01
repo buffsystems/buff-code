@@ -1,6 +1,6 @@
-// The vertical column (#584, Buff #452): Home, Buff's pages and a new session at the top, the
-// open tabs under them, then every session of the server with its state; the phone and the
-// settings beside the pages at the top (#704, #709).
+// The vertical column (#584, Buff #452): Home, Buff's pages and a new session at the top, then every
+// session of the server with its state (#1031, like Claude Code: no separate block of open tabs — the
+// chat on screen is lit in the list); the phone and the settings beside the pages at the top (#704, #709).
 
 import { useSettings } from "./settings-context"
 import { ResizeHandle } from "@buff/ui/react"
@@ -14,7 +14,6 @@ import { useNavigate, useRoute } from "../router/router"
 import { useSettingsState, useSettingsSurface } from "../settings/context"
 import { useShellActions } from "./actions"
 import { PAGE_ENTRIES } from "./page-entries"
-import { WindowTabs } from "./tabs/tab-strip"
 import { UpdateButton, useUpdaterState } from "./updates/update-button"
 import { updateNotice } from "./updates/updater"
 import { macClearance, useDesktopChrome } from "./titlebar/chrome"
@@ -83,7 +82,7 @@ export function VerticalSidebar(props: { sessions?: ReactNode }) {
         {clearance !== undefined && (
           <div className="mb-4 min-h-7 w-full shrink-0" style={{ height: clearance }} data-drag-region="" />
         )}
-        {/* #972: in the simple layout the chats come first — a new one, the open ones, the list —
+        {/* #972: in the simple layout the chats come first — a new one, then the list —
             and Buff's pages with the settings keep to the foot, always in sight (the list scrolls). */}
         {simple ? (
           <>
@@ -97,10 +96,6 @@ export function VerticalSidebar(props: { sessions?: ReactNode }) {
             {fresh}
           </>
         )}
-        <div className="h-4 w-full shrink-0" aria-hidden="true" />
-        <div className="flex max-h-[40%] min-h-0 shrink-0 flex-col gap-1 overflow-y-auto">
-          <WindowTabs orientation="vertical" />
-        </div>
         {props.sessions}
         {simple && (
           <div data-slot="vertical-tabs-pages" className="mt-auto flex w-full shrink-0 flex-col pt-2">

@@ -18,7 +18,7 @@
     "serve": "vite preview"
   },
   "dependencies": {
-    "@buff/ui": "git+https://github.com/buffsystems/buff-ui.git#v0.11.0",
+    "@buff/ui": "git+https://github.com/buffsystems/buff-ui.git#v0.12.0",
     "@dnd-kit/abstract": "0.5.0",
     "@dnd-kit/dom": "0.5.0",
     "@dnd-kit/helpers": "0.5.0",
@@ -38,6 +38,7 @@
     "effect": "catalog:",
     "fuzzysort": "catalog:",
     "ghostty-web": "github:anomalyco/ghostty-web#83c0a07b8628b748aed073b232cb4b52a6ca11c1",
+    "katex": "0.16.47",
     "lucide-react": "1.58.0",
     "qr-scanner": "1.4.2",
     "react": "19.3.0",

@@ -43,6 +43,30 @@ export interface Interface {
   readonly started: Effect.Effect<void>
 }
 
+/** The release number's parts: «0.29.1» → [0, 29, 1]; a suffix after «-» or «+» does not count. */
+const parts = (version: string) => (version.split(/[-+]/)[0] ?? "").split(".").map((part) => Number.parseInt(part, 10) || 0)
+
+/** The numbering before #848: «2.0.11-buff.40». Every release since is numbered «0.24.0» and up. */
+const earlierNumbering = (version: string) => /-buff\.\d+$/.test(version)
+
+/**
+ * Is `candidate` a later release than `current` (#1030)? The update channel moves only when a release
+ * is promoted, so a build installed straight from a newer release sees an older version there — that
+ * is not an update, and neither is the same number. A build still on the earlier numbering (#848) is
+ * older than any release numbered the new way, though its number reads larger.
+ */
+export function isNewer(candidate: string, current: string) {
+  if (earlierNumbering(current) !== earlierNumbering(candidate)) return earlierNumbering(current)
+  const [a, b] = [parts(candidate), parts(current)]
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0)
+    if (diff !== 0) return diff > 0
+  }
+  if (!earlierNumbering(current)) return false
+  // Both on the earlier numbering: the build counter after «-buff.» decides.
+  return Number(candidate.split("-buff.")[1]) > Number(current.split("-buff.")[1])
+}
+
 export class Service extends Context.Service<Service, Interface>()("opencode/desktop/Updater") {}
 
 export const layerWith = (dependencies: Dependencies) => Layer.effect(Service, make(dependencies))
@@ -81,7 +105,7 @@ export const make = Effect.fn("Updater.make")(function* (dependencies: Dependenc
     Effect.gen(function* () {
       yield* Effect.sync(() => transition({ status: "checking" }))
       const next = yield* platform.checkForUpdate
-      if (!next || (next.mode === "restart" && next.version === dependencies.currentVersion)) {
+      if (!next || (next.mode === "restart" && !isNewer(next.version, dependencies.currentVersion))) {
         yield* dependencies.persistence.clear
         return transition({ status: "up-to-date" })
       }
@@ -109,7 +133,7 @@ export const make = Effect.fn("Updater.make")(function* (dependencies: Dependenc
         yield* dependencies.persistence.clear
         return transition({ status: "download-required", version: next.version })
       }
-      if (next.version === staged || next.version === dependencies.currentVersion) return state
+      if (next.version === staged || !isNewer(next.version, dependencies.currentVersion)) return state
       yield* stage(platform, next.version)
       return transition({ status: installing ? "installing" : "ready", version: next.version })
     }).pipe(

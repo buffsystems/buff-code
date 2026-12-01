@@ -181,6 +181,31 @@ function shortQuote(message: string): string {
   return line.length > 160 ? `${line.slice(0, 159)}…` : line
 }
 
+const TOO_LARGE = /\b(?:request|payload|body|entity)(?: body| entity)?(?: is)? too large\b/i
+
+/**
+ * Провайдер отверг запрос по размеру (#1034): код 413 или слова о размере при любом другом коде.
+ * Лимит частоты говорит похоже («Request too large … tokens per min») — это не он.
+ */
+export function isSizeRefusal(error: TurnError): boolean {
+  if (error.type === "provider.rate-limit" || error.status === 429) return false
+  return error.status === 413 || TOO_LARGE.test(error.message)
+}
+
+/**
+ * Отказ по размеру запроса (#1034) — словами, что делать. Карточки с файлами нет: модель такие файлы
+ * читает, и ни разбор кодом, ни другая модель запрос не уменьшат.
+ */
+function sizeReading(error: TurnError, t: BuffI18n.T): Pick<TurnFailure, "text" | "action"> {
+  const said = shortQuote(error.message)
+  return {
+    text: t(
+      "The request is too large for the model provider ({said}): the whole chat, with its pictures and files, is sent with every request. Start a new chat or compact this one: «Compact chat» (/compact).",
+      { said: error.status === undefined ? said : t("response {status}: {message}", { status: error.status, message: said }) },
+    ),
+  }
+}
+
 function filesReading(error: TurnError, files: TurnFiles, t: BuffI18n.T): string {
   const said = shortQuote(error.message)
   const quoted = error.status === undefined ? said : t("response {status}: {message}", { status: error.status, message: said })
@@ -221,16 +246,25 @@ export function turnFailure(
   t: BuffI18n.T = BuffI18n.english,
   provider: string = providerID,
 ): TurnFailure {
+  // #962, #1014: отказ по бюджету кодом 422 говорит только брокер Buff — исчерпан лимит подписки —
+  // и говорит словами для человека. Каким бы ни был провайдер хода (в облачной машине это «свой»
+  // провайдер движка), они показываются как есть: без «{провайдер} отклонил запрос», без
+  // «ответ 422:» и без совета пополнить счёт у провайдера.
+  if (error.type === "provider.quota" && error.status === 422)
+    return { text: error.message.trim(), details: details(error, t) }
   const files = filesOf(error, t)
-  // #966: запрос к подписке слишком велик — дело в размере, а не в том, читает ли модель такие файлы.
-  const tooLarge = providerID === ACCOUNT && error.status === 413
-  if (files && !tooLarge) return { text: filesReading(error, files, t), details: details(error, t), files }
+  // #966, #1034: запрос слишком велик — дело в размере, а не в том, читает ли модель такие файлы.
+  const size = isSizeRefusal(error)
+  if (files && !size) return { text: filesReading(error, files, t), details: details(error, t), files }
+  // Подписка аккаунта Buff говорит о размере своими словами для человека (#966).
   const read =
-    providerID === BUFF
-      ? reading(error, t)
-      : providerID === ACCOUNT
-        ? accountReading(error, t)
-        : ownReading(error, provider, t)
+    providerID === ACCOUNT
+      ? accountReading(error, t)
+      : size
+        ? sizeReading(error, t)
+        : providerID === BUFF
+          ? reading(error, t)
+          : ownReading(error, provider, t)
   return {
     ...read,
     text: read.text.trim() || t("The model did not answer. Repeat the request."),

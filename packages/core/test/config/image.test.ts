@@ -48,6 +48,17 @@ describe("ConfigImagePlugin.Plugin", () => {
     ),
   )
 
+  // #1034: the budget for all pictures of one request is a setting next to the per-picture limits.
+  it.live("sets the picture budget of one request from config", () =>
+    Effect.gen(function* () {
+      const image = yield* Image.Service
+      const plugins = yield* Plugin.Service
+      expect(yield* image.requestBudget).toBe(5 * 1024 * 1024)
+      yield* ConfigImagePlugin.Plugin.effect(yield* PluginHost.make(plugins))
+      expect(yield* image.requestBudget).toBe(3_000_000)
+    }).pipe(Effect.provide(Config.testLayer([document({ max_request_base64_bytes: 3_000_000 })]))),
+  )
+
   it.live("refetches config after subscribing to updates", () =>
     Effect.gen(function* () {
       const image = yield* Image.Service

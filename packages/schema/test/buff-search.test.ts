@@ -43,6 +43,12 @@ describe("the fragment", () => {
     })
   })
 
+  test("the cut end closes on a word: no comma, dash or space before the ellipsis", () => {
+    expect(BuffSearch.fragment("новое меню с первого декабря, и зерно должно быть", "меню", 20)?.after).toBe(
+      " с первого декабря…",
+    )
+  })
+
   test("line breaks do not tear the fragment", () => {
     expect(BuffSearch.fragment("раз\n\nдва   три", "два", 10)).toEqual({ before: "раз ", match: "два", after: " три" })
   })
@@ -97,5 +103,62 @@ describe("the result", () => {
     expect(BuffSearch.moreLabel(1, rn)).toBe("ещё 1 совпадение")
     expect(BuffSearch.moreLabel(3, rn)).toBe("ещё 3 совпадения")
     expect(BuffSearch.moreLabel(12, rn)).toBe("ещё 12 совпадений")
+  })
+})
+
+// #1032: поиск отвечает страницами — не всё сразу, и продолжает с места, где остановился.
+describe("a page of results", () => {
+  const hit = (sessionID: string, messageID: string, time: number, text: string) => ({
+    sessionID,
+    messageID,
+    role: "user" as const,
+    time,
+    text,
+  })
+
+  test("the page size: twenty unless asked, never over the cap, never under one", () => {
+    expect(BuffSearch.limitOf(undefined)).toBe(20)
+    expect(BuffSearch.limitOf(5)).toBe(5)
+    expect(BuffSearch.limitOf(0)).toBe(1)
+    expect(BuffSearch.limitOf(9999)).toBe(BuffSearch.PAGE_CAP)
+    expect(BuffSearch.limitOf(9999, 30)).toBe(30)
+    expect(BuffSearch.limitOf("many")).toBe(20)
+  })
+
+  test("the cursor names the last chat of the page: its newest match and its id", () => {
+    const cursor = BuffSearch.cursorAfter({ sessionID: "ses|odd", latest: 1700 })
+    expect(BuffSearch.cursorOf(cursor)).toEqual({ latest: 1700, sessionID: "ses|odd" })
+    expect(BuffSearch.cursorOf("")).toBeUndefined()
+    expect(BuffSearch.cursorOf("junk")).toBeUndefined()
+    expect(BuffSearch.cursorOf(undefined)).toBeUndefined()
+  })
+
+  test("one line per chat with its newest real match; the rest are counted", () => {
+    const rows = BuffSearch.pageRows(
+      [
+        {
+          sessionID: "s1",
+          title: "Меню",
+          latest: 30,
+          count: 3,
+          hits: [hit("s1", "m3", 30, "новое меню готово"), hit("s1", "m1", 10, "составь меню")],
+        },
+        // База нашла слово в служебном поле: настоящего совпадения в тексте нет — чата нет в выдаче.
+        { sessionID: "s2", latest: 20, count: 1, hits: [hit("s2", "m9", 20, "ничего про это")] },
+      ],
+      "меню",
+    )
+    expect(rows).toEqual([
+      {
+        sessionID: "s1",
+        title: "Меню",
+        messageID: "m3",
+        role: "user",
+        time: 30,
+        fragment: { before: "новое ", match: "меню", after: " готово" },
+        // Два настоящих совпадения прочитаны, ещё одно сообщение база посчитала, но не отдала.
+        more: 2,
+      },
+    ])
   })
 })

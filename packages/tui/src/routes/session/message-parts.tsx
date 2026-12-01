@@ -12,6 +12,7 @@ import { reasoningSummary } from "../../context/thinking"
 import { usePlugin } from "../../plugin/context"
 import { SplitBorder } from "../../ui/border"
 import { Locale } from "../../util/locale"
+import { consoleMath } from "../../util/math-source"
 import { use } from "./render-context"
 import { generateThinkingSyntax } from "./thinking-syntax"
 import { t } from "../../feature-plugins/buff/locale"
@@ -161,7 +162,7 @@ export function TextPart(props: {
         <markdown
           syntaxStyle={syntax()}
           renderNode={plugins.markdown()}
-          content={props.part.text.trim()}
+          content={consoleMath(props.part.text.trim())}
           streaming={props.message.time.completed === undefined}
           internalBlockMode="top-level"
           tableOptions={{ style: "grid", cellPaddingX: 1 }}

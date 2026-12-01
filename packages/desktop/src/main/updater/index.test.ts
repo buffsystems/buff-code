@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Effect, ManagedRuntime } from "effect"
-import { type Dependencies, layerWith, Service } from "./index"
+import { type Dependencies, isNewer, layerWith, Service } from "./index"
 
 const dispose: Array<() => Promise<void>> = []
 
@@ -84,6 +84,29 @@ function setup(input?: {
   return { updater, calls, getReady: () => ready }
 }
 
+describe("isNewer", () => {
+  test("only a later release number is newer", () => {
+    expect(isNewer("0.29.1", "0.29.0")).toBe(true)
+    expect(isNewer("0.30.0", "0.29.9")).toBe(true)
+    expect(isNewer("1.0.0", "0.99.99")).toBe(true)
+    expect(isNewer("0.29.0", "0.29.0")).toBe(false)
+    expect(isNewer("0.28.0", "0.29.0")).toBe(false)
+    expect(isNewer("0.29", "0.29.0")).toBe(false)
+    expect(isNewer("0.29.0-beta.2", "0.29.0")).toBe(false)
+    expect(isNewer("2.0.11-buff.29", "2.0.10-buff.40")).toBe(true)
+  })
+
+  // #848: a window still on the earlier numbering must reach the releases numbered the new way.
+  test("the earlier numbering is older than any release numbered the new way", () => {
+    expect(isNewer("0.24.0", "2.0.11-buff.40")).toBe(true)
+    expect(isNewer("0.30.0", "2.0.11-buff.40")).toBe(true)
+    expect(isNewer("2.0.11-buff.40", "0.30.0")).toBe(false)
+    expect(isNewer("2.0.11-buff.41", "2.0.11-buff.40")).toBe(true)
+    expect(isNewer("2.0.11-buff.40", "2.0.11-buff.40")).toBe(false)
+    expect(isNewer("2.0.11-buff.39", "2.0.11-buff.40")).toBe(false)
+  })
+})
+
 describe("updater", () => {
   test("stages an update found at launch and shows it as ready", async () => {
     const app = setup()
@@ -149,6 +172,30 @@ describe("updater", () => {
     release()
     await Promise.all([first, second])
     expect(await app.updater.getState()).toEqual({ status: "download-required", version: "2.0.0" })
+  })
+
+  // #1030: the channel moves only when a release is promoted. A build newer than the channel (installed
+  // straight from the release) must not be offered the channel's older version as an "update".
+  test("a channel that points at an older release is not an update", async () => {
+    const app = setup({ currentVersion: "0.29.0", latest: () => "0.28.0" })
+    await app.updater.start()
+    expect(app.calls).toEqual(["check"])
+    expect(await app.updater.getState()).toEqual({ status: "up-to-date" })
+  })
+
+  test("a window on the earlier numbering takes a release numbered the new way (#848)", async () => {
+    const app = setup({ currentVersion: "2.0.11-buff.40", latest: () => "0.30.0" })
+    await app.updater.start()
+    expect(await app.updater.getState()).toEqual({ status: "ready", version: "0.30.0" })
+  })
+
+  test("a staged update is kept when the channel falls back to an older release", async () => {
+    let latest = "0.30.0"
+    const app = setup({ currentVersion: "0.29.0", latest: () => latest })
+    await app.updater.start()
+    latest = "0.28.0"
+    expect(await app.updater.check()).toEqual({ status: "ready", version: "0.30.0" })
+    expect(app.calls).toEqual(["check", "download", "check"])
   })
 
   test("reports up to date and clears the record once the update is installed", async () => {

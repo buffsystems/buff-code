@@ -1,10 +1,24 @@
 // The sessions column's rows (#584): a session with its label and time, and — for Setup mode
 // (#775/#860) — whether it is a setup session; BuffSessionMarks.sections gives those their own section.
-// Recents (#922): only the sessions of the window's projects, each dated by its last message.
+// Recents (#922, #1031): every chat of the machine, whoever started it, dated by its last change; a
+// finished turn's mark comes from the engine's session (its outcome and whether it was viewed).
+
+const SINCE_KEY = "buff.recents.unread-since"
+
+/** When this window first marked views (#1031): kept once, so later starts keep the same point. */
+export function unreadSince(storage: Pick<Storage, "getItem" | "setItem"> | undefined, now: number): number {
+  try {
+    const kept = Number(storage?.getItem(SINCE_KEY))
+    if (kept > 0) return kept
+    storage?.setItem(SINCE_KEY, String(now))
+  } catch {
+    // Storage blocked: count from this start.
+  }
+  return now
+}
 
 import type { SessionInfo } from "@opencode/client/promise"
 import { BuffSetup } from "@opencode/schema/buff-setup"
-import { homeProjectForSession, type HomeProject } from "../../home/model"
 
 export type Row = { id: string; title: string; updated: number; setup: boolean; session: SessionInfo }
 
@@ -18,9 +32,23 @@ export function sessionRows(sessions: readonly SessionInfo[], label: (session: S
   }))
 }
 
-/** The rows of the window's projects; a removed project's sessions go. Setup mode spans the machine. */
-export function inProjects(rows: readonly Row[], projects: readonly HomeProject[]): Row[] {
-  return rows.filter((row) => row.setup || !!homeProjectForSession(row.session, projects))
+/** A finished turn's state: unread until viewed (never the chat on screen), else its outcome. Only a
+ *  turn ended after `since` can be unread: the window began marking views with #1031, so older turns
+ *  were never marked and would all light up. */
+export function finished(session: SessionInfo, current: boolean, since: number) {
+  const idle = unviewed(session)
+  return {
+    unread: !current && idle !== undefined && idle > since,
+    failed: session.outcome === "failed",
+    stopped: session.outcome === "interrupted",
+    done: session.outcome === "succeeded",
+  }
+}
+
+/** The end of the last turn when nobody has viewed it since — the mark to send; else undefined. */
+export function unviewed(session: SessionInfo): number | undefined {
+  const idle = session.time.idle
+  return idle !== undefined && (session.time.viewed ?? 0) < idle ? idle : undefined
 }
 
 /** When the last message came: the time today, the day this year, the full date before. */

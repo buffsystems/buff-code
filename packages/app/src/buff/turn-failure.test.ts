@@ -2,9 +2,10 @@
 // консоли (`@opencode/schema/buff-turn-failure`).
 import { expect, test } from "bun:test"
 import { BuffI18n } from "@opencode/schema/buff-i18n"
-import { EMPTY_ANSWER, fileFollowUp, isEmptyAnswer, readsFormats, turnFailure } from "@opencode/schema/buff-turn-failure"
+import { EMPTY_ANSWER, fileFollowUp, isEmptyAnswer, isSizeRefusal, readsFormats, turnFailure } from "@opencode/schema/buff-turn-failure"
 
 const ru: BuffI18n.T = (text, params) => BuffI18n.t("ru", text, params)
+const en: BuffI18n.T = (text, params) => BuffI18n.t("en", text, params)
 
 const buff = (error: { type: string; message: string; status?: number }) => turnFailure(error, "buff", ru)
 
@@ -279,6 +280,35 @@ test("the Buff account's refusals are shown in the server's own words", () => {
     expect(account({ type, message, status }).text).toBe(message)
 })
 
+// #962, #1014: в облачной машине модели идут через брокер Buff — для движка это «свой» провайдер
+// (`gw`). Исчерпанный лимит подписки он говорит кодом 422 и словами для человека: они показываются
+// как есть — без «gw отклонил запрос», без «ответ 422:» и без совета пополнить счёт у провайдера.
+test("a 422 budget refusal is shown in the broker's own words, whatever the provider", () => {
+  const said = "Лимит подписки исчерпан. Сколько использовано и когда лимит обновится — в разделе «Расход»."
+  const refused = { type: "provider.quota", message: ` ${said}\n`, status: 422 }
+  for (const provider of ["gw", "buff-account", "litellm", "buff"]) {
+    const failure = turnFailure(refused, provider, ru, "LiteLLM")
+    expect(failure.text).toBe(said)
+    expect(failure.action).toBeUndefined()
+    expect(failure.details).toBe(`Тип: provider.quota\nКод ответа: 422\nСообщение:  ${said}\n`)
+  }
+  const english = "The subscription limit is used up. See «Usage» for how much is used and when it resets."
+  expect(turnFailure({ ...refused, message: english }, "gw", en, "gw").text).toBe(english)
+})
+
+test("only the 422 budget refusal is the broker's: other quota and other 422 refusals read as before", () => {
+  expect(own({ type: "provider.quota", message: "Insufficient credits", status: 402 }).text).toBe(
+    "У вашего аккаунта OpenRouter закончились средства или квота (ответ 402: Insufficient credits). Пополните его у провайдера или выберите другую модель.",
+  )
+  expect(own({ type: "provider.quota", message: "Insufficient credits" }).text).toStartWith(
+    "У вашего аккаунта OpenRouter закончились средства или квота (Insufficient credits).",
+  )
+  expect(own({ type: "provider.invalid-request", message: "Unprocessable", status: 422 }).text).toBe(
+    "OpenRouter отклонил запрос (ответ 422: Unprocessable).",
+  )
+  expect(buff({ type: "provider.quota", message: "Недостаточно средств", status: 402 }).action).toBe("top-up")
+})
+
 test("a lost connection to the Buff account's site says what to check", () => {
   expect(account({ type: "provider.transport", message: "ConnectionRefused: Unable to connect" }).text).toBe(
     "Нет связи с Buff. Проверьте подключение к интернету и повторите.",
@@ -298,4 +328,54 @@ test("a Buff account request too large with a picture says the size, not «the m
   )
   expect(failure.text).toBe(message)
   expect(failure.files).toBeUndefined()
+})
+
+// #1034: провайдер отверг запрос по размеру (413 или слова о размере при другом коде) — причина в
+// размере запроса, а не в том, читает ли модель такие файлы. Карточки с файлами нет: «анализировать
+// кодом» и «сменить модель» размер не уменьшают; что делать — сказано словами.
+test("a request refused for its size is a plain failure that says what to do, without the files card", () => {
+  const attachments = [
+    { mime: "image/png", name: "source.png" },
+    { mime: "image/png", name: "preview.png" },
+  ]
+  const said = turnFailure(
+    { type: "provider.invalid-request", message: "Request body too large (limit 7864320 bytes)", status: 400, attachments },
+    "buff",
+    ru,
+  )
+  expect(said.text).toBe(
+    "Запрос слишком большой для провайдера модели (ответ 400: Request body too large (limit 7864320 bytes)): с каждым запросом отправляется весь чат вместе с картинками и файлами. Начните новый чат или сожмите этот: «Сжать чат» (/compact).",
+  )
+  expect(said.files).toBeUndefined()
+  expect(said.action).toBeUndefined()
+  const english = turnFailure(
+    { type: "provider.invalid-request", message: "Payload Too Large", status: 413 },
+    "openrouter",
+    BuffI18n.english,
+    "OpenRouter",
+  )
+  expect(english.text).toBe(
+    "The request is too large for the model provider (response 413: Payload Too Large): the whole chat, with its pictures and files, is sent with every request. Start a new chat or compact this one: «Compact chat» (/compact).",
+  )
+  expect(english.files).toBeUndefined()
+})
+
+test("a size refusal is told from a rate limit that speaks of a request too large", () => {
+  expect(isSizeRefusal({ type: "provider.invalid-request", message: "Request body too large (limit 7864320 bytes)", status: 400 })).toBe(true)
+  expect(isSizeRefusal({ type: "provider.invalid-request", message: "whatever", status: 413 })).toBe(true)
+  expect(isSizeRefusal({ type: "provider.invalid-request", message: "image input is not supported", status: 400 })).toBe(false)
+  expect(
+    isSizeRefusal({ type: "provider.rate-limit", message: "Request too large for gpt-4o on tokens per min (TPM)", status: 429 }),
+  ).toBe(false)
+})
+
+test("a refusal with files that is not about size still offers the three ways", () => {
+  const failure = turnFailure(
+    { type: "provider.invalid-request", message: "image input is not supported", status: 400, attachments: [{ mime: "image/png", name: "a.png" }] },
+    "buff",
+    ru,
+  )
+  expect(failure.text).toBe(
+    "Модель не приняла запрос с файлами a.png (ответ 400: image input is not supported). Возможно, она не читает такие файлы — выберите, как продолжить.",
+  )
 })

@@ -41,9 +41,11 @@ function server(active: string[] = []) {
           ],
         },
       }
-    if (route === "/api/rpc/buff.search/sessions")
+    if (route === "/api/rpc/buff.search/page")
       return {
-        output: [
+        output: {
+          next: "6|s2",
+          results: [
           {
             sessionID: "s1",
             title: "Menu",
@@ -63,7 +65,8 @@ function server(active: string[] = []) {
             fragment: { before: "say ", match: "hello", after: "" },
             more: 0,
           },
-        ],
+          ],
+        },
       }
     return { data: {} }
   }
@@ -190,6 +193,7 @@ describe("search", () => {
     const api = mobileApi(call, undefined, { machine })
     expect(await api.run(record, "search", { query: "hello" })).toEqual({
       ok: true,
+      next: "6|s2",
       results: [
         {
           session: "s1",
@@ -213,7 +217,21 @@ describe("search", () => {
         },
       ],
     })
-    expect(last(calls, "/api/rpc/buff.search/sessions")?.body).toEqual({ input: { query: "hello" } })
+    // #1032: a page of the default size; where it ended is handed on.
+    expect(last(calls, "/api/rpc/buff.search/page")?.body).toEqual({ input: { query: "hello", limit: 20 } })
+    expect((await api.run(record, "search", { query: "hello" })).next).toBe("6|s2")
+  })
+
+  test("a page is asked by `limit` and `after`, never over the machine's cap", async () => {
+    const { calls, call } = server()
+    const api = mobileApi(call, undefined, { machine })
+    await api.run(record, "search", { query: "hello", limit: 500, after: "9|s0" })
+    expect(last(calls, "/api/rpc/buff.search/page")?.body).toEqual({
+      input: { query: "hello", limit: 50, after: "9|s0" },
+    })
+    const capped = { ...machine, limits: { ...machine.limits, searchPageMax: 5 } }
+    await mobileApi(call, undefined, { machine: capped }).run(record, "search", { query: "hello", limit: 30 })
+    expect(last(calls, "/api/rpc/buff.search/page")?.body).toEqual({ input: { query: "hello", limit: 5 } })
   })
 
   test("a query too short to search is answered with nothing, without asking the machine", async () => {
@@ -221,7 +239,8 @@ describe("search", () => {
     expect(await mobileApi(call, undefined, { machine }).run(record, "search", { query: " a " })).toEqual({
       ok: true,
       results: [],
+      next: null,
     })
-    expect(last(calls, "/api/rpc/buff.search/sessions")).toBeUndefined()
+    expect(last(calls, "/api/rpc/buff.search/page")).toBeUndefined()
   })
 })

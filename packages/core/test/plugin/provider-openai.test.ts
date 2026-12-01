@@ -22,6 +22,7 @@ import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
 import { tempGlobalLayer } from "../fixture/global"
+import { imagePassthrough } from "../lib/image"
 
 const it = testEffect(PluginTestLayer)
 
@@ -264,7 +265,7 @@ describe("OpenAIPlugin", () => {
             webSocket: "session",
           })
         }).pipe(
-          Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(tempGlobalLayer))),
+          Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(Layer.merge(tempGlobalLayer, imagePassthrough)))),
           Effect.provideService(SessionModelTransport.Service, transport),
         )
 

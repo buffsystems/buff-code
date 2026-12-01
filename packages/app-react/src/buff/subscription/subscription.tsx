@@ -44,6 +44,8 @@ export function SubscriptionSummary(props: { usage: BuffSubscription.Usage }) {
       ? t("active until {date}", { date: until })
       : BuffSubscription.statusLabel(plan, t)
   const now = Date.now()
+  // #1014: the unspent remainder of past weeks is carried over — the windows are larger than the plan's.
+  const carry = BuffSubscription.carryLabel(props.usage, t)
   return (
     <div className="flex flex-col gap-3" data-component="buff-subscription-summary" data-status={plan.status}>
       <div className="flex flex-col gap-1">
@@ -58,7 +60,7 @@ export function SubscriptionSummary(props: { usage: BuffSubscription.Usage }) {
         </span>
       </div>
       {props.usage.windows.map((window) => {
-        const tone = window.usedPct >= 100 ? "exhausted" : window.usedPct >= BuffSubscription.LOW_PCT ? "low" : "ok"
+        const tone = BuffSubscription.windowTone(window, props.usage)
         return (
           <div key={window.id} className="flex flex-col gap-1" data-slot="window" data-window={window.id}>
             <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -82,6 +84,11 @@ export function SubscriptionSummary(props: { usage: BuffSubscription.Usage }) {
           </div>
         )
       })}
+      {carry && (
+        <span className="ui-hint" data-slot="carry">
+          {carry}
+        </span>
+      )}
     </div>
   )
 }
@@ -134,7 +141,8 @@ export function useBuffSubscriptionDialog(server: Server, directory: string) {
 
 /**
  * The subscription's busiest window beside the model picker. It also keeps the usage fresh: on
- * appearing, after every turn on a subscription tier and every few minutes.
+ * appearing, after every turn on a subscription tier and as often as the operator set (every few
+ * minutes by default).
  */
 export function BuffUsageChip(props: { server: Server; directory: string; sessionID?: string }) {
   const t = useI18n().buff.t
@@ -145,10 +153,15 @@ export function BuffUsageChip(props: { server: Server; directory: string; sessio
   refresh.current = state.refresh
   useEffect(() => {
     if (!connected) return
-    const timer = setInterval(() => void refresh.current(), RECHECK_MS)
     void refresh.current()
-    return () => clearInterval(timer)
   }, [connected, props.server, props.directory, state.account])
+  // How often — the operator says with the usage; until it is known, every few minutes.
+  const every = BuffSubscription.pollMs(state.usage, RECHECK_MS)
+  useEffect(() => {
+    if (!connected) return
+    const timer = setInterval(() => void refresh.current(), every)
+    return () => clearInterval(timer)
+  }, [connected, props.server, props.directory, state.account, every])
   // A turn on a subscription tier ended — the usage grew: read it again a moment later.
   const spent = useServerData(props.server, (data) => {
     const session = props.sessionID ? data.session.info[props.sessionID] : undefined

@@ -2,8 +2,7 @@
 // rename, export and delete — ported from the Solid Home. Keeps its ARIA names and data-component
 // attributes, so its e2e specs can drive it.
 
-import { ConfirmDialog, EmptyState } from "@buff/ui/react"
-import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import { Chip, ChipRow, ConfirmDialog, EmptyState } from "@buff/ui/react"
 import { BuffLinks } from "@opencode/schema/buff-links"
 import { HOME_SESSION_LIMIT, loadHomeSessionIndex } from "@opencode/app/react-reuse/home-session-index"
 import { removedSessionIDs } from "@opencode/app/react-reuse/session-domain"
@@ -25,7 +24,12 @@ import { showToast } from "../shell/notifications/toast"
 import { useTabList, useTabs } from "../shell/tabs/provider"
 import { findSessionTab, tabServer } from "../shell/tabs/tabs"
 import { useSessionMarks } from "./marks"
-import { displayName, groupSessions, homeProjects, homeRecords, toggleHomeSelection, type HomeProject } from "./model"
+import { filterCounts, matchesFilter, PROJECT_FILTERS, type ProjectFilter } from "./filter"
+import { useMachineProjects } from "./machine-projects"
+import { shallowEqual } from "../react/use-store"
+import { useShellSettings } from "../shell/settings-context"
+import { sessionStatus } from "../shell/sessions/status"
+import { displayName, groupSessions, homeRecords, toggleHomeSelection, type HomeProject } from "./model"
 import { ProjectHome } from "./project-home"
 import { HomeProjects, HomeUtilityNav, type HomeProjectsProps } from "./projects"
 import { useHomeSearch } from "./search"
@@ -58,7 +62,6 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
   const key = server.key
   const connection = useConnection(server)
   const projects = useServerProjects(server)
-  const known = useServerData(server, (state) => state.project.info)
   const live = useServerData(server, (state) => state.session.info)
   const marks = useSessionMarks(server)
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
@@ -73,23 +76,63 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
     staleTime: 30_000,
   })
 
-  const list = useMemo(() => homeProjects(projects.list, Object.values(known)), [projects.list, known])
-  const selected = list.find((item) => item.worktree === selection.directory)
-  const hidden = useMemo(() => new Set([...BuffSessionMarks.hidden(marks), ...removed]), [marks, removed])
+  // #1031: every project of the machine, matched to the engine's even when opened under another path.
+  const machine = useMachineProjects(server)
+  const list = machine.list
+  // The chats outside projects (the machine's home) open as a page of their own, from «Projects».
+  const outside = useMemo(
+    (): HomeProject | undefined =>
+      machine.home && selection.directory === machine.home.directory
+        ? {
+            worktree: machine.home.directory,
+            expanded: false,
+            id: machine.home.id,
+            name: i18n.buff.t("Without a project"),
+          }
+        : undefined,
+    [machine.home, selection.directory, i18n],
+  )
+  const selected = list.find((item) => item.worktree === selection.directory) ?? outside
+  // The archive filter reads the archived too; everywhere else they stay hidden.
+  const archived = useMemo(() => new Set(marks.archived), [marks])
+  const hidden = useMemo(() => new Set([...(marks.sides ?? []), ...removed]), [marks, removed])
   const recordsInput = {
     fetched: index.data ?? [],
     known: Object.values(live),
     projects: list,
     directories: selection.directory ? [selection.directory, ...(selected?.sandboxes ?? [])] : undefined,
+    projectID: selected?.id,
     hidden,
     now: Date.now(),
   }
-  const all = useMemo(
+  const pool = useMemo(
     () => homeRecords({ ...recordsInput, limit: Infinity }),
-    [index.data, live, list, selection.directory, hidden],
+    [index.data, live, list, selection.directory, selected?.id, hidden],
+  )
+  const all = useMemo(() => pool.filter((record) => !archived.has(record.session.id)), [pool, archived])
+  // #1031: a project's page narrows its chats to the running, those needing the person, the archived.
+  const [filter, setFilter] = useState<ProjectFilter>("all")
+  useEffect(() => setFilter("all"), [selection.directory])
+  const autoApprove = useShellSettings((settings) => settings.autoApprove)
+  const kinds = useServerData(
+    server,
+    (state) => all.map((record) => sessionStatus(state, record.session, autoApprove, false)?.kind),
+    shallowEqual,
+  )
+  const shown = useMemo(
+    () =>
+      filter === "archive"
+        ? pool.filter((record) => archived.has(record.session.id))
+        : all.filter((_, at) => matchesFilter(filter, kinds[at])),
+    [filter, pool, all, archived, kinds],
+  )
+  const counts = filterCounts(
+    all.map((record) => record.session.id),
+    (id) => kinds[all.findIndex((record) => record.session.id === id)],
+    pool.length - all.length,
   )
   // The Solid Home lists the newest 64; search reads them all.
-  const records = useMemo(() => all.slice(0, HOME_SESSION_LIMIT), [all])
+  const records = useMemo(() => shown.slice(0, HOME_SESSION_LIMIT), [shown])
   const groups = useMemo(
     () =>
       groupSessions(records, new Date(), {
@@ -207,11 +250,13 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
     },
   }
 
-  const placeholder = selected
-    ? i18n.t("home.sessions.search.placeholder.scoped", { scope: displayName(selected) })
-    : servers.length > 1
-      ? i18n.t("home.sessions.search.placeholder.scoped", { scope: serverName(props.conn) })
-      : i18n.t("home.sessions.search.placeholder")
+  const placeholder = outside
+    ? i18n.t("home.sessions.search.placeholder")
+    : selected
+      ? i18n.t("home.sessions.search.placeholder.scoped", { scope: displayName(selected) })
+      : servers.length > 1
+        ? i18n.t("home.sessions.search.placeholder.scoped", { scope: serverName(props.conn) })
+        : i18n.t("home.sessions.search.placeholder")
   const search = useHomeSearch({
     records: all,
     loading: index.isPending && connection.status === "connected",
@@ -272,22 +317,42 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
             {...(selected
               ? {
                   head: (
-                    <ProjectHome
-                      server={server}
-                      project={selected}
-                      onNewChat={() => openDraft(selected.worktree)}
-                      local={core.platform.platform === "desktop" && isLocalServer(props.conn)}
-                      onMemory={() =>
-                        settingsSurface.openProject({
-                          server: key,
-                          project: selected.worktree,
-                          tab: "extensions",
-                          subtab: "memory",
-                          nested: false,
-                        })
-                      }
-                      onSettings={() => settingsSurface.openProject({ server: key, project: selected.worktree, nested: false })}
-                    />
+                    <>
+                      <ProjectHome
+                        server={server}
+                        project={selected}
+                        outside={selected === outside}
+                        onNewChat={() => openDraft(selected.worktree)}
+                        local={core.platform.platform === "desktop" && isLocalServer(props.conn)}
+                        onMemory={() =>
+                          settingsSurface.openProject({
+                            server: key,
+                            project: selected.worktree,
+                            tab: "extensions",
+                            subtab: "memory",
+                            nested: false,
+                          })
+                        }
+                        onSettings={() =>
+                          settingsSurface.openProject({ server: key, project: selected.worktree, nested: false })
+                        }
+                      />
+                      <div data-component="buff-project-filters" className="px-1.5 md:px-3">
+                        <ChipRow label={i18n.buff.t("Chats")}>
+                          {PROJECT_FILTERS.map((item) => (
+                            <Chip
+                              key={item.value}
+                              size="sm"
+                              data-filter={item.value}
+                              pressed={filter === item.value}
+                              onClick={() => setFilter(item.value)}
+                            >
+                              {i18n.buff.t(item.label)} {counts[item.value]}
+                            </Chip>
+                          ))}
+                        </ChipRow>
+                      </div>
+                    </>
                   ),
                 }
               : {})}

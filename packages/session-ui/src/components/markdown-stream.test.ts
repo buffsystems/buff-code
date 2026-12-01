@@ -18,6 +18,28 @@ describe("markdown stream", () => {
     expect(stream(raw, true)).toEqual([{ raw, src, mode: "live" }])
   })
 
+  // Buff (autonomous-dev/cloud-front#1029): mending turned `\\[` into a bare backslash.
+  test.each([
+    [
+      "sum:\n\n\\[\nx_1 + *y",
+      [
+        { raw: "sum:\n\n", src: "sum:\n\n", mode: "full" },
+        { raw: "\\[\nx_1 + *y", src: "\\[\nx_1 + *y", mode: "live" },
+      ],
+    ],
+    ["let **a** and \\(x_1 *y", [{ raw: "let **a** and \\(x_1 *y", src: "let **a** and \\(x_1 *y", mode: "live" }]],
+    ["now **bold and $5", [{ raw: "now **bold and $5", src: "now **bold and $5**", mode: "live" }]],
+  ])("leaves a formula still being written as it is: %s", (raw, blocks) => {
+    expect(stream(raw, true)).toEqual(blocks as ReturnType<typeof stream>)
+  })
+
+  test("keeps a formula on its own lines in one block", () => {
+    expect(stream("\\[\na\n- b\n\\]\n\nnext", true)).toEqual([
+      { raw: "\\[\na\n- b\n\\]\n\n", src: "\\[\na\n- b\n\\]\n\n", mode: "full" },
+      { raw: "next", src: "next", mode: "live" },
+    ])
+  })
+
   test("keeps incomplete links non-clickable until they finish", () => {
     expect(stream("see [docs](https://example.com/gu", true)).toEqual([
       { raw: "see [docs](https://example.com/gu", src: "see docs", mode: "live" },

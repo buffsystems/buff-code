@@ -38,6 +38,19 @@ export const Usage = Schema.Struct({
   login: Schema.NullOr(Schema.String),
   plan: Plan,
   windows: Schema.Array(Window),
+  /**
+   * На сколько процентов оба окна сейчас больше тарифных (#1014): неизрасходованный остаток
+   * прошлых недель переносится. 0 — лимиты тарифа; служба старше поля его не называет. Доля
+   * окна (`usedPct`) уже посчитана сервером от увеличенного лимита.
+   */
+  carryPct: Schema.optional(Schema.Number),
+  /**
+   * Настройки оператора для того, кто показывает расход (`hints` сервера): с какой доли окна
+   * предупреждать и как часто перечитывать, в секундах. Сервер старше поля или значение вне
+   * границ — поля нет, действуют прежние 90 % (`LOW_PCT`) и частота самого экрана.
+   */
+  warnPct: Schema.optional(Schema.Number),
+  pollSeconds: Schema.optional(Schema.Number),
 })
 export type Usage = typeof Usage.Type
 
@@ -155,9 +168,19 @@ function requestLimits(raw: unknown): RequestLimits | undefined {
   return { maxBytes, pieceBytes, maxPieces, ...(finishSeconds ? { finishSeconds } : {}) }
 }
 
-/** Ответ `chat_usage` → расход. Окно без идентификатора или доли не показывается. */
+/**
+ * Ответ `chat_usage` → расход. Окно без идентификатора или доли не показывается. Доля — целая
+ * и вниз, как у сервера: 99,9 % ещё не потолок, «исчерпан» — только настоящие 100 %. Перенос
+ * остатка (`carry_pct`) — целое число больше нуля; сервер старше поля — переноса нет. Настройки
+ * оператора (`hints`) — только в своих границах: порог 1…100 %, частота 10…3600 секунд.
+ */
 export function usage(reply: unknown, login: string | null): Usage {
   const r = record(reply)
+  const hints = record(r.hints)
+  const within = (value: unknown, min: number, max: number) =>
+    typeof value === "number" && value >= min && value <= max ? value : undefined
+  const warnPct = within(hints.warn_pct, 1, 100)
+  const pollSeconds = within(hints.poll_seconds, 10, 3600)
   return {
     login,
     plan: plan(r.subscription),
@@ -165,8 +188,11 @@ export function usage(reply: unknown, login: string | null): Usage {
       const window = record(item)
       const id = text(window.id)
       if (!id || typeof window.used_pct !== "number" || !Number.isFinite(window.used_pct)) return []
-      return [{ id, usedPct: Math.max(0, Math.round(window.used_pct)), resetAt: text(window.reset_at) ?? null }]
+      return [{ id, usedPct: Math.max(0, Math.floor(window.used_pct)), resetAt: text(window.reset_at) ?? null }]
     }),
+    carryPct: typeof r.carry_pct === "number" && Number.isInteger(r.carry_pct) && r.carry_pct > 0 ? r.carry_pct : 0,
+    ...(warnPct === undefined ? {} : { warnPct }),
+    ...(pollSeconds === undefined ? {} : { pollSeconds }),
   }
 }
 
@@ -213,6 +239,12 @@ export function resetLabel(window: Window, now: number, t: BuffI18n.T = BuffI18n
   return t("resets in {d} d {h} h", { d: Math.floor(hours / 24), h: hours % 24 })
 }
 
+/** Лимиты увеличены переносом остатка (#1014) — одной строкой под окнами; переноса или окон нет — нечего сказать. */
+export function carryLabel(usage: Usage, t: BuffI18n.T = BuffI18n.english): string | undefined {
+  if (!usage.carryPct || usage.carryPct < 0 || usage.windows.length === 0) return undefined
+  return t("Limit raised by {pct}% — the unspent remainder of past weeks is carried over.", { pct: usage.carryPct })
+}
+
 /** Самое занятое окно — для короткой подписи в строке состояния. */
 export function tightest(usage: Usage): Window | undefined {
   return usage.windows.toSorted((a, b) => b.usedPct - a.usedPct)[0]
@@ -232,11 +264,33 @@ function windowShort(id: string, t: BuffI18n.T): string {
   return id
 }
 
-/** Окно исчерпано или почти — пора сказать человеку. */
+/** Окно исчерпано или почти — пора сказать человеку. Порог, пока оператор не назвал свой. */
 export const LOW_PCT = 90
+
+/** С какой доли окна предупреждать: порог оператора или прежние 90 %. */
+export const warnAt = (usage: Pick<Usage, "warnPct">): number => usage.warnPct ?? LOW_PCT
+
+/** Как часто перечитывать расход: частота оператора или `usual` — своя частота экрана. */
+export const pollMs = (usage: Pick<Usage, "pollSeconds"> | undefined, usual: number): number =>
+  usage?.pollSeconds ? usage.pollSeconds * 1000 : usual
+
+export type Tone = "ok" | "low" | "exhausted"
+
+/** Как читается одно окно: спокойно, почти исчерпано, исчерпано. */
+export function windowTone(window: Window, usage: Pick<Usage, "warnPct">): Tone {
+  if (window.usedPct >= 100) return "exhausted"
+  return window.usedPct >= warnAt(usage) ? "low" : "ok"
+}
+
+/** Как читается самое занятое окно — или подписка не действует. */
+export function tone(usage: Usage): Tone {
+  if (usage.plan.status !== "active") return "exhausted"
+  const window = tightest(usage)
+  return window ? windowTone(window, usage) : "ok"
+}
 export function warning(usage: Usage, now: number, t: BuffI18n.T = BuffI18n.english): string | undefined {
   const window = tightest(usage)
-  if (usage.plan.status !== "active" || !window || window.usedPct < LOW_PCT) return undefined
+  if (usage.plan.status !== "active" || !window || window.usedPct < warnAt(usage)) return undefined
   const reset = resetLabel(window, now, t)
   const head =
     window.usedPct >= 100

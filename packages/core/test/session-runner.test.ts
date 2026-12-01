@@ -20,6 +20,9 @@ import { OpenAIChat } from "@opencode/ai/protocols/openai-chat"
 import { AnthropicMessages, OpenAIResponses } from "@opencode/ai/protocols"
 import { compileRequest } from "@opencode/ai/route/client"
 import { TestLLM } from "@opencode/ai/testing"
+import { RequestExecutor } from "@opencode/ai/route"
+import { BuffI18n } from "@opencode/schema/buff-i18n"
+import { turnFailure } from "@opencode/schema/buff-turn-failure"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Database } from "@opencode/core/database/database"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
@@ -4479,6 +4482,33 @@ describe("SessionRunnerLLM", () => {
   }
   const primary = (s: Scenario) =>
     s.requests.filter((request) => !request.system.some((part) => part.text.includes("Generate a title")))
+
+  // The cloud machine's models are reached through Buff's broker — an "own" provider to the engine.
+  // A used-up subscription limit comes back as 422 `budget_exceeded` in words meant for a person:
+  // the stored turn fails as an exhausted quota, once, and every client is told those words.
+  scenario("a 422 budget refusal ends the turn as an exhausted quota in the broker's own words (#1014)", function* (s) {
+    const said = "Лимит подписки исчерпан. Сколько использовано и когда лимит обновится — в разделе «Расход»."
+    const refusal = () =>
+      RequestExecutor.httpFailure({
+        message: said,
+        url: "http://broker.test/v1/chat/completions",
+        status: 422,
+        responseBody: JSON.stringify({ error: { message: said, type: "budget_exceeded", code: "422" } }),
+      })
+    yield* s.session.prompt({ sessionID, text: "Hello", resume: false })
+    yield* s.llm.push(Stream.fail(refusal()), Stream.fail(refusal()))
+
+    yield* s.resume.pipe(Effect.flip)
+    const error = { type: "provider.quota", message: said, status: 422 }
+    expect(yield* s.context).toMatchObject([Expected.user("Hello"), Expected.assistant({ finish: "error", error }, [])])
+    expect(primary(s)).toHaveLength(1)
+    for (const lang of ["ru", "en"] as const) {
+      const failure = turnFailure(error, "gw", (text, params) => BuffI18n.t(lang, text, params), "gw")
+      expect(failure.text).toBe(said)
+      expect(failure.action).toBeUndefined()
+      expect(failure.details).toContain("provider.quota")
+    }
+  })
 
   scenario("names the attached files when the model rejects the request (#757)", function* (s) {
     yield* s.session.prompt({ sessionID, text: "Describe the logo", files: [logo], resume: false })

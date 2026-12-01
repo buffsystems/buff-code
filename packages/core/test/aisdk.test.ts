@@ -756,6 +756,30 @@ const apiCallError = (input: Partial<ConstructorParameters<typeof APICallError>[
     ...input,
   })
 
+// Buff's broker (the cloud machine's provider) refuses with 422 and `budget_exceeded` when the
+// subscription limit is used up: the turn fails as an exhausted quota, in the broker's own words.
+const BUDGET = "Лимит подписки исчерпан. Сколько использовано и когда лимит обновится — в разделе «Расход»."
+const refused422 = (type: string, message: string, streamed: boolean) => {
+  const data = { error: { message, type, code: "422" } }
+  return streamFailure(apiCallError({ message, statusCode: 422, responseBody: JSON.stringify(data), data }), streamed)
+}
+;[false, true].forEach((streamed) => {
+  const call = streamed ? "streamed" : "plain"
+  it.effect(`reads a 422 budget refusal as exhausted quota (${call} call)`, () =>
+    Effect.gen(function* () {
+      const error = yield* refused422("budget_exceeded", BUDGET, streamed)
+      expect(toSessionError(error)).toEqual({ type: "provider.quota", message: BUDGET, status: 422 })
+      expect(SessionRunnerRetry.isRetryable(error)).toBe(false)
+    }),
+  )
+  it.effect(`leaves any other 422 a rejected request (${call} call)`, () =>
+    Effect.gen(function* () {
+      const error = yield* refused422("invalid_request_error", "Unprocessable", streamed)
+      expect(toSessionError(error)).toEqual({ type: "provider.invalid-request", message: "Unprocessable", status: 422 })
+    }),
+  )
+})
+
 it.effect("derives status and code when the AI SDK error message is empty", () =>
   Effect.gen(function* () {
     const error = yield* streamFailure(

@@ -28,6 +28,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Global } from "@opencode/util/global"
 import path from "node:path"
 import { App } from "../app.js"
+import { Image } from "../image.js"
 import { Permission } from "../permission.js"
 import { PluginHooks } from "../plugin/hooks.js"
 import { QuestionTool } from "../tool/plugin/question.js"
@@ -43,10 +44,8 @@ import { SessionMediaFiles } from "./media-files.js"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
 import { BuffProviderFetch } from "../buff/provider-fetch.js"
 
-const IMAGE_BYTES_TRIGGER = 25 * 1024 * 1024 // 25 MiB
-const IMAGE_BYTES_TARGET = 15 * 1024 * 1024 // 15 MiB
-const IMAGE_REMOVED =
-  "[This image was removed to reduce the request size and is no longer visible. Do not make claims about its contents from memory. If needed, retrieve it again with an available tool or ask the user to attach it again.]"
+const imageRemoved = (name: string | undefined) =>
+  `[${name ? `The image ${SessionMediaFiles.quotedName(name)}` : "An image"} was removed to fit the request size and is no longer visible. Do not make claims about its contents from memory. If needed, read the file again or ask the user to attach it again.]`
 const GENERATION_KEYS = new Set(Object.keys(GenerationOptions.fields))
 
 /** Tool errors, plus the user declining a permission or dismissing a question. */
@@ -181,48 +180,53 @@ export const unsupportedParts = (
     }),
   )
 
-export const boundImages = (messages: LLMRequest["messages"]) => {
+/**
+ * Keeps the pictures of one request within `budget` base64 bytes (#1034): every read picture stays in
+ * the history, so their sum grows past what a provider accepts in one body. The newest pictures keep
+ * their place; from the first one that no longer fits, every older picture gives way to a note.
+ */
+export const boundImages = (
+  messages: LLMRequest["messages"],
+  budget: number = Image.DEFAULT_MAX_REQUEST_BASE64_BYTES,
+) => {
   const isImage = (mime: string) => mime.toLowerCase().startsWith("image/")
   const size = (data: string | Uint8Array) =>
     typeof data === "string" ? Buffer.byteLength(data) : Math.ceil(data.byteLength / 3) * 4
-  const imageBytes = messages.reduce(
-    (total, message) =>
-      total +
-      message.content.reduce((sum, part) => {
-        if (part.type === "media" && isImage(part.mediaType)) return sum + size(part.data)
-        if (part.type !== "tool-result" || part.result.type !== "content") return sum
-        return (
-          sum +
-          part.result.value.reduce(
-            (bytes: number, item: Content) =>
-              bytes + (item.type === "file" && isImage(item.mime) ? Buffer.byteLength(item.uri) : 0),
-            0,
-          )
+  // Newest first: the walk below visits parts in the same order, so sizes need no keys.
+  const sizes = messages
+    .flatMap((message) =>
+      message.content.flatMap((part) => {
+        if (part.type === "media") return isImage(part.mediaType) ? [size(part.data)] : []
+        if (part.type !== "tool-result" || part.result.type !== "content") return []
+        return part.result.value.flatMap((item: Content) =>
+          item.type === "file" && isImage(item.mime) ? [size(item.uri)] : [],
         )
-      }, 0),
-    0,
-  )
-  if (imageBytes <= IMAGE_BYTES_TRIGGER) return messages
+      }),
+    )
+    .toReversed()
+  if (sizes.reduce((sum, bytes) => sum + bytes, 0) <= budget) return messages
 
-  let removed = 0
+  let kept = 0
+  const fits = sizes.findIndex((bytes) => (kept += bytes) > budget)
+  let remaining = sizes.length
+  // True while the picture is among the `fits` newest ones.
+  const keep = () => remaining-- <= fits
   return messages.map((message) =>
     Message.make({
       ...message,
       content: message.content.map((part) => {
-        if (part.type === "media" && isImage(part.mediaType) && imageBytes - removed > IMAGE_BYTES_TARGET) {
-          removed += size(part.data)
-          return Message.text(IMAGE_REMOVED)
-        }
+        if (part.type === "media")
+          return !isImage(part.mediaType) || keep() ? part : Message.text(imageRemoved(part.filename))
         if (part.type !== "tool-result" || part.result.type !== "content") return part
         return {
           ...part,
           result: {
             ...part.result,
-            value: part.result.value.map((item: Content) => {
-              if (item.type !== "file" || !isImage(item.mime) || imageBytes - removed <= IMAGE_BYTES_TARGET) return item
-              removed += Buffer.byteLength(item.uri)
-              return { type: "text" as const, text: IMAGE_REMOVED }
-            }),
+            value: part.result.value.map((item: Content) =>
+              item.type !== "file" || !isImage(item.mime) || keep()
+                ? item
+                : { type: "text" as const, text: imageRemoved(item.name) },
+            ),
           },
         }
       }),
@@ -249,6 +253,7 @@ export const layer = Layer.effect(
     const transport = yield* SessionModelTransport.Service
     const app = yield* App.Metadata
     const global = yield* Global.Service
+    const image = yield* Image.Service
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
     >(kind: SessionRequestKind, input: Input, shape: (draft: SessionRequest, tools: Definitions) => Effect.Effect<S>) {
@@ -292,6 +297,7 @@ export const layer = Layer.effect(
         Effect.tapError((error) => Effect.logWarning("attachment files were not saved", error)),
         Effect.orElseSucceed(() => new Map<string, string>()),
       )
+      const pictures = yield* image.requestBudget
       const base = LLM.request({
         model: model.model,
         http: {
@@ -308,7 +314,7 @@ export const layer = Layer.effect(
         // TODO: Persist cache lineage so nested forks reuse the root session's cache key.
         promptCacheKey: /^ses_[0-9a-f]{64}$/.test(root) ? root.slice(4) : root,
         system: shaped.system,
-        messages: boundImages(unsupportedParts(shaped.messages, model.capabilities, { omitted, saved })),
+        messages: boundImages(unsupportedParts(shaped.messages, model.capabilities, { omitted, saved }), pictures),
         tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
         toolChoice: input.toolChoice,
         generation: Object.keys(generation).length === 0 ? undefined : generation,
@@ -448,5 +454,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Global.node],
+  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Global.node, Image.node],
 })

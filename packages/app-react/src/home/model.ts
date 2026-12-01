@@ -13,16 +13,68 @@ import type { Project, SessionInfo } from "@opencode/client/promise"
 import { getFilename } from "@opencode/util/path"
 import type { LocalProject } from "../core/server-state"
 
-export type HomeProject = LocalProject & { id?: string; name?: string; sandboxes?: readonly string[] }
+export type HomeProject = LocalProject & {
+  id?: string
+  name?: string
+  description?: string
+  sandboxes?: readonly string[]
+}
 export type HomeSessionRecord = { session: SessionInfo; project: HomeProject; projectName: string }
 export type HomeSessionGroup = { id: "today" | "yesterday" | "older"; title: string; sessions: HomeSessionRecord[] }
 
-/** Open projects with the server's name for each, matched by directory. */
-export function homeProjects(local: LocalProject[], known: Project[]): HomeProject[] {
+/** Open projects with the server's name for each, matched by directory — or, for a project opened
+ *  under another path (a link, a repository subfolder), by the id the engine resolved it to (#1031). */
+export function homeProjects(
+  local: LocalProject[],
+  known: Project[],
+  resolved: Readonly<Record<string, string>> = {},
+): HomeProject[] {
   return local.map((project) => {
-    const info = known.find((item) => item.canonical === project.worktree)
-    return info ? { ...project, id: info.id, name: info.name, sandboxes: info.sandboxes } : project
+    const id = resolved[pathKey(project.worktree)]
+    const info =
+      known.find((item) => item.canonical === project.worktree) ??
+      (id ? known.find((item) => item.id === id) : undefined)
+    return info
+      ? { ...project, id: info.id, name: info.name, description: info.description, sandboxes: info.sandboxes }
+      : project
   })
+}
+
+/** The engine's catch-all for folders outside any repository: not a project of its own. */
+export const GLOBAL_PROJECT = "global"
+
+/**
+ * Every project of the machine (#1031): the window's, then those the engine knows and the window has
+ * not opened (made on the phone, in the console) — except the ones the person closed here, the
+ * machine's home (chats outside projects) and the engine's global catch-all.
+ */
+export function machineProjects(
+  opened: readonly HomeProject[],
+  known: readonly Project[],
+  input: { closed: readonly string[]; home?: string },
+): HomeProject[] {
+  const ids = new Set(opened.flatMap((project) => (project.id ? [project.id] : [])))
+  const paths = new Set(opened.map((project) => pathKey(project.worktree)))
+  const closed = new Set(input.closed.map(pathKey))
+  const more = known
+    .filter(
+      (item) =>
+        item.id !== GLOBAL_PROJECT &&
+        item.id !== input.home &&
+        !ids.has(item.id) &&
+        !paths.has(pathKey(item.canonical)) &&
+        !closed.has(pathKey(item.canonical)),
+    )
+    .toSorted((a, b) => b.time.updated - a.time.updated)
+    .map((item) => ({
+      worktree: item.canonical,
+      expanded: false,
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      sandboxes: item.sandboxes,
+    }))
+  return [...opened, ...more]
 }
 
 export function homeRecords(input: {
@@ -30,6 +82,8 @@ export function homeRecords(input: {
   known: SessionInfo[]
   projects: HomeProject[]
   directories?: string[]
+  /** The selected project's engine id: its chats filed elsewhere (the phone's canonical path) count too. */
+  projectID?: string
   /** Sessions Home does not show: archived or side conversations (Buff marks), or just deleted. */
   hidden?: ReadonlySet<string>
   now: number
@@ -40,8 +94,11 @@ export function homeRecords(input: {
   const merged = mergeHomeSessionIndex(input.fetched, input.known).filter((session) => !hidden?.has(session.id))
   const sessions = retainHomeSessions(merged, HOME_SESSION_LIMIT, input.now)
   const directories = input.directories ? new Set(input.directories.map(pathKey)) : undefined
+  const byID = input.projectID !== GLOBAL_PROJECT ? input.projectID : undefined
   const visible = directories
-    ? sessions.filter((session) => directories.has(pathKey(session.location.directory)))
+    ? sessions.filter(
+        (session) => directories.has(pathKey(session.location.directory)) || (!!byID && session.projectID === byID),
+      )
     : sessions
   return [...new Map(visible.map((session) => [session.id, session] as const)).values()]
     .sort(compareSessionTime)

@@ -25,7 +25,9 @@ import { isLocalServer } from "../../../core/servers"
 import { sideActions } from "../../panes/side-actions"
 import { useI18n } from "../../../i18n/provider"
 import { usePlatform } from "../../../platform/context"
+import { useServerData } from "../../../react/core"
 import { useTimeline } from "../context"
+import { SentPicture } from "./sent-picture"
 import { Markdown } from "../markdown/markdown"
 import { BasicTool, Shimmer } from "../parts/basic-tool"
 import { writeClipboard } from "../parts/text"
@@ -431,9 +433,10 @@ export function TodoTool(props: ToolProps) {
 }
 
 /**
- * Buff (#708, #808, #950): a file the agent handed over — send_file, or draw_image's picture. A card
- * like the phone's: a picture shows itself, other files their type, name, size and the agent's note;
- * a click previews it in the window, a picture opens large; on this computer, Open and Show in folder.
+ * Buff (#708, #808, #950, #1033): a file the agent handed over — send_file, or draw_image's picture.
+ * A picture is a small preview of itself that opens large, as on the phone and the web; any other
+ * file is a card with its type, name, size and the agent's note, and a click previews it in the
+ * window. On this computer, Open and Show in folder.
  */
 export function SendFileTool(props: ToolProps) {
   const i18n = useI18n()
@@ -441,6 +444,12 @@ export function SendFileTool(props: ToolProps) {
   const timeline = useTimeline()
   const directory = useSessionDirectory()
   const sent = BuffSendFile.sentOf(props.metadata)
+  const readImage = useReadImage()
+  const openLarge = usePreviewImage()
+  // The chat stops or starts working: the agent may have redrawn a picture shown above.
+  const working = useServerData(timeline.server, (state) => state.session.active[timeline.sessionID] === "running")
+  // A picture that could not be read is a file's card, like any other file.
+  const [unread, setUnread] = useState(false)
   if (!sent)
     return (
       <BasicTool
@@ -454,32 +463,44 @@ export function SendFileTool(props: ToolProps) {
   const kind = BuffSendFile.kindOf(sent.mime)
   const Icon = kind === "image" ? FileImage : kind === "text" ? FileText : FileIcon
   const preview = () => sideActions()?.openFile(sent.file)
+  const picture = kind === "image" && !unread
   return (
     <div data-component="buff-send-file" data-kind={kind} className="sent-file">
-      <div className="sent-file__card">
-        {kind === "image" && (
-          <SentPicture path={sent.file} name={sent.name} onContentRendered={props.onContentRendered} />
-        )}
-        <button
-          type="button"
-          className="sent-file__main"
-          data-action="buff-file-preview"
-          title={i18n.buff.t("Preview")}
-          onClick={preview}
-        >
-          <span className="sent-file__icon" aria-hidden="true">
-            <Icon size={18} />
-          </span>
-          <span className="sent-file__text">
-            <span className="sent-file__caption">
-              {i18n.buff.t("File for you")} · {BuffSendFile.sizeOf(sent.bytes, i18n.buff.t)}
+      {picture ? (
+        <SentPicture
+          path={sent.file}
+          name={sent.name}
+          note={sent.note}
+          read={readImage}
+          stamp={working}
+          labels={{ list: i18n.buff.t("Pictures"), open: i18n.buff.t("Open picture") }}
+          onOpen={openLarge}
+          onUnread={() => setUnread(true)}
+          onContentRendered={props.onContentRendered}
+        />
+      ) : (
+        <div className="sent-file__card">
+          <button
+            type="button"
+            className="sent-file__main"
+            data-action="buff-file-preview"
+            title={i18n.buff.t("Preview")}
+            onClick={preview}
+          >
+            <span className="sent-file__icon" aria-hidden="true">
+              <Icon size={18} />
             </span>
-            <span className="sent-file__name">{sent.name}</span>
-            {sent.note && <span className="sent-file__note">{sent.note}</span>}
-          </span>
-          <ChevronRight className="sent-file__chevron" size={16} aria-hidden="true" />
-        </button>
-      </div>
+            <span className="sent-file__text">
+              <span className="sent-file__caption">
+                {i18n.buff.t("File for you")} · {BuffSendFile.sizeOf(sent.bytes, i18n.buff.t)}
+              </span>
+              <span className="sent-file__name">{sent.name}</span>
+              {sent.note && <span className="sent-file__note">{sent.note}</span>}
+            </span>
+            <ChevronRight className="sent-file__chevron" size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {local && (
         <div className="sent-file__actions">
           <Button size="sm" variant="ghost" data-action="buff-file-open" onClick={() =>
@@ -507,42 +528,6 @@ export function SendFileTool(props: ToolProps) {
         </div>
       )}
     </div>
-  )
-}
-
-// The picture itself, read through the service like a transcript image; a click opens it large.
-function SentPicture(props: { path: string; name: string; onContentRendered?: () => void }) {
-  const readImage = useReadImage()
-  const preview = usePreviewImage()
-  const [src, setSrc] = useState<string>()
-  const rendered = useRef(props.onContentRendered)
-  rendered.current = props.onContentRendered
-  useEffect(() => {
-    if (!readImage) return
-    const controller = new AbortController()
-    const state = { url: undefined as string | undefined }
-    void readImage(props.path, controller.signal)
-      .then((blob) => {
-        if (!blob || controller.signal.aborted) return
-        state.url = URL.createObjectURL(blob)
-        setSrc(state.url)
-      })
-      .catch(() => rendered.current?.())
-    return () => {
-      controller.abort()
-      if (state.url) URL.revokeObjectURL(state.url)
-    }
-  }, [props.path, readImage])
-  if (!src) return null
-  return (
-    <button
-      type="button"
-      className="sent-file__picture"
-      data-action="buff-file-picture"
-      onClick={() => preview(src, props.name)}
-    >
-      <img src={src} alt={props.name} onLoad={() => rendered.current?.()} onError={() => rendered.current?.()} />
-    </button>
   )
 }
 

@@ -39,11 +39,24 @@ export type Limits = {
   maxBase64Bytes: number
 }
 
+/**
+ * The pictures of one model request, in base64 bytes, by default: providers and gateways refuse a
+ * request body over their limit (one in use answers 400 above 7.5 MiB), so the pictures leave room
+ * for the text and the tools. It equals the per-picture default: the newest picture always fits.
+ */
+export const DEFAULT_MAX_REQUEST_BASE64_BYTES = 5 * 1024 * 1024
+
+export type Settings = Limits & {
+  /** Budget for all pictures of one model request; older pictures give way to a note beyond it. */
+  maxRequestBase64Bytes: number
+}
+
 export type Editor = {
-  configure: (limits: Partial<Limits>) => void
+  configure: (settings: Partial<Settings>) => void
 }
 
 export interface Interface extends State.Transformable<Editor> {
+  readonly requestBudget: Effect.Effect<number>
   readonly normalize: (
     resource: string,
     content: FileSystem.Content & { readonly encoding: "base64" },
@@ -58,13 +71,14 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Im
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const state = State.create<Limits, Editor>({
+    const state = State.create<Settings, Editor>({
       name: "image",
       initial: () => ({
         autoResize: true,
         maxWidth: 2_000,
         maxHeight: 2_000,
         maxBase64Bytes: 5 * 1024 * 1024,
+        maxRequestBase64Bytes: DEFAULT_MAX_REQUEST_BASE64_BYTES,
       }),
       editor: (editor) => ({
         configure: (limits) => {
@@ -72,6 +86,7 @@ const layer = Layer.effect(
           if (limits.maxWidth !== undefined) editor.maxWidth = limits.maxWidth
           if (limits.maxHeight !== undefined) editor.maxHeight = limits.maxHeight
           if (limits.maxBase64Bytes !== undefined) editor.maxBase64Bytes = limits.maxBase64Bytes
+          if (limits.maxRequestBase64Bytes !== undefined) editor.maxRequestBase64Bytes = limits.maxRequestBase64Bytes
         },
       }),
     })
@@ -88,7 +103,12 @@ const layer = Layer.effect(
       const normalize = yield* loadAdapter
       return yield* normalize(resource, content, state.get())
     })
-    return Service.of({ transform: state.transform, reload: state.reload, normalize })
+    return Service.of({
+      transform: state.transform,
+      reload: state.reload,
+      normalize,
+      requestBudget: Effect.sync(() => state.get().maxRequestBase64Bytes),
+    })
   }),
 )
 

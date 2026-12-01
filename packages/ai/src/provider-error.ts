@@ -68,6 +68,9 @@ const QUOTA_CODES = new Set([
   "freeusagelimiterror",
   "creditlimitexceeded",
 ])
+// Buff's broker refuses a model call with 422 and this error type when the subscription limit is
+// used up; the status alone is an ordinary rejected request.
+const BUDGET_REFUSAL_CODE = "budget_exceeded"
 const AUTH_CODES = new Set(["authentication_error", "permission_error"])
 const SERVER_CODES = new Set([
   "api_error",
@@ -155,7 +158,8 @@ export function classifyProviderFailure(input: ProviderFailure): AIError["reason
   if (
     input.status === 402 ||
     codes.some((code) => QUOTA_CODES.has(code)) ||
-    (input.status === 429 && QUOTA_TEXT.test(text))
+    (input.status === 429 && QUOTA_TEXT.test(text)) ||
+    (input.status === 422 && codes.includes(BUDGET_REFUSAL_CODE))
   )
     return new QuotaExceededError(details)
   if (input.status === 401 || input.status === 403 || codes.some((code) => AUTH_CODES.has(code)))

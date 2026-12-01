@@ -93,32 +93,25 @@ describe("the list", () => {
     ])
   })
 
-  // #922: окно даёт признак активной сессии — работающие и ждущие человека наверху, остальное одним
-  // списком, свежее сообщение выше; без проектов и дней.
-  test("recents when the window asks: the active on top, then the rest flat, newest first", () => {
-    const live = new Set(["old", "pinned"])
-    const sections = Marks.sections(sessions, marks, now, "", (item) => live.has(item.id))
+  // #1031: «Недавние» окна как в Claude Code — один плоский список, свежее изменение выше; работающие
+  // и ждущие остаются на своём месте по времени (их видно по значку), без проектов и дней.
+  test("recents: setup, pinned, groups, then the rest flat, newest first — the running are not lifted", () => {
+    const sections = Marks.sections(sessions, marks, now, "", true)
     expect(shape(sections)).toEqual([
-      ["Active chats", ["old", "pinned"]],
-      ["Self-setup", []],
-      ["Выпуск", ["grouped"]],
-      ["Recent", ["today", "yesterday"]],
-    ])
-    expect(sections.map((section) => section.kind)).toEqual(["active", "setup", "group", "recent"])
-  })
-
-  test("recents: an active setup session is among the active; nothing active — no such section", () => {
-    const withSetup = [...sessions, { ...session("setup-run", now - 7 * day), setup: true }]
-    const running = Marks.sections(withSetup, marks, now, "", (item) => item.id === "setup-run")
-    expect(shape(running).slice(0, 2)).toEqual([
-      ["Active chats", ["setup-run"]],
-      ["Self-setup", []],
-    ])
-    expect(shape(Marks.sections(sessions, marks, now, "", () => false))).toEqual([
       ["Self-setup", []],
       ["Pinned", ["pinned"]],
       ["Выпуск", ["grouped"]],
       ["Recent", ["today", "yesterday", "old"]],
+    ])
+    expect(sections.map((section) => section.kind)).toEqual(["setup", "pinned", "group", "recent"])
+  })
+
+  test("recents: nothing left — no Recent section", () => {
+    const only = sessions.filter((item) => item.id === "pinned" || item.id === "grouped")
+    expect(shape(Marks.sections(only, marks, now, "", true)).map(([title]) => title)).toEqual([
+      "Self-setup",
+      "Pinned",
+      "Выпуск",
     ])
   })
 
@@ -163,13 +156,21 @@ describe("the state of a session — in a word", () => {
     expect(Marks.status({ unread: true })).toEqual({ kind: "unread", label: "Unread" })
     expect(Marks.status({})).toBeUndefined()
   })
+
+  // #1031: значок перед чатом — и у завершённого: прочитанный ответ «готов», прерванный «остановлен».
+  test("a finished turn: unread first, then stopped, then done", () => {
+    expect(Marks.status({ unread: true, stopped: true })).toEqual({ kind: "unread", label: "Unread" })
+    expect(Marks.status({ stopped: true, done: true })).toEqual({ kind: "stopped", label: "Stopped" })
+    expect(Marks.status({ done: true })).toEqual({ kind: "done", label: "Done" })
+    expect(Marks.status({ running: true, done: true })).toEqual({ kind: "running", label: "Running" })
+  })
 })
 
 // #472: подписи схемы — английские исходные строки, и у каждой есть русский перевод.
 test("every label and message has a Russian translation", () => {
-  const kinds = ["permission", "question", "running", "failed", "unread"] as const
+  const kinds = ["permission", "question", "running", "failed", "unread", "stopped", "done"] as const
   const labels = kinds.map((kind) => Marks.status({ [kind]: true })!.label)
-  const titles = ["Today", "Yesterday", "Earlier", "Pinned"]
+  const titles = ["Today", "Yesterday", "Earlier", "Pinned", "Recent"]
   const problems = [
     Marks.problem({ type: "group.save", group: { id: "g", name: " ", color: "blue" } }, Marks.EMPTY)!,
     Marks.problem({ type: "group.assign", sessionID: "a", groupID: "missing" }, Marks.EMPTY)!,

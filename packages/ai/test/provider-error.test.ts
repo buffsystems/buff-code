@@ -253,6 +253,24 @@ describe("provider error classification", () => {
     ).toEqual(Array(5).fill("InvalidRequest"))
   })
 
+  // Buff's broker refuses a model call with 422 and `type: "budget_exceeded"` when the
+  // subscription limit is used up; any other 422 is still a rejected request.
+  test("classifies a 422 budget refusal as exhausted quota", () => {
+    const body = (type?: string) =>
+      JSON.stringify({ error: { message: "The subscription limit is used up.", ...(type ? { type } : {}), code: "422" } })
+    const tag = (status: number | undefined, type?: string) =>
+      classifyProviderFailure({ message: "The subscription limit is used up.", status, rawBody: body(type) })._tag
+    expect(tag(422, "budget_exceeded")).toBe("QuotaExceeded")
+    expect(tag(422)).toBe("InvalidRequest")
+    expect(tag(422, "invalid_request_error")).toBe("InvalidRequest")
+    expect(tag(400, "budget_exceeded")).toBe("InvalidRequest")
+    // Parsed error data without the raw text (the AI SDK path) reads the same.
+    expect(
+      classifyProviderFailure({ message: "x", status: 422, data: { error: { message: "x", type: "budget_exceeded" } } })
+        ._tag,
+    ).toBe("QuotaExceeded")
+  })
+
   test("classifies 402 as exhausted quota", () => {
     expect(classifyProviderFailure({ message: "Payment Required", status: 402 })._tag).toBe("QuotaExceeded")
   })

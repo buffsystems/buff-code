@@ -9,6 +9,10 @@ export function render(node: ReactNode) {
   act(() => root.render(node))
   return {
     element,
+    /** Draw the tree again with other props, as a parent's re-render does. */
+    rerender(next: ReactNode) {
+      root.render(next)
+    },
     unmount() {
       act(() => root.unmount())
       element.remove()

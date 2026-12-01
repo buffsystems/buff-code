@@ -6,7 +6,8 @@ import { createStore } from "../core/store"
 import { isEditableTarget, parseKeybind, signature, signatureFromEvent } from "./keybind"
 
 export const PALETTE_ID = "command.palette"
-export const DEFAULT_PALETTE_KEYBIND = "mod+k,mod+shift+p"
+// Buff (#1032): mod+k is the chat search's, as in the web client; the palette keeps mod+shift+p.
+export const DEFAULT_PALETTE_KEYBIND = "mod+shift+p"
 const SUGGESTED_PREFIX = "suggested."
 const EDITABLE_KEYBIND_IDS = new Set(["terminal.toggle", "terminal.new", "file.attach", "browser.reload"])
 

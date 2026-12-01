@@ -6,6 +6,7 @@ import { base64Decode, base64Encode } from "@opencode/util/encode"
 export type Route =
   | { name: "home" }
   | { name: "settings" }
+  | { name: "projects" }
   | { name: "automations" }
   | { name: "workflows" }
   | { name: "new-session" }
@@ -15,6 +16,7 @@ export type Route =
 const fixed: Record<string, Route> = {
   "/": { name: "home" },
   "/settings": { name: "settings" },
+  "/projects": { name: "projects" },
   "/automations": { name: "automations" },
   "/workflows": { name: "workflows" },
   "/new-session": { name: "new-session" },

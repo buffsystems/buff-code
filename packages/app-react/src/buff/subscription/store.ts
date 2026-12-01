@@ -40,11 +40,12 @@ export function serverSubscription(server: Server, directory: string | undefined
       .get(undefined, directory ? { location: { directory } } : undefined)
 }
 
-/** How the busiest window reads: calm, nearly used up, used up — or the subscription is not active. */
-export function usageState(usage: BuffSubscription.Usage): "ok" | "low" | "exhausted" {
-  const used = BuffSubscription.tightest(usage)?.usedPct ?? 0
-  if (usage.plan.status !== "active" || used >= 100) return "exhausted"
-  return used >= BuffSubscription.LOW_PCT ? "low" : "ok"
+/**
+ * How the busiest window reads: calm, nearly used up (from the operator's threshold), used up —
+ * or the subscription is not active.
+ */
+export function usageState(usage: BuffSubscription.Usage): BuffSubscription.Tone {
+  return BuffSubscription.tone(usage)
 }
 
 /** A day in the window's language: «24.12.2026». */

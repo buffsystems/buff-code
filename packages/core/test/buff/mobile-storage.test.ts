@@ -2,7 +2,7 @@
 // written and tidied from the client — and the results: files the agent handed over. The disk is a
 // real temporary home; the fake `Call` stands for the Buff Code server.
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, realpath, stat, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, stat, symlink, utimes, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import type { DeviceRecord } from "@buff/mobile-protocol"
@@ -20,7 +20,9 @@ const record: DeviceRecord = {
   org: null,
 }
 
-async function rig(options: { cloud?: boolean; uploadMaxBytes?: number; artifacts?: (home: string) => unknown[] } = {}) {
+async function rig(
+  options: { cloud?: boolean; uploadMaxBytes?: number; thumbSide?: number; artifacts?: (home: string) => unknown[] } = {},
+) {
   const home = await realpath(await mkdtemp(path.join(os.tmpdir(), "mobile-storage-")))
   await mkdir(path.join(home, "projects", "shop"), { recursive: true })
   await mkdir(path.join(home, "pictures"))
@@ -43,7 +45,13 @@ async function rig(options: { cloud?: boolean; uploadMaxBytes?: number; artifact
     if (route === "/api/rpc/buff.artifacts/list") return { output: { items: options.artifacts?.(home) ?? [], next: 2 } }
     return { data: {} }
   }
-  const limits = { uploadMaxBytes: options.uploadMaxBytes ?? 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 }
+  const limits = {
+    uploadMaxBytes: options.uploadMaxBytes ?? 1000,
+    memoryMaxChars: 500,
+    mcpServersMax: 3,
+    importMaxBytes: 1000,
+    ...(options.thumbSide ? { thumbSide: options.thumbSide } : {}),
+  }
   const api = mobileApi(call, undefined, { machine: { home, cloud: options.cloud ?? true, limits } })
   const run = (op: string, args: Record<string, unknown> = {}) =>
     api.run(record, op, { lang: "en", ...args }) as Promise<Record<string, unknown>>
@@ -193,6 +201,88 @@ describe("a picture's preview", () => {
     await expect(r.run("storage.thumb", { path: "pictures/cat.png" })).rejects.toThrow("No preview for this file")
     await expect(r.run("storage.thumb", { path: "projects" })).rejects.toThrow("No such file")
     await expect(r.run("storage.thumb", { path: "/etc/hostname" })).rejects.toThrow("Only inside your storage")
+  })
+})
+
+// #1033: the chat shows a picture as its small preview. A file can be rewritten after it was
+// shown (the agent redraws `preview.png`), so a preview is named by the file's size and time: a
+// client that holds one asks «is it still this?» and gets the bytes only when it is not.
+describe("a preview that never goes stale", () => {
+  const picture = async (width: number, height: number, seed: number) => {
+    const photon = await import("@silvia-odwyer/photon-node")
+    const pixels = new Uint8Array(width * height * 4).map((_, i) => (i * seed) % 251)
+    return Buffer.from(new photon.PhotonImage(pixels, width, height).get_bytes())
+  }
+  const sideOf = async (base64: unknown) => {
+    const photon = await import("@silvia-odwyer/photon-node")
+    const small = photon.PhotonImage.new_from_byteslice(Buffer.from(String(base64), "base64"))
+    return { width: small.get_width(), height: small.get_height() }
+  }
+
+  test("a preview names the version of its file; the same version is answered without the bytes", async () => {
+    const r = await rig()
+    const file = path.join(r.home, "pictures", "preview.png")
+    await writeFile(file, await picture(800, 600, 37))
+    const first = await r.run("storage.thumb", { path: file })
+    const info = await stat(file)
+    expect(first.version).toBe(`${info.size}-${Math.round(info.mtimeMs)}`)
+    expect(typeof first.base64).toBe("string")
+    const again = await r.run("storage.thumb", { path: file, known: first.version })
+    expect(again).toEqual({ ok: true, path: "pictures/preview.png", version: first.version, same: true })
+  })
+
+  test("a rewritten file gives a new version and the new picture — also when its size did not change", async () => {
+    const r = await rig()
+    const file = path.join(r.home, "pictures", "preview.png")
+    await writeFile(file, await picture(800, 600, 37))
+    const first = await r.run("storage.thumb", { path: file })
+    expect(await sideOf(first.base64)).toEqual({ width: 480, height: 360 })
+    // Redrawn upright.
+    await writeFile(file, await picture(600, 800, 41))
+    const second = await r.run("storage.thumb", { path: file, known: first.version })
+    expect(second.same).toBeUndefined()
+    expect(second.version).not.toBe(first.version)
+    expect(await sideOf(second.base64)).toEqual({ width: 360, height: 480 })
+    // The same bytes count, another moment: still another version.
+    const bytes = await readFile(file)
+    await writeFile(file, bytes)
+    await utimes(file, new Date(), new Date(Date.now() + 5000))
+    const third = await r.run("storage.thumb", { path: file, known: second.version })
+    expect(third.version).not.toBe(second.version)
+    expect(typeof third.base64).toBe("string")
+  })
+
+  test("a chat's file: inside its folder on any machine, under the home on a cloud one", async () => {
+    for (const cloud of [true, false]) {
+      const r = await rig({ cloud })
+      await writeFile(path.join(r.home, "projects", "shop", "logo.png"), await picture(640, 320, 37))
+      const thumb = await r.run("files.thumb", { session: "s1", path: "logo.png" })
+      expect(thumb.path).toBe("logo.png")
+      expect(await sideOf(thumb.base64)).toEqual({ width: 480, height: 240 })
+      expect(await r.run("files.thumb", { session: "s1", path: "./logo.png", known: thumb.version })).toMatchObject({ same: true })
+      await writeFile(path.join(r.home, "pictures", "drawn.png"), await picture(100, 100, 37))
+      const drawn = r.run("files.thumb", { session: "s1", path: path.join(r.home, "pictures", "drawn.png") })
+      if (cloud) expect((await drawn).mime).toBe("image/png")
+      else await expect(drawn).rejects.toThrow("Only inside the project")
+    }
+  })
+
+  test("a path or a link that leaves the chat's folder is refused; what is no picture has no preview", async () => {
+    const r = await rig()
+    await writeFile(path.join(r.home, "secret.png"), await picture(10, 10, 37))
+    await symlink(path.join(r.home, "secret.png"), path.join(r.home, "projects", "shop", "link.png"))
+    await expect(r.run("files.thumb", { session: "s1", path: "../../secret.png" })).rejects.toThrow("Only inside the project")
+    await expect(r.run("files.thumb", { session: "s1", path: "link.png" })).rejects.toThrow("Only inside the project")
+    await expect(r.run("files.thumb", { session: "s1", path: "/etc/hostname" })).rejects.toThrow("Only inside your storage")
+    await expect(r.run("files.thumb", { session: "s1", path: "menu.md" })).rejects.toThrow("No preview for this file")
+    await expect(r.run("files.thumb", { session: "s1", path: "none.png" })).rejects.toThrow("No such file")
+  })
+
+  test("the preview's side is the machine's limit: an operator's number, else 480", async () => {
+    const r = await rig({ thumbSide: 200 })
+    await writeFile(path.join(r.home, "pictures", "wide.png"), await picture(800, 400, 37))
+    const thumb = await r.run("storage.thumb", { path: "pictures/wide.png" })
+    expect(await sideOf(thumb.base64)).toEqual({ width: 200, height: 100 })
   })
 })
 

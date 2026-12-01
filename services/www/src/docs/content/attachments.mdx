@@ -86,6 +86,7 @@ Configure image normalization in `opencode.json` or `opencode.jsonc`:
       "max_width": 2000,
       "max_height": 2000,
       "max_base64_bytes": 5242880,
+      "max_request_base64_bytes": 5242880,
     },
   },
 }
@@ -93,12 +94,18 @@ Configure image normalization in `opencode.json` or `opencode.jsonc`:
 
 All fields are optional:
 
-| Field              | Default   | Behavior                                                                  |
-| ------------------ | --------- | ------------------------------------------------------------------------- |
-| `auto_resize`      | `true`    | Resize an image over a configured limit; when `false`, reject the image.  |
-| `max_width`        | `2000`    | Maximum width in pixels; must be a positive integer.                      |
-| `max_height`       | `2000`    | Maximum height in pixels; must be a positive integer.                     |
-| `max_base64_bytes` | `5242880` | Maximum bytes in the Base64-encoded image; must be a positive integer.    |
+| Field                      | Default   | Behavior                                                                             |
+| -------------------------- | --------- | ------------------------------------------------------------------------------------ |
+| `auto_resize`              | `true`    | Resize an image over a configured limit; when `false`, reject the image.             |
+| `max_width`                | `2000`    | Maximum width in pixels; must be a positive integer.                                 |
+| `max_height`               | `2000`    | Maximum height in pixels; must be a positive integer.                                |
+| `max_base64_bytes`         | `5242880` | Maximum bytes in the Base64-encoded image; must be a positive integer.               |
+| `max_request_base64_bytes` | `5242880` | Maximum Base64 bytes of all images in one model request; must be a positive integer. |
+
+Images stay in the conversation, so every model request carries all of them again. When their total
+exceeds `max_request_base64_bytes`, the newest images are sent and each older one is replaced by a
+short note with its file name; the model can read the file again. Raise the value only when the
+provider accepts a larger request body.
 
 For example, this rejects rather than resizes an image wider than 1200 pixels:
 

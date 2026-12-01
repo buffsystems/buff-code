@@ -1234,6 +1234,7 @@ describe("message queue from the phone (#811)", () => {
 // #929: a failed turn reaches the phone already explained, in both languages — the phone picks its own.
 describe("failures in the phone's words (#929)", () => {
   const REFUSED = "ConnectionRefused: Unable to connect. Is the computer able to access the url?"
+  const BUDGET = "Лимит подписки исчерпан. Сколько использовано и когда лимит обновится — в разделе «Расход»."
   const failed = (id: string, error: Record<string, unknown>, providerID = "litellm") => ({
     type: "assistant",
     id,
@@ -1253,6 +1254,14 @@ describe("failures in the phone's words (#929)", () => {
           failed("a2", { type: "provider.auth", message: "x".repeat(5_000), status: 401 }, "openrouter"),
           failed("a3", { type: "aborted", message: "interrupted" }),
           { type: "user", id: "u1", text: "привет" },
+          failed("a4", { type: "provider.quota", message: BUDGET, status: 422 }, "gw"),
+          failed("a5", {
+            type: "provider.invalid-request",
+            message: "Request body too large (limit 7864320 bytes)",
+            status: 400,
+            attachments: [{ name: "source.png", mime: "image/png" }],
+          }),
+          failed("a6", { type: "provider.invalid-request", message: "bad image", status: 400, attachments: [{ name: "a.png", mime: "image/png" }] }),
         ],
       }
     if (route === "/api/session/s/message/a1") return { data: failed("a1", { type: "provider.transport", message: REFUSED }) }
@@ -1284,10 +1293,31 @@ describe("failures in the phone's words (#929)", () => {
     expect(failure.ru.details).toEndWith("x".repeat(5_000))
   })
 
+  // #1014: the cloud machine's broker (`gw`) says a used-up subscription limit for a person; the
+  // client closes sending on the error's type and shows these words in either language.
+  test("a used-up subscription limit reaches the client as provider.quota with the broker's plain words", async () => {
+    const budget = (await page())[4]!
+    expect(budget.error).toMatchObject({ type: "provider.quota", status: 422, message: BUDGET })
+    expect(budget.failure).toEqual({
+      ru: { text: BUDGET, details: `Тип: provider.quota\nКод ответа: 422\nСообщение: ${BUDGET}` },
+      en: { text: BUDGET, details: `Type: provider.quota\nResponse code: 422\nMessage: ${BUDGET}` },
+    })
+  })
+
   test("an interrupted turn and other messages carry no failure", async () => {
     const [, , aborted, user] = await page()
     expect(aborted!.failure).toBeUndefined()
     expect(user!.failure).toBeUndefined()
+  })
+
+  // #1034: the phone builds its files card from the error's attachments — a size refusal has none.
+  test("a refusal for the request's size reaches the phone without the files, in words that say what to do", async () => {
+    const [, , , , , size, format] = await page()
+    expect((size!.error as Record<string, unknown>).attachments).toBeUndefined()
+    expect((size!.failure as { ru: { text: string } }).ru.text).toBe(
+      "Запрос слишком большой для провайдера модели (ответ 400: Request body too large (limit 7864320 bytes)): с каждым запросом отправляется весь чат вместе с картинками и файлами. Начните новый чат или сожмите этот: «Сжать чат» (/compact).",
+    )
+    expect((format!.error as Record<string, unknown>).attachments).toEqual([{ name: "a.png", mime: "image/png" }])
   })
 
   test("the session state and the whole message carry it too; provider names are read once per folder", async () => {

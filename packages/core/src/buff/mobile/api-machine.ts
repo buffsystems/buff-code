@@ -42,6 +42,11 @@ export function machineOf(env: Record<string, string | undefined>, home: string)
       memoryMaxChars: whole(sent.memoryMaxChars, LIMITS.memoryMaxChars) || LIMITS.memoryMaxChars,
       mcpServersMax: whole(sent.mcpServersMax, LIMITS.mcpServersMax),
       importMaxBytes: whole(sent.importMaxBytes, LIMITS.importMaxBytes) || LIMITS.importMaxBytes,
+      // Превью картинок (#1033): названо оператором — его число, иначе свои значения движка.
+      ...(whole(sent.thumbSide, 0) ? { thumbSide: whole(sent.thumbSide, 0) } : {}),
+      ...(whole(sent.thumbSourceMaxBytes, 0) ? { thumbSourceMaxBytes: whole(sent.thumbSourceMaxBytes, 0) } : {}),
+      // Страница поиска (#1032): названа оператором — его число, иначе своё значение движка.
+      ...(whole(sent.searchPageMax, 0) ? { searchPageMax: whole(sent.searchPageMax, 0) } : {}),
     },
   }
 }

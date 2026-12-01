@@ -637,6 +637,10 @@ describe("BuffAccount (#966)", () => {
   })
 
   it.live("usage: the subscription's windows, read with the person's own token", () => {
+    // #1014: a server that carries the unspent remainder over says by how much the windows grew;
+    // an older one is silent about it — no carry-over.
+    let carry: number | undefined
+    let hints: { warn_pct: number; poll_seconds: number } | undefined
     const made = site({
       chat_usage: () => ({
         ok: true,
@@ -645,6 +649,8 @@ describe("BuffAccount (#966)", () => {
           { id: "5h", used_pct: 12, reset_at: "2026-11-24T12:30:00Z" },
           { id: "week", used_pct: 40, reset_at: null },
         ],
+        ...(carry === undefined ? {} : { carry_pct: carry }),
+        ...(hints ? { hints } : {}),
       }),
     })
     return withSite(
@@ -661,8 +667,15 @@ describe("BuffAccount (#966)", () => {
             { id: "5h", usedPct: 12, resetAt: "2026-11-24T12:30:00Z" },
             { id: "week", usedPct: 40, resetAt: null },
           ],
+          carryPct: 0,
         })
         expect(made.of("chat_usage")).toMatchObject([{ token: "acc-1" }])
+        carry = 40
+        expect((yield* rpc.get()).carryPct).toBe(40)
+        // The operator's settings for whoever shows the usage travel too; an older server has none.
+        expect((yield* rpc.get()).warnPct).toBeUndefined()
+        hints = { warn_pct: 80, poll_seconds: 60 }
+        expect(yield* rpc.get()).toMatchObject({ warnPct: 80, pollSeconds: 60 })
       }),
     )
   })

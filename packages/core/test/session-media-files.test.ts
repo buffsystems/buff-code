@@ -224,6 +224,15 @@ describe("SessionMediaFiles.withAttachments", () => {
     }
   })
 
+  // #1034: a refusal for the request's size is not about the files' formats — no files card for it.
+  test("leaves a refusal for the size of the request", () => {
+    for (const error of [
+      { type: "provider.invalid-request", message: "Request body too large (limit 7864320 bytes)", status: 400 },
+      { type: "provider.invalid-request", message: "Payload Too Large", status: 413 },
+    ])
+      expect(SessionMediaFiles.withAttachments(error, request)).toBe(error)
+  })
+
   test("leaves a request without files", () => {
     const error = { type: "provider.invalid-request", message: "x" }
     expect(SessionMediaFiles.withAttachments(error, [Message.user(Message.text("hi"))])).toBe(error)

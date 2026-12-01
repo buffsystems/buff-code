@@ -28,6 +28,10 @@ export const Result = Schema.Struct({
 })
 export type Result = typeof Result.Type
 
+/** Страница выдачи (#1032): `next` — откуда спросить следующую; null — эта последняя. */
+export const Page = Schema.Struct({ results: Schema.Array(Result), next: Schema.NullOr(Schema.String) })
+export type Page = typeof Page.Type
+
 const portable = Schema.toStandardSchemaV1
 
 export const Rpc = define({
@@ -36,6 +40,18 @@ export const Rpc = define({
     sessions: {
       input: portable(Schema.Struct({ query: Schema.String })),
       output: portable(Schema.Array(Result)),
+      errors: { invalid: portable(Schema.Struct({})) },
+    },
+    // #1032: то же, но страницами — `limit` чатов за раз, `after` — курсор прошлой страницы.
+    page: {
+      input: portable(
+        Schema.Struct({
+          query: Schema.String,
+          limit: Schema.optional(Schema.Number),
+          after: Schema.optional(Schema.String),
+        }),
+      ),
+      output: portable(Page),
       errors: { invalid: portable(Schema.Struct({})) },
     },
   },
@@ -90,10 +106,12 @@ export function fragment(text: string, query: string, radius: number): Fragment 
   // Обрезанный край сдвигается к границе слова, чтобы не показывать обрубок.
   const left = from === 0 ? 0 : Math.min(at, flat.indexOf(" ", from) + 1 || at)
   const right = to === flat.length ? flat.length : Math.max(end, flat.lastIndexOf(" ", to))
+  const tail = flat.slice(end, right)
   return {
     before: (left > 0 ? "…" : "") + flat.slice(left, at),
     match: flat.slice(at, end),
-    after: flat.slice(end, right) + (right < flat.length ? "…" : ""),
+    // #1032: многоточие встаёт к слову — без запятой, тире или пробела перед ним.
+    after: right < flat.length ? tail.replace(/[\s,;:—–-]+$/u, "") + "…" : tail,
   }
 }
 
@@ -129,6 +147,71 @@ export function results(hits: readonly Hit[], query: string, radius = 60): Resul
     fragment: found,
     more: count - 1,
   }))
+}
+
+// --- страницы (#1032) -----------------------------------------------------------------------
+
+/** Сколько чатов в странице, если клиент не назвал. */
+export const PAGE = 20
+/** Больше этого за один ответ не отдаётся, сколько бы ни просили. */
+export const PAGE_CAP = 200
+/** Сколько последних сообщений чата с искомым читается, чтобы вырезать фрагмент. */
+export const PER_CHAT = 20
+
+/** Размер страницы по просьбе клиента: от одного чата до предела (`cap` — предел машины). */
+export function limitOf(asked: unknown, cap = PAGE_CAP): number {
+  const wanted = typeof asked === "number" && Number.isFinite(asked) ? Math.floor(asked) : PAGE
+  return Math.max(1, Math.min(wanted, cap, PAGE_CAP))
+}
+
+/** Чат-кандидат страницы: база нашла в нём искомое — когда в последний раз и в скольких сообщениях. */
+export interface Candidate {
+  readonly sessionID: string
+  readonly title?: string
+  readonly directory?: string
+  readonly latest: number
+  readonly count: number
+  /** Его сообщения с искомым, свежие первыми — не больше PER_CHAT. */
+  readonly hits: readonly Hit[]
+}
+
+/** Курсор: чат, которым кончилась страница, — время его свежего совпадения и его id. */
+export const cursorAfter = (last: Pick<Candidate, "sessionID" | "latest">): string => `${last.latest}|${last.sessionID}`
+
+export function cursorOf(after: string | undefined): { latest: number; sessionID: string } | undefined {
+  const cut = after?.indexOf("|") ?? -1
+  if (!after || cut < 1) return undefined
+  const latest = Number(after.slice(0, cut))
+  const sessionID = after.slice(cut + 1)
+  return Number.isFinite(latest) && sessionID ? { latest, sessionID } : undefined
+}
+
+/**
+ * Кандидаты страницы строками выдачи, в их порядке. Чат без настоящего совпадения в тексте
+ * (база нашла слово в служебном поле) в выдачу не попадает. «Ещё» — настоящие совпадения среди
+ * прочитанных и те сообщения, что база посчитала, но не отдала.
+ */
+export function pageRows(candidates: readonly Candidate[], query: string, radius = 60): Result[] {
+  return candidates.flatMap((candidate) => {
+    const real = candidate.hits.flatMap((hit) => {
+      const found = fragment(hit.text, query, radius)
+      return found ? [{ hit, found }] : []
+    })
+    const first = real[0]
+    if (!first) return []
+    return [
+      {
+        sessionID: candidate.sessionID,
+        ...(candidate.title ? { title: candidate.title } : {}),
+        ...(candidate.directory ? { directory: candidate.directory } : {}),
+        messageID: first.hit.messageID,
+        role: first.hit.role,
+        time: first.hit.time,
+        fragment: first.found,
+        more: real.length - 1 + Math.max(0, candidate.count - candidate.hits.length),
+      },
+    ]
+  })
 }
 
 /** «ещё N совпадений» — через множественное число экрана (#472). */

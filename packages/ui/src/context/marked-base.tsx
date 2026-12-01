@@ -1,4 +1,5 @@
 import { Marked } from "marked"
+import { splitMath } from "./math-delimiters"
 
 export function createMarkdownBase() {
   return new Marked({
@@ -14,8 +15,10 @@ export function createMarkdownBase() {
 let smallParser: Marked | undefined
 
 export function parseSmallMarkdown(text: string) {
-  // Any possible KaTeX delimiter stays on the worker, including escaped ones.
-  if (text.length > 1024 || text.includes("\\(") || text.includes("$$")) return
+  // Any possible KaTeX delimiter stays on the worker, including escaped ones. Buff (#1029): a lone
+  // dollar sign is one only when the rules read a formula there — a price is still small prose.
+  if (text.length > 1024 || text.includes("\\(") || text.includes("\\[") || text.includes("$$")) return
+  if (text.includes("$") && splitMath(text).some((piece) => piece.kind === "math")) return
   // Ordinary prose does not need the block/inline lexer's cold regular expressions.
   // Keep every possible Markdown construct, autolink, and hard break on that lexer.
   if (

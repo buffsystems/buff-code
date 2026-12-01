@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { SessionInfo } from "@opencode/client/promise"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
-import { inProjects, lastMessageLabel, sessionRows } from "./rows"
+import { finished, lastMessageLabel, sessionRows, unreadSince, unviewed } from "./rows"
 
 const now = new Date(2026, 10, 10, 12).getTime()
 const session = (id: string, patch: Partial<SessionInfo> = {}): SessionInfo => ({
@@ -25,7 +25,7 @@ test("a session of the setup agent is marked and lands in the Setup section, now
     ["ses_work", false],
     ["ses_setup", true],
   ])
-  const sections = BuffSessionMarks.sections(rows, marks, now, "", () => false)
+  const sections = BuffSessionMarks.sections(rows, marks, now, "", true)
   expect(sections[0]?.kind).toBe("setup")
   expect(sections[0]?.items.map((row) => row.id)).toEqual(["ses_setup"])
   expect(sections.slice(1).flatMap((section) => section.items.map((row) => row.id))).toEqual(["ses_work"])
@@ -39,19 +39,56 @@ test("the last message's date: the time today, the day this year, the full date 
   expect(lastMessageLabel(new Date(2026, 10, 3, 9, 5).getTime(), now, "en")).toBe("Nov 3")
 })
 
-// #922: Recents — сессии проектов, открытых в окне; проект убран — его сессий нет. Настройка — всегда.
-test("only the sessions of the window's projects stay, and the setup sessions", () => {
+// #1031: «Недавние» — все чаты машины, кто бы их ни начал: телефон кладёт чат в канонический путь проекта,
+// а окно могло открыть проект по ссылке или подпапкой; чат вне проектов — в домашней папке. Строки не
+// фильтруются по проектам окна.
+test("every chat of the machine is a row: a phone chat at the canonical path and one outside projects", () => {
   const rows = sessionRows(
     [
-      session("ses_open", { location: { directory: "/w/shop" } }),
-      session("ses_worktree", { projectID: "prj_shop", location: { directory: "/w/shop-wt" } }),
-      session("ses_closed", { projectID: "prj_blog", location: { directory: "/w/blog" } }),
-      session("ses_setup", { projectID: "prj_x", agent: "setup", location: { directory: "/w/x" } }),
+      session("ses_phone", { projectID: "prj_real", location: { directory: "/data/real" } }),
+      session("ses_home", { projectID: "prj_home", location: { directory: "/home/me" } }),
     ],
     (item) => item.id,
   )
-  const projects = [{ worktree: "/w/shop", expanded: true, id: "prj_shop" }]
-  expect(inProjects(rows, projects).map((row) => row.id)).toEqual(["ses_open", "ses_worktree", "ses_setup"])
+  const sections = BuffSessionMarks.sections(rows, marks, now, "", true)
+  expect(sections.flatMap((section) => section.items.map((row) => row.id))).toEqual(["ses_phone", "ses_home"])
+})
+
+// #1031: значок у завершённого хода — из сессии движка: исход хода и «просмотрен ли ответ».
+test("a finished turn: unread until viewed, never for the chat on screen; the outcome decides the rest", () => {
+  const done = session("ses_done", { outcome: "succeeded", time: { created: 1, updated: 9, idle: 9 } })
+  expect(finished(done, false, 0)).toEqual({ unread: true, failed: false, stopped: false, done: true })
+  expect(finished(done, true, 0).unread).toBe(false)
+  expect(finished({ ...done, time: { ...done.time, viewed: 9 } }, false, 0).unread).toBe(false)
+  expect(finished(session("ses_stop", { outcome: "interrupted" }), false, 0)).toMatchObject({ stopped: true })
+  expect(finished(session("ses_fail", { outcome: "failed" }), false, 0)).toMatchObject({ failed: true })
+  expect(finished(session("ses_new"), false, 0)).toEqual({ unread: false, failed: false, stopped: false, done: false })
+})
+
+// #1031: до этой версии окно не отмечало просмотр — старые ходы не загораются «не прочитано» разом.
+test("only a turn ended after the window began marking views can be unread", () => {
+  const done = session("ses_done", { outcome: "succeeded", time: { created: 1, updated: 9, idle: 9 } })
+  expect(finished(done, false, 10)).toMatchObject({ unread: false, done: true })
+  const kept = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  }
+  expect(unreadSince(storage, 100)).toBe(100)
+  expect(unreadSince(storage, 500)).toBe(100)
+  const blocked = {
+    getItem: () => {
+      throw new Error("blocked")
+    },
+    setItem: () => undefined,
+  }
+  expect(unreadSince(blocked, 7)).toBe(7)
+})
+
+test("a chat needs a view mark when its last turn ended after the last view", () => {
+  expect(unviewed(session("ses_a", { time: { created: 1, updated: 9, idle: 9 } }))).toBe(9)
+  expect(unviewed(session("ses_b", { time: { created: 1, updated: 9, idle: 9, viewed: 9 } }))).toBeUndefined()
+  expect(unviewed(session("ses_c"))).toBeUndefined()
 })
 
 test("a row's time is its last change, else its creation", () => {

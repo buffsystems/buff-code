@@ -762,4 +762,29 @@
   [data-component="markdown"] > [data-markdown-block]:last-child > :last-child {
     margin-bottom: 0;
   }
+
+  /* Buff (autonomous-dev/cloud-front#1029): a formula takes the text's colour; one set apart
+     scrolls in its own box; one that is not drawn is its source as written. */
+  [data-component="markdown"] [data-math-display] {
+    display: block;
+    max-width: 100%;
+    margin: 0.75rem 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-align: center;
+  }
+  [data-component="markdown"] [data-math-display] > .katex-display {
+    margin: 0;
+  }
+  [data-component="markdown"] [data-math-source] {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  [data-component="markdown"] [data-math-display][data-math-source] {
+    text-align: start;
+    white-space: pre;
+    overflow-wrap: normal;
+  }
 }
