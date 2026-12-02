@@ -64,6 +64,62 @@ describe("createFiles", () => {
     expect(files.get("a.ts")?.content?.content).toBe("two")
   })
 
+  const after = (type: string): OpenCodeEvent =>
+    ({ id: `evt_${type}`, created: 1, type, location: { directory }, data: {} }) as unknown as OpenCodeEvent
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 260))
+
+  test("a shown file is read again after the agent's step, in one reading for a burst (#1055)", async () => {
+    const contents = ["one", "two"]
+    const { files, fake } = setup({ "file.read": () => bytes(contents.shift() ?? "two") })
+    await files.load("a.ts")
+    const hide = files.show("a.ts")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(files.get("a.ts")?.content?.content).toBe("two")
+    const before = files.get("a.ts")
+    files.handle(after("session.tool.success"))
+    files.handle(after("session.shell.ended"))
+    files.handle(after("session.idle"))
+    await settled()
+    expect(fake.called("file.read")).toHaveLength(3)
+    // The same text: the store is not touched, so the view does not draw again.
+    expect(files.get("a.ts")).toBe(before)
+    hide()
+    files.handle(after("session.tool.success"))
+    await settled()
+    expect(fake.called("file.read")).toHaveLength(3)
+  })
+
+  test("a shown file that was never read is read (#1055)", async () => {
+    const { files, fake } = setup({ "file.read": () => bytes("one") })
+    files.show("a.ts")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fake.called("file.read")).toHaveLength(1)
+    expect(files.get("a.ts")?.content?.content).toBe("one")
+  })
+
+  test("a shown file that is gone says so without a toast, and comes back (#1055)", async () => {
+    const missing = Object.assign(new Error("File not found: a.ts"), { _tag: "FileNotFoundError", path: "a.ts" })
+    const answers: (() => Uint8Array | Promise<never>)[] = [() => bytes("one"), () => Promise.reject(missing), () => bytes("again")]
+    const { files, errors } = setup({ "file.read": () => answers.shift()!() })
+    await files.load("a.ts")
+    files.show("a.ts")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(files.get("a.ts")?.notFound).toBe(true)
+    expect(errors).toEqual([])
+    files.refresh()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(files.get("a.ts")?.content?.content).toBe("again")
+  })
+
+  test("open folders are listed again after the agent's step (#1055)", async () => {
+    const listings = [[entry("a.ts")], [entry("a.ts"), entry("b.ts")]]
+    const { files } = setup({ "file.list": () => ({ data: listings.shift() ?? [] }) })
+    await files.tree.list("")
+    files.handle(after("session.tool.success"))
+    await settled()
+    expect(childrenOf(files.store.get(), "").map((node) => node.path)).toEqual(["a.ts", "b.ts"])
+  })
+
   test("events of other workspaces are ignored", async () => {
     const { files, fake } = setup({ "file.read": () => bytes("x") })
     await files.load("a.ts")

@@ -404,6 +404,19 @@ export function mobileApi(
       await call("GET", "/api/session", { query: { project: projectID, limit: 20, order: "desc" } }),
     ).find((x) => !x.parentID && !x.time.archived)
 
+  // Последний чат там, где начнётся новый (#1049, #1051). Чат вне проектов облачной машины идёт в
+  // своей папке — у движка это отдельный проект, поэтому «последний» ищется среди всех таких чатов
+  // и чатов дома, а не в одном доме: иначе новый чат вечно брал бы модель давнего домашнего.
+  const lastWhere = async (args: Record<string, unknown>, p: { id: string }) => {
+    const named = typeof args.project === "string" && args.project.trim()
+    if (!machine.cloud || named) return lastSession(p.id)
+    const [at, known] = await Promise.all([home(), projects().catch(() => [])])
+    const loose = new Set([at.project, ...known.filter((x) => isChatFolder(machine, x.canonical)).map((x) => x.id)])
+    return data<SessionInfo[]>(await call("GET", "/api/session", { query: { limit: 50, order: "desc" } })).find(
+      (x) => !x.parentID && !x.time.archived && loose.has(x.projectID),
+    )
+  }
+
   const goalOf = async (session: string): Promise<unknown> => {
     const where = await directoryOf(session).catch(() => undefined)
     if (!where) return null
@@ -865,13 +878,13 @@ export function mobileApi(
         })),
       ),
     }),
-    // default — модель последней сессии проекта, пока она есть на машине, иначе модель по умолчанию.
+    // default — модель последнего чата там же (проект или чаты вне проектов), пока она есть на машине, иначе модель по умолчанию.
     "models.list": async (args) => {
       const p = await place(args)
       // #757: `all` — every model, hidden ones too: after a refusal with files the phone looks for one that reads them.
       const [list, last] = await Promise.all([
         args.all === true ? allModels(p.canonical) : models(p.canonical),
-        lastSession(p.id),
+        lastWhere(args, p),
       ])
       const keys = list.map(modelKey)
       const recent = last?.model ? modelKey(last.model) : undefined
@@ -900,7 +913,7 @@ export function mobileApi(
     // default — агент последней сессии проекта, пока он в списке, иначе первый (агент по умолчанию).
     "agents.list": async (args) => {
       const p = await place(args)
-      const [list, last] = await Promise.all([agents(p.canonical), lastSession(p.id)])
+      const [list, last] = await Promise.all([agents(p.canonical), lastWhere(args, p)])
       const chosen = list.find((a) => a.id === last?.agent) ?? list[0]
       return {
         agents: list.map((a) => ({ id: a.id, ...(a.description ? { description: a.description } : {}) })),

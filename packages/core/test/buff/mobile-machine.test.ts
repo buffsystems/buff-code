@@ -168,6 +168,47 @@ describe("a chat outside projects", () => {
   })
 })
 
+// #1049 + #1051: on a cloud machine a chat outside projects lives in its own folder — its own
+// project for the engine. The model a new such chat starts with is the last such chat's, wherever
+// its folder is — not the last chat of the home alone, which no new chat reaches any more.
+describe("the default model of a new chat outside projects on a cloud machine", () => {
+  const CHAT = `${HOME}/chats/2026-12-01-abc123`
+  const made = [
+    { id: "n3", projectID: "p1", model: { id: "strong", providerID: "gw" }, time: { created: 3, updated: 30 } },
+    { id: "n2", projectID: "c1", model: { id: "fast", providerID: "gw" }, time: { created: 2, updated: 20 } },
+    { id: "n1", projectID: "home", model: { id: "optimal", providerID: "gw" }, time: { created: 1, updated: 10 } },
+  ]
+  const call: Call = async (method, route, options) => {
+    if (route === "/api/location") return { directory: HOME, project: { id: "home", directory: HOME, canonical: HOME } }
+    if (route === "/api/project")
+      return [
+        { id: "home", canonical: HOME, time: { updated: 1 } },
+        { id: "c1", canonical: CHAT, time: { updated: 2 } },
+        { id: "p1", canonical: `${HOME}/projects/shop`, name: "Shop", time: { updated: 3 } },
+      ]
+    if (route === "/api/model")
+      return { data: ["fast", "optimal", "strong"].map((id) => ({ id, modelID: id, providerID: "gw", name: id })) }
+    if (route === "/api/agent") return { data: [{ id: "build" }, { id: "plan" }] }
+    if (route === "/api/session" && method === "GET") {
+      const wanted = options?.query?.project
+      return { data: made.filter((x) => !wanted || x.projectID === wanted) }
+    }
+    return { data: {} }
+  }
+
+  test("it is the last chat outside projects — in the home or in any chat folder", async () => {
+    const api = mobileApi(call, undefined, { machine })
+    expect(await api.run(record, "models.list", {})).toMatchObject({ default: "gw/fast" })
+    // A project keeps its own last chat's model.
+    expect(await api.run(record, "models.list", { project: "p1" })).toMatchObject({ default: "gw/strong" })
+  })
+
+  test("on one's own computer it stays the last chat of the home", async () => {
+    const api = mobileApi(call, undefined, { machine: { ...machine, cloud: false } })
+    expect(await api.run(record, "models.list", {})).toMatchObject({ default: "gw/optimal" })
+  })
+})
+
 describe("chats.list", () => {
   test("all chats in one list: the project is null outside projects; helpers, archived and side talks are left out", async () => {
     const api = mobileApi(server().call, undefined, { machine })

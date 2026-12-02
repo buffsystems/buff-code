@@ -6,7 +6,7 @@ import { previewSelectedLines } from "@opencode/session-ui/pierre/selection-brid
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, ScrollArea } from "@buff/ui/react"
 import type { SelectedLineRange } from "@pierre/diffs"
 import { Ellipsis, Plus } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { promptContext, selectionFromLines, type LineComment } from "../../../core/prompt-context"
 import { useI18n } from "../../../i18n/provider"
 import { useStore } from "../../../react/use-store"
@@ -25,6 +25,18 @@ export function FileView(props: { files: Files; tab: string; sessionKey: string 
   const i18n = useI18n()
   const path = props.files.pathFromTab(props.tab)
   const state = useStore(props.files.store, (value) => (path ? value.file[path] : undefined))
+  // The file on screen follows the disk (#1055): read again when shown, after the agent's steps
+  // and when the window is returned to from another program.
+  useEffect(() => {
+    if (!path) return
+    const hide = props.files.show(path)
+    const back = () => props.files.refresh()
+    window.addEventListener("focus", back)
+    return () => {
+      window.removeEventListener("focus", back)
+      hide()
+    }
+  }, [props.files, path])
   const contents = state?.content?.content ?? ""
   const key = props.sessionKey
   const all = useStore(promptContext.store, (value) => value[key]?.comments ?? NO_COMMENTS)

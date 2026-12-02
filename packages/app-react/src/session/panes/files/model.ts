@@ -1,11 +1,14 @@
 // One workspace's files (#584): the directory tree, the opened files' contents and the file
 // search, as the Solid window's file model keeps them, in a plain-TS store. Filesystem events of the
-// workspace reload what is open and relist what is shown.
+// workspace reload what is open and relist what is shown. The engine watches the branch, not the
+// working tree, so a shown file and the open folders are also read again after a tool, a shell
+// command, a turn or a revert, and when the window is returned to (#1055).
 
 import { readLocalImage } from "@opencode/app/react-reuse/server-image"
 import { fileContent } from "@opencode/app/react-reuse/file-content"
 import { createPathHelpers } from "@opencode/app/react-reuse/file-path"
 import { invalidateFromWatcher } from "@opencode/app/react-reuse/file-watcher"
+import { filesMayHaveChanged } from "@opencode/app/react-reuse/files-changed"
 import { isFileNotFoundError, type OpenCodeClient, type OpenCodeEvent } from "@opencode/client/promise"
 import { getFilename } from "@opencode/util/path"
 import { createStore } from "../../../core/store"
@@ -49,6 +52,11 @@ export type FilesInput = {
 }
 
 const MAX_CONTENT_ENTRIES = 40
+/** Events of one step come in a burst: one reading for all of them. */
+const REFRESH_DELAY_MS = 200
+
+const sameContent = (a: FileContent | undefined, b: FileContent | undefined) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b)
 
 const emptyState = (): FilesState => ({ file: {}, node: {}, dir: { "": { expanded: true } } })
 
@@ -110,7 +118,55 @@ export function createFiles(input: FilesInput) {
     return promise
   }
 
-  const listDir = (raw: string, options?: { force?: boolean }) => {
+  // A shown file read again in the background: no loading note, no toast, and the store changes
+  // only when the disk's content did — the reader's place and selection stay.
+  const revalidate = (raw: string) => {
+    const file = path.normalize(raw)
+    const known = store.get().file[file]
+    if (!file || reads.has(file) || !(known?.loaded || known?.notFound)) return Promise.resolve()
+    const promise = input
+      .api()
+      .file.read({ path: file, location: { directory: input.directory } })
+      .then((data) => {
+        const content = fileContent(file, data)
+        const current = store.get().file[file]
+        if (current?.loaded && sameContent(current.content, content)) return
+        editFile(file, (state) => ({ ...state, loaded: true, loading: false, notFound: false, error: undefined, content }))
+        if (content) remember(file)
+      })
+      .catch((error: unknown) => {
+        if (!isFileNotFoundError(error) || store.get().file[file]?.notFound) return
+        editFile(file, (state) => ({
+          ...state,
+          loading: false,
+          loaded: false,
+          notFound: true,
+          content: undefined,
+          error: input.formatError(error),
+        }))
+      })
+      .finally(() => reads.delete(file))
+    reads.set(file, promise)
+    return promise
+  }
+
+  // The files on screen, by how many views show each.
+  const shown = new Map<string, number>()
+  const refresh = () => {
+    for (const file of shown.keys()) void revalidate(file)
+    for (const [dir, state] of Object.entries(store.get().dir)) {
+      if (state.loaded && state.expanded) void listDir(dir, { force: true, quiet: true })
+    }
+  }
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  const refreshSoon = () => {
+    refreshTimer ??= setTimeout(() => {
+      refreshTimer = undefined
+      refresh()
+    }, REFRESH_DELAY_MS)
+  }
+
+  const listDir = (raw: string, options?: { force?: boolean; quiet?: boolean }) => {
     const dir = path.normalizeDir(raw)
     if (!options?.force && store.get().dir[dir]?.loaded) return Promise.resolve()
     const pending = lists.get(dir)
@@ -131,7 +187,7 @@ export function createFiles(input: FilesInput) {
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : input.formatError(error)
         editDir(dir, (state) => ({ ...state, loading: false, error: message }))
-        input.onError("list", message)
+        if (!options?.quiet) input.onError("list", message)
       })
       .finally(() => lists.delete(dir))
     lists.set(dir, promise)
@@ -154,7 +210,10 @@ export function createFiles(input: FilesInput) {
       )
 
   const handle = (event: OpenCodeEvent) => {
-    if (event.type !== "filesystem.changed") return
+    if (event.type !== "filesystem.changed") {
+      if (filesMayHaveChanged(event.type)) refreshSoon()
+      return
+    }
     if (event.location?.directory !== undefined && event.location.directory !== input.directory) return
     invalidateFromWatcher(event, {
       normalize: path.normalize,
@@ -186,6 +245,24 @@ export function createFiles(input: FilesInput) {
     pathFromTab: path.pathFromTab,
     load,
     handle,
+    /**
+     * A view shows this file: it is read now — an opened tab is not older than the disk — and
+     * again whenever the files may have changed, until the returned function is called.
+     */
+    show: (raw: string) => {
+      const file = path.normalize(raw)
+      shown.set(file, (shown.get(file) ?? 0) + 1)
+      const known = store.get().file[file]
+      // A tab the window came back with was never read: read it as an opened one.
+      void (known?.loaded || known?.notFound ? revalidate(file) : load(file))
+      return () => {
+        const left = (shown.get(file) ?? 1) - 1
+        if (left > 0) shown.set(file, left)
+        else shown.delete(file)
+      }
+    },
+    /** Read again what is on screen: the window was returned to. */
+    refresh,
     get: (raw: string) => store.get().file[path.normalize(raw)],
     /** The raw bytes, for players that read a file when shown (PDF, video). */
     readBytes: (raw: string) =>

@@ -124,6 +124,22 @@ describe("store", () => {
 })
 
 describe("document", () => {
+  // Found in the v0.31.0 acceptance: «Система: Instructions updated: core/codemode» stood on a
+  // public page between the request and the answer. That record is the engine's note to itself.
+  test("the engine's own note that its instructions changed is not on the page; a compaction's line is", () => {
+    const withNote: StoredMessage[] = [
+      { id: "u1", type: "user", text: "Привет", time: { created: 1 } },
+      { id: "s1", type: "system", description: "Instructions updated: core/codemode", time: { created: 2 } },
+      { id: "a1", type: "assistant", time: { created: 3 }, content: [{ type: "text", text: "Здравствуйте." }] },
+      { id: "c1", type: "compaction", description: "Контекст сжат", time: { created: 4 } },
+    ]
+    for (const tools of [false, true]) {
+      const page = buildDocument(record({ tools }), withNote, { limit: 50 }, "Чат")
+      expect(page.items.map((i) => i.id)).toEqual(["u1", "a1", "c1"])
+      expect(JSON.stringify(page)).not.toContain("Instructions updated")
+    }
+  })
+
   test("a whole session: text and files; tools and reasoning only when the link shows them", () => {
     const plain = buildDocument(record(), messages, { limit: 50 }, "Чат")
     expect(plain.kind).toBe("session")

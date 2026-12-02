@@ -249,9 +249,10 @@ function toItem(m: StoredMessage, tools: boolean, carried: SharePart[] = []): Sh
     }
     return { id: m.id, role: "system", at, parts: [notice] }
   }
-  // Служебные записи (сжатие, смена модели, системные вставки) читателю не нужны — кроме
-  // описания, которое окно само показывает человеку.
-  if ((m.type === "system" || m.type === "compaction") && m.description) {
+  // Служебные записи читателю не нужны — кроме строки о сжатии, которую окно само показывает
+  // человеку. Запись `system` — заметка движка себе о смене инструкций («Instructions updated: …»):
+  // на странице ей не место.
+  if (m.type === "compaction" && m.description) {
     return { id: m.id, role: "system", at, parts: [{ kind: "text", text: m.description }] }
   }
   return null
