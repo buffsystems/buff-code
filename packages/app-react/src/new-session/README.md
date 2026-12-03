@@ -61,6 +61,8 @@ A slot component takes **no props**; it reads `useDraft()` (`src/new-session/con
   start(input: DraftStartInput): Promise<DraftStarted | undefined>
   /** Put the caret back in the composer (the composer registers its focus here). */
   focus: { register(focus: () => void): () => void; restore(): void }
+  /** The project over the composer's box (#1074): its name, and the press that opens the picker. */
+  project?: { name?: string; onPress?: () => void }
 }
 ```
 
@@ -103,5 +105,5 @@ state). The draft never sends prompts itself.
 ## The DOM the screen keeps
 
 `[data-component="new-session"]` (the surface, `data-summary-open`), `[data-slot="new-session-summary"]`
-with the «Session details» button, `[data-slot="new-session-content"]`, the project picker and
-the workspace picker (`Local` / `New worktree` / a worktree, «from <branch>», «Search branches»).
+with the «Session details» button, `[data-slot="new-session-content"]`, the project picker (since
+#1074 its menu opens from the composer's project chip, over the box's start) and the workspace picker (`Local` / `New worktree` / a worktree, «from <branch>», «Search branches»).

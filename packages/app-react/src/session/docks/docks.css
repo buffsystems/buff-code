@@ -238,39 +238,4 @@
     margin: 0;
     padding: 0;
   }
-
-  .permission-mode {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-  /* Full access stands out: the person should see no questions will come. */
-  .permission-mode[data-mode="full"] .permission-mode__select {
-    color: var(--warning);
-  }
-  /* The work mode (#894): Work, Plan, Setup as one switch. */
-  .permission-mode__work {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.125rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 1px;
-  }
-  .permission-mode__plan {
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    padding: 0.125rem 0.5rem;
-    color: var(--muted-foreground);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .permission-mode__plan[data-active="true"] {
-    border-color: var(--border-strong);
-    background-color: var(--muted);
-    color: var(--foreground);
-  }
 }

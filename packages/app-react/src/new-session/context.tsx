@@ -1,6 +1,7 @@
 // What every draft slot reads (#584): the draft, its server, where the session will run, the MCP
 // switches and `start`. See README.md.
 
+import type { ChatProject } from "@buff/ui/chat-logic"
 import { sessionCreateFailure } from "@opencode/app/react-reuse/session-create"
 import { createContext, use, useMemo, useRef, useState, type ReactNode } from "react"
 import type { Server } from "../core/servers"
@@ -27,6 +28,8 @@ export type DraftContextValue = {
   }
   start(input: DraftStartInput): Promise<DraftStarted | undefined>
   focus: { register(focus: () => void): () => void; restore(): void }
+  /** The project over the composer's box (#1074): its name, and the press that picks another. */
+  project?: ChatProject
 }
 
 const DraftContext = createContext<DraftContextValue | undefined>(undefined)

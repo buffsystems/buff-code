@@ -3,14 +3,12 @@
 // skills, agents, MCP resources, files), attachments, history, sending and the composer's
 // commands. The session slot and the draft screen give it an adapter that says where sends go.
 
-import { chatWords } from "@buff/ui/chat-logic"
+import { chatWords, type ChatProject } from "@buff/ui/chat-logic"
 import { agentLabel } from "../agent-label"
 import { composerPlaceholder } from "@opencode/app/react-reuse/composer-placeholder"
 import { setCursorPosition, getCursorPosition } from "@opencode/app/react-reuse/composer-dom"
 import type { ComposerSuggestion } from "@opencode/app/react-reuse/composer-types"
 import { Skill } from "@opencode/schema/skill"
-import { BuffContextWindow } from "@opencode/schema/buff-context-window"
-import { BuffVariant } from "@opencode/schema/buff-variant"
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { formatKeybindParts, formatKeybind } from "../../commands/keybind"
 import { useCommandRegistration, useCommands } from "../../commands/provider"
@@ -32,7 +30,9 @@ import { promptHistory } from "./history/history"
 import { historyComments } from "./prompt-context"
 import type { ContextItem } from "@opencode/app/react-reuse/composer-schema"
 import type { PromptHistoryComment } from "@opencode/app/react-reuse/composer-history-entry"
-import { ModelControl, ModelDialog } from "./models/model-picker"
+import { ModelDialog } from "./models/model-picker"
+import { chatChoice } from "./choice/chat-choice"
+import type { WorkChoice } from "./choice/work-mode"
 import type { ModelSelectionHandle } from "./models/use-selection"
 import { createComposerSubmit, type ComposerAdapter } from "./submit/submit"
 import { ComposerView } from "./view/composer"
@@ -49,11 +49,14 @@ export type ComposerProps = {
   recentFiles?(): string[]
   /** The side panes' side of context chips and comments (sessions only). */
   context?: { remove(item: ContextItem): void; clear(items: ContextItem[]): void; open(item: ContextItem): void }
-  /** Buff's permission mode, shown before the model. */
-  beforeModel?: ReactNode
+  /** The work and permission modes (#1074); absent — not offered. */
+  work?: WorkChoice
+  /** A new chat's project, over the box. */
+  project?: ChatProject
+  /** Beside «+»: the working subagents. */
+  beside?: ReactNode
   /** #836: the session's context cap — the control beside the thinking mode. */
   contextLimit?: ContextLimitChoice
-  borderUnderlay?: boolean
   onEditor?(editor: HTMLElement | undefined): void
 }
 
@@ -276,7 +279,6 @@ export function Composer(props: ComposerProps) {
 
   const handle = props.selection
   const mode = () => controller.interaction.get().mode
-  const restoreFocus = () => restoreComposerFocus()
   useCommandRegistration("composer", () => [
     {
       id: "model.choose",
@@ -285,19 +287,7 @@ export function Composer(props: ComposerProps) {
       category: i18n.t("command.category.model"),
       keybind: "mod+'",
       slash: "model",
-      onSelect: () => {
-        const restore = captureComposerCursor()
-        dialog.show((close) => (
-          <ModelDialog
-            handle={latest.current.selection}
-            onManage={manage}
-            onClose={() => {
-              close()
-              restore()
-            }}
-          />
-        ))
-      },
+      onSelect: () => showModels(),
     },
     {
       id: "model.variant.cycle",
@@ -353,29 +343,46 @@ export function Composer(props: ComposerProps) {
   ])
 
   const parts = (id: string, fallback: string) => formatKeybindParts(commands.keybind(id) ?? fallback, i18n.t)
-  const selection = handle.selection
   const contextLimit = props.contextLimit
-  const modelWindow = selection.model?.limit.context
-  const context = contextLimit && {
-    // A window nobody named (#898) is offered as what it is — a fallback, with where to set it.
-    options: BuffContextWindow.options(
-      modelWindow,
-      contextLimit.current,
-      i18n.buff.t,
-      selection.model?.limit.assumed === true,
-    ),
-    current: String(contextLimit.current),
-    onSelect: (id: string) => {
-      if (id === BuffContextWindow.CUSTOM) {
-        void askContextLimit(dialog, { initial: contextLimit.current, max: modelWindow }).then((value) => {
-          if (value !== undefined) contextLimit.select(value)
-        })
-        return
-      }
-      const value = BuffContextWindow.parse(id)
-      if (value !== undefined) contextLimit.select(value)
-    },
+  const showModels = () => {
+    const restore = captureComposerCursor()
+    dialog.show((close) => (
+      <ModelDialog
+        handle={latest.current.selection}
+        onManage={manage}
+        onClose={() => {
+          close()
+          restore()
+        }}
+      />
+    ))
   }
+  const choice = chatChoice({
+    selection: handle.selection,
+    context: contextLimit?.current,
+    work: props.work,
+    project: props.project,
+    agentName: (name) => agentLabel(name, i18n.buff.t),
+    on: {
+      model: (key) => handle.setModel(key, { recent: true }),
+      variant: handle.setVariant,
+      context: (id) => {
+        if (!contextLimit) return
+        if (id !== "custom") return contextLimit.select(Number(id))
+        void askContextLimit(dialog, { initial: contextLimit.current, max: handle.selection.model?.limit.context }).then(
+          (value) => value !== undefined && contextLimit.select(value),
+        )
+      },
+      signIn: () => commands.trigger("buff.signin"),
+      choose: showModels,
+      manage,
+      // «Session details» of the chat or the draft: the window's own panel, by its command — once
+      // the model's panel is gone and has handed the focus back, or that hand-back would shut it.
+      ...(commands.options().some((item) => item.id === SUMMARY && !item.disabled)
+        ? { details: () => afterModelPanel(() => commands.trigger(SUMMARY)) }
+        : {}),
+    },
+  })
   const followUp = props.working || (props.queue?.count() ?? 0) > 0
   const placeholder = composerPlaceholder(
     controller.interaction.get().mode,
@@ -394,45 +401,11 @@ export function Composer(props: ComposerProps) {
       {...(commands.options().some((item) => item.id === CHAT_CONNECTIONS && !item.disabled)
         ? { onConnections: () => commands.trigger(CHAT_CONNECTIONS) }
         : {})}
-      borderUnderlay={props.borderUnderlay}
-      agent={
-        selection.agentsVisible
-          ? {
-              options: selection.agents.map((agent) => ({ id: agent.name, label: agentLabel(agent.name, i18n.buff.t) })),
-              current: selection.agent?.name ?? "",
-              onSelect: handle.setAgent,
-            }
-          : undefined
-      }
-      variant={{
-        // #759: the thinking mode in words — a label and what it changes, not the bare id.
-        options: ["default", ...selection.variants].map((value) => ({
-          id: value,
-          label: BuffVariant.label(value, i18n.buff.t),
-          hint: BuffVariant.hint(value, i18n.buff.t),
-        })),
-        current: selection.variant ?? "default",
-        onSelect: (value) => handle.setVariant(value === "default" ? undefined : value),
-      }}
-      context={context}
-      modelControls={
-        <>
-          {props.beforeModel}
-          <ModelControl
-            handle={handle}
-            title={i18n.t("command.model.choose")}
-            keys={parts("model.choose", "mod+'")}
-            onClose={restoreFocus}
-            onUnpaid={() => commands.trigger("buff.signin")}
-            onManage={manage}
-          />
-        </>
-      }
+      choice={choice}
+      beside={props.beside}
       keys={{
         attach: parts("file.attach", "mod+u"),
         attachShortcut: formatKeybind(commands.keybind("file.attach") ?? "mod+u", i18n.t),
-        agent: parts("agent.cycle", "mod+."),
-        variant: parts("model.variant.cycle", "shift+mod+d"),
         alternate: [formatKeybind("mod", i18n.t), "↵"],
         exitShell: [formatKeybind("esc", i18n.t)],
       }}
@@ -444,6 +417,14 @@ export function Composer(props: ComposerProps) {
 }
 
 const CHAT_CONNECTIONS = "chat.connections"
+const SUMMARY = "session.summary.toggle"
+
+/** Runs `next` once the model's panel left the page (its exit animation) and its focus returned. */
+function afterModelPanel(next: () => void, frames = 60) {
+  if (frames > 0 && document.querySelector(".ui-tier-panel"))
+    return void requestAnimationFrame(() => afterModelPanel(next, frames - 1))
+  setTimeout(next, 0)
+}
 
 function restoreComments(draft: ComposerDraft, comments: PromptHistoryComment[] | undefined) {
   draft.context.replaceComments(

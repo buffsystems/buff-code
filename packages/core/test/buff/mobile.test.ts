@@ -336,6 +336,22 @@ describe("api", () => {
         { id: "review" },
       ])
     })
+
+    test("works: the machine's work modes — plan while the engine has the plan agent, setup with the setup agent (#1074)", async () => {
+      expect((await pick(undefined).run(record, "agents.list", { project: "p1" })).works).toEqual(["work", "plan"])
+      const offered = (list: Array<Record<string, unknown>>) =>
+        mobileApi(async (method, route) => {
+          if (route === "/api/project") return [{ id: "p1", canonical: "/work/shop", time: { updated: 2 } }]
+          if (route === "/api/agent") return { data: list }
+          if (route === "/api/session") return { data: [] }
+          return { data: {} }
+        }).run(record, "agents.list", { project: "p1" })
+      const build = { id: "build", name: "build", mode: "primary", hidden: false }
+      expect((await offered([build])).works).toEqual(["work"])
+      expect(
+        (await offered([build, { id: "setup", name: "Setup", mode: "primary", hidden: false }])).works,
+      ).toEqual(["work", "setup"])
+    })
   })
 
   test("a new session takes an agent from the list; the plan mark wins", async () => {
@@ -989,7 +1005,7 @@ describe("agent", () => {
       exec: async () => ({ ok: true }),
       now: () => 1_000,
     })
-    await expect(agent.offer("qr")).rejects.toThrow(/Нет связи со шлюзом buff.systems/)
+    await expect(agent.offer("qr")).rejects.toThrow(/Нет связи со шлюзом buff.systems|No link to the gateway buff.systems/)
     await agent.stop()
   })
 })

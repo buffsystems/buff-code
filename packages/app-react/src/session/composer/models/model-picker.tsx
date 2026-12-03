@@ -1,23 +1,16 @@
 // Choosing the model (#584), ported from the Solid window's model selector: a searchable list of
-// the shown models grouped by provider, in a popover from the composer's model control or in a
-// dialog from the "model.choose" command. Buff Code without a paid provider offers sign-in instead.
+// the connected models grouped by provider, in a dialog from the "model.choose" command (and the
+// composer's chip when the person lists none). The chip's own panel is the one composer's (#1074).
 
 import {
-  Button,
   CommandList,
   Dialog,
   DialogBody,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Kbd,
-  Tooltip,
   type CommandItem,
 } from "@buff/ui/react"
 import { popularProviders } from "@opencode/app/react-reuse/provider-order"
 import { matchesModelSearch } from "@opencode/app/react-reuse/model-search"
-import { ChevronDown, SlidersHorizontal } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { SlidersHorizontal } from "lucide-react"
 import { useI18n } from "../../../i18n/provider"
 import type { CatalogModel } from "../../../providers/models/catalog"
 import type { ModelSelectionHandle } from "./use-selection"
@@ -78,90 +71,6 @@ function ModelList(props: ListProps) {
         props.onChosen?.({ providerID: model.provider.id, modelID: model.id })
       }}
     />
-  )
-}
-
-/** The composer's model control: the current model, opening the picker. */
-export function ModelControl(props: {
-  handle: ModelSelectionHandle
-  title: string
-  keys: string[]
-  onClose(): void
-  onUnpaid(): void
-  /** Opens «Manage models». */
-  onManage(): void
-}) {
-  const i18n = useI18n()
-  const [open, setOpen] = useState(false)
-  const content = useRef<HTMLDivElement>(null)
-  const selection = props.handle.selection
-  const name = selection.model?.name ?? i18n.t("dialog.model.select.title")
-  useEffect(() => {
-    if (!open) return
-    const frame = requestAnimationFrame(() => content.current?.querySelector<HTMLInputElement>("input")?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [open])
-  if (selection.loading) return null
-  const hint = (
-    <span className="inline-flex items-center gap-2">
-      {props.title}
-      {props.keys.length > 0 && <Kbd>{props.keys.join(" ")}</Kbd>}
-    </span>
-  )
-  const label = (
-    <>
-      <span className="composer__select-label composer__select-label--plain">{name}</span>
-      <ChevronDown aria-hidden className="size-3.5 shrink-0" />
-    </>
-  )
-  if (!selection.paid)
-    return (
-      <Tooltip content={hint}>
-        <Button
-          data-action="composer-model"
-          data-control-type="dialog"
-          variant="ghost"
-          size="sm"
-          className="composer__select"
-          onClick={props.onUnpaid}
-        >
-          {label}
-        </Button>
-      </Tooltip>
-    )
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) props.onClose()
-      }}
-    >
-      <Tooltip content={hint}>
-        <PopoverTrigger asChild>
-          <Button data-action="composer-model" data-control-type="popover" variant="ghost" size="sm" className="composer__select">
-            {label}
-          </Button>
-        </PopoverTrigger>
-      </Tooltip>
-      <PopoverContent
-        ref={content}
-        side="top"
-        align="start"
-        sideOffset={6}
-        className="composer-model-picker"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        onCloseAutoFocus={(event) => event.preventDefault()}
-      >
-        <ModelList handle={props.handle} onSelected={() => setOpen(false)} />
-        <ManageButton
-          onClick={() => {
-            setOpen(false)
-            props.onManage()
-          }}
-        />
-      </PopoverContent>
-    </Popover>
   )
 }
 

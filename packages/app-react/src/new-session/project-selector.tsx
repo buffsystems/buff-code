@@ -1,5 +1,7 @@
 // Which project the draft starts in (#584): the open projects of every server, searchable, and
-// adding one. Ported from the Solid PromptProjectSelector onto the design system's menu.
+// adding one. Ported from the Solid PromptProjectSelector onto the design system's menu. Since
+// #1074 the project is the one composer's chip over the box: the chip opens this menu, which
+// stands over the box's start where the chip is.
 
 import {
   DropdownMenu,
@@ -10,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@buff/ui/react"
 import { pathKey } from "@opencode/app/react-reuse/path-key"
-import { ChevronDown, FolderPlus, Plus, Search, X } from "lucide-react"
+import { Plus, Search, X } from "lucide-react"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { displayName } from "../home/model"
 import { useI18n } from "../i18n/provider"
@@ -96,21 +98,11 @@ export function ProjectSelector(props: {
         if (!open) props.onDone?.()
       }}
     >
-      <DropdownMenuTrigger
-        data-action="prompt-project"
-        className="flex h-7 min-w-0 max-w-[203px] items-center gap-1.5 rounded-sm px-1.5 hover:bg-accent data-[state=open]:bg-accent"
-      >
-        {project ? (
-          <ProjectAvatar name={displayName(project)} />
-        ) : (
-          <FolderPlus aria-hidden className="size-4 shrink-0" />
-        )}
-        <span className="min-w-0 truncate leading-5">
-          {project ? displayName(project) : i18n.t("session.new.project.new")}
-        </span>
-        <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      {/* The menu's anchor: the box's top start, where the composer draws the project chip. */}
+      <DropdownMenuTrigger asChild>
+        <span aria-hidden tabIndex={-1} className="pointer-events-none absolute start-2 top-0 size-0" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent id="prompt-project-menu" align="center" className="w-[240px] p-0">
+      <DropdownMenuContent id="prompt-project-menu" side="top" align="start" className="w-[240px] p-0">
         <div className="flex h-8 items-center gap-2 border-b ps-3 pe-2 text-muted-foreground">
           <Search aria-hidden className="size-3.5 shrink-0" />
           <input
@@ -167,22 +159,5 @@ export function ProjectSelector(props: {
         </div>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** With no project open yet: one button that adds the first. */
-export function ProjectAddButton(props: { onAdd: () => void }) {
-  const i18n = useI18n()
-  return (
-    <button
-      type="button"
-      data-action="prompt-project"
-      className="mx-auto flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-1.5 text-muted-foreground hover:bg-accent"
-      onClick={props.onAdd}
-    >
-      <FolderPlus aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 truncate leading-5">{i18n.t("session.new.project.new")}</span>
-      <ChevronDown aria-hidden className="size-3.5 shrink-0" />
-    </button>
   )
 }

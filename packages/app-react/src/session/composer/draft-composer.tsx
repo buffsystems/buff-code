@@ -7,7 +7,7 @@ import { SessionID } from "@opencode/schema/session-id"
 import { useEffect, useMemo, useRef } from "react"
 import { useCore } from "../../react/core"
 import { useDraft } from "../../new-session/context"
-import { PermissionModeControl, newSessionPermissions } from "../docks/permission-mode"
+import { newSessionPermissions, useWorkChoice } from "./choice/work-mode"
 import { tabKey } from "../../shell/tabs/tabs"
 import { moveFollowUp, restoreFollowUp } from "../preparing/follow-up"
 import { Composer } from "./composer"
@@ -25,6 +25,7 @@ export function DraftComposer() {
   const draft = registry.get({ type: "draft", draftID: context.draft.draftID })
   const selection = useModelSelection({ server, directory: context.directory, draftID: context.draft.draftID })
   const contextLimit = useDraftContextLimit(server, context.directory)
+  const work = useWorkChoice({ selection, server })
   const editor = useRef<HTMLElement | undefined>(undefined)
   const latest = useRef(context)
   latest.current = context
@@ -133,7 +134,8 @@ export function DraftComposer() {
       adapter={adapter}
       working={false}
       contextLimit={contextLimit.choice}
-      beforeModel={<PermissionModeControl selection={selection} server={server} />}
+      work={work}
+      {...(context.project ? { project: context.project } : {})}
       onEditor={(element) => {
         editor.current = element
       }}

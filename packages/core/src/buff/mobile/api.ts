@@ -13,6 +13,7 @@ import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import type { BuffGoal } from "@opencode/schema/buff-goal"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { BuffPermissionMode } from "@opencode/schema/buff-permission-mode"
+import { BuffSetup } from "@opencode/schema/buff-setup"
 import { inLanguage, phoneRefusal } from "./refusal.js"
 import { explain, failedTurn } from "./failure.js"
 import { chatFolderName, chatsRoot, data, isChatFolder, rpc, str, type Kit, type Machine, type ProjectRow } from "./api-kit.js"
@@ -390,13 +391,22 @@ export function mobileApi(
 
   const variantOf = (m: ModelInfo | undefined, wanted: unknown) =>
     typeof wanted === "string" && wanted !== "default" && m?.variants?.some((v) => v.id === wanted) ? wanted : undefined
-  // Агенты, которых человек выбирает сам: без сабагентов и скрытых; plan — это отметка «План».
-  const agents = (directory: string) =>
-    settled(async () =>
-      (
-        data<AgentInfo[]>(await call("GET", "/api/agent", { query: { "location[directory]": directory } })) ?? []
-      ).filter((a) => a.mode !== "subagent" && !a.hidden && a.id !== "plan"),
+  // Все агенты движка: из них — и выбираемые, и режимы работы машины.
+  const allAgents = (directory: string) =>
+    settled(
+      async () =>
+        data<AgentInfo[]>(await call("GET", "/api/agent", { query: { "location[directory]": directory } })) ?? [],
     )
+  // Агенты, которых человек выбирает сам: без сабагентов и скрытых; plan — это отметка «План».
+  const pickable = (all: AgentInfo[]) => all.filter((a) => a.mode !== "subagent" && !a.hidden && a.id !== "plan")
+  const agents = async (directory: string) => pickable(await allAgents(directory))
+  // Режимы работы машины (#1074): «Работа» всегда; «План» — пока у движка есть агент plan;
+  // «Самонастройка» — пока есть агент setup (его добавляет плагин настройки, buff/setup.ts).
+  const worksOf = (all: AgentInfo[]) => [
+    "work" as const,
+    ...(all.some((a) => a.id === "plan") ? ["plan" as const] : []),
+    ...(all.some((a) => a.id === BuffSetup.AGENT) ? ["setup" as const] : []),
+  ]
   // Последняя сессия проекта (как в списке: не сабагент, не архив) — с неё новая сессия продолжает
   // модель и агента (#706).
   const lastSession = async (projectID: string) =>
@@ -913,11 +923,13 @@ export function mobileApi(
     // default — агент последней сессии проекта, пока он в списке, иначе первый (агент по умолчанию).
     "agents.list": async (args) => {
       const p = await place(args)
-      const [list, last] = await Promise.all([agents(p.canonical), lastWhere(args, p)])
+      const [all, last] = await Promise.all([allAgents(p.canonical), lastWhere(args, p)])
+      const list = pickable(all)
       const chosen = list.find((a) => a.id === last?.agent) ?? list[0]
       return {
         agents: list.map((a) => ({ id: a.id, ...(a.description ? { description: a.description } : {}) })),
         ...(chosen ? { default: chosen.id } : {}),
+        works: worksOf(all),
       }
     },
     "sessions.list": async (args) => {

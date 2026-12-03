@@ -14,7 +14,8 @@ import { useTabs } from "../shell/tabs/provider"
 import { useSettingsSurface } from "../settings/context"
 import { DraftProvider, useDraftValue } from "./context"
 import { useDirectoryPicker } from "../shell/directory-picker/picker"
-import { ProjectAddButton, ProjectSelector, selectedProject } from "./project-selector"
+import { ProjectSelector, selectedProject } from "./project-selector"
+import { displayName } from "../home/model"
 import type { DraftSlot, DraftSlots } from "./slots"
 import { DraftSummary } from "./summary"
 import "./summary.css"
@@ -32,7 +33,7 @@ export function NewSessionScreen(props: { draft: DraftTab; server: Server; slots
     tabs,
     scope: core.scope(props.server.key),
   })
-  const value = useDraftValue({ draft: props.draft, server: props.server, tabs, workspace })
+  const draftValue = useDraftValue({ draft: props.draft, server: props.server, tabs, workspace })
   const pick = useDirectoryPicker()
   const servers = useServers()
   const projects = useDraftProjects({
@@ -46,6 +47,16 @@ export function NewSessionScreen(props: { draft: DraftTab; server: Server; slots
   })
   const project = selectedProject(projects)
   const [projectOpen, setProjectOpen] = useState(false)
+  // The composer's project chip: the menu when there are projects, adding the first when none.
+  const projectName = project && displayName(project)
+  const none = projects.available.length === 0
+  const value = {
+    ...draftValue,
+    project: {
+      ...(projectName ? { name: projectName } : {}),
+      onPress: () => (none ? projects.add() : setProjectOpen(true)),
+    },
+  }
   const [summary, setSummary] = useState(false)
 
   useCommandRegistration("new-session", () => [
@@ -128,17 +139,20 @@ export function NewSessionScreen(props: { draft: DraftTab; server: Server; slots
                   <div className="mt-8 flex flex-col gap-8">
                     <div>
                       <SlotEntries entries={props.slots["above-composer"]} />
-                      <SlotEntries entries={props.slots.composer} />
+                      <div className="relative">
+                        {!none && (
+                          <ProjectSelector
+                            controls={projects}
+                            open={projectOpen}
+                            onOpenChange={setProjectOpen}
+                            onDone={value.focus.restore}
+                          />
+                        )}
+                        <SlotEntries entries={props.slots.composer} />
+                      </div>
                     </div>
-                    {projects.available.length === 0 && <ProjectAddButton onAdd={() => projects.add()} />}
                     {project && (
                       <div className="flex min-h-7 min-w-0 flex-col items-center justify-center gap-0 text-muted-foreground sm:flex-row">
-                        <ProjectSelector
-                          controls={projects}
-                          open={projectOpen}
-                          onOpenChange={setProjectOpen}
-                          onDone={value.focus.restore}
-                        />
                         <SlotEntries entries={props.slots["project-bar"]} />
                         {workspace.git ? (
                           workspacePicker("inline")

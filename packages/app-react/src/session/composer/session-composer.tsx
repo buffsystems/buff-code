@@ -16,7 +16,7 @@ import { setCursorPosition } from "@opencode/app/react-reuse/composer-dom"
 import { promptLength } from "@opencode/app/react-reuse/composer-prompt-parts"
 import { useSession, useSessionView } from "../context"
 import { useRequestsBlocked } from "../docks/requests"
-import { PermissionModeControl } from "../docks/permission-mode"
+import { useWorkChoice } from "./choice/work-mode"
 import { SubagentsControl } from "./subagents-control"
 import { Composer } from "./composer"
 import type { ContextItem } from "@opencode/app/react-reuse/composer-schema"
@@ -86,6 +86,7 @@ function ActiveComposer(props: { directory: string }) {
   })
   const selection = useModelSelection({ server, directory: props.directory, sessionID })
   const contextLimit = useSessionContextLimit(server, sessionID)
+  const work = useWorkChoice({ selection, server, sessionID })
   const working = useServerData(server, (state) => state.session.active[sessionID] === "running")
   const behavior = useSettings((settings) => settings.general.followUpBehavior)
   const editor = useRef<HTMLElement | undefined>(undefined)
@@ -234,14 +235,9 @@ function ActiveComposer(props: { directory: string }) {
           adapter={adapter}
           working={working}
           queue={queue}
-          borderUnderlay
           contextLimit={contextLimit}
-          beforeModel={
-            <>
-              <PermissionModeControl selection={selection} server={server} sessionID={sessionID} />
-              <SubagentsControl />
-            </>
-          }
+          work={work}
+          beside={<SubagentsControl />}
           onEditor={(element) => {
             editor.current = element
           }}

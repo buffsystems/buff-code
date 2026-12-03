@@ -12,8 +12,6 @@ import { createComposerController } from "../composer/editor/controller"
 import { ComposerView } from "../composer/view/composer"
 import { followUpDraft } from "./follow-up"
 
-const none = { options: [], current: "default", onSelect: () => undefined }
-
 export function PreparingComposer(props: { tabKey: string }) {
   const i18n = useI18n()
   const history = useHistory()
@@ -62,13 +60,10 @@ export function PreparingComposer(props: { tabKey: string }) {
       placeholder={placeholder}
       available={false}
       working={false}
-      variant={none}
-      borderUnderlay
+      choice={{}}
       keys={{
         attach: [],
         attachShortcut: formatKeybind("mod+u", i18n.t),
-        agent: [],
-        variant: [],
         alternate: [],
         exitShell: [formatKeybind("esc", i18n.t)],
       }}

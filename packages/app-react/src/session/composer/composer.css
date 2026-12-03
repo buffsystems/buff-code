@@ -1,7 +1,8 @@
 /*
-  The prompt composer (#584): the app-specific pieces of the input card on the design system's
-  tokens — the card, the contenteditable and its mentions, the toolbar, the suggestion popover,
-  the attachment strip and the queued-prompt pullout. Buttons, menus and tooltips are @buff/ui's.
+  The prompt composer (#584): the app-specific pieces on the design system's tokens — the
+  contenteditable and its mentions inside the one composer's box (#1074: @buff/ui's ChatComposer
+  draws the box, its row, the choices and the send button), the suggestion popover, the
+  attachment strip and the queued-prompt pullout.
 */
 @layer components {
   .composer-region {
@@ -17,16 +18,9 @@
     width: 100%;
   }
 
-  .composer {
-    position: relative;
-    min-height: 96px;
-    width: 100%;
-    overflow: clip;
-    border: 1px solid var(--control-border); /* #972 (R1-28): a field edge a person can see (3:1). */
-    border-radius: var(--radius-xl);
-    background-color: var(--card);
-    color: var(--card-foreground);
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 8%, transparent);
+  /* The window's box spans its place, as the timeline does: no reading column of its own. */
+  .ui-composer.composer {
+    max-width: none;
   }
   .composer--shell .composer__editor {
     font-family: var(--font-mono);
@@ -35,8 +29,8 @@
   .composer__scroll {
     position: relative;
     display: flex;
-    min-height: 60px;
-    max-height: 180px;
+    min-height: 2.5rem;
+    max-height: 40dvh;
     overflow: hidden;
   }
   .composer__viewport {
@@ -77,14 +71,14 @@
     position: relative;
     z-index: 1;
     display: block;
-    min-height: 60px;
+    min-height: 2.5rem;
     width: 100%;
-    padding: 1rem 1rem 0.5rem;
+    padding: 0.375rem 0.5rem 0.5rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     background: transparent;
-    font-size: 13px;
-    line-height: 20px;
+    font-size: 1rem;
+    line-height: 1.5rem;
     text-align: start;
     color: var(--foreground);
     outline: none;
@@ -109,104 +103,18 @@
     pointer-events: none;
     position: absolute;
     inset: 0 0 auto;
-    padding: 1rem 1rem 0;
-    font-size: 13px;
-    line-height: 20px;
+    padding: 0.375rem 0.5rem 0;
+    font-size: 1rem;
+    line-height: 1.5rem;
     text-align: start;
     color: var(--muted-foreground);
   }
 
-  .composer__toolbar {
-    display: flex;
-    height: 2.75rem;
-    align-items: center;
-    padding: 0 0.5rem;
-  }
-  .composer__fade {
-    transition: opacity 200ms ease;
-  }
-  .composer__fade--hidden {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .composer__controls {
-    margin-inline: 0.25rem 0.75rem;
-    height: 100%;
-    min-width: 0;
-    flex: 1;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-  .composer__controls::-webkit-scrollbar {
-    display: none;
-  }
-  .composer__controls[data-overflow-start="true"] {
-    --mask-start: 16px;
-  }
-  .composer__controls[data-overflow-end="true"] {
-    --mask-end: 16px;
-  }
-  .composer__controls:dir(rtl) {
-    --mask-direction: to left;
-  }
-  .composer__controls:is([data-overflow-start="true"], [data-overflow-end="true"]) {
-    mask-image: linear-gradient(
-      var(--mask-direction, to right),
-      transparent,
-      black var(--mask-start, 0px),
-      black calc(100% - var(--mask-end, 0px)),
-      transparent
-    );
-  }
-  .composer__controls-row {
-    display: flex;
-    height: 100%;
-    width: max-content;
-    min-width: 100%;
-    align-items: center;
-    gap: 0.25rem;
-  }
-  .composer__select {
-    max-width: 220px;
-    justify-content: flex-start;
-    font-weight: 440;
-    color: var(--muted-foreground);
-  }
-  .composer__select:hover,
-  .composer__select[aria-expanded="true"] {
-    color: var(--foreground);
-  }
-  .composer__select-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-transform: capitalize;
-  }
-  .composer__select-label--plain {
-    text-transform: none;
-  }
-  /* The default variant hides until the composer is hovered or the control is in use. Its tooltip
-     owns data-state on the shared trigger, so an open menu is read from aria-expanded. */
-  .composer:not(:hover) .composer-variant-default:not(:focus-visible, [aria-expanded="true"]) {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .composer__actions {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-  }
+  /* "Steer ⌘⏎" / "Queue ⌘⏎" and leaving shell mode, before the send button. */
   .composer__hint {
-    margin-inline-end: 0.75rem;
     gap: 0.375rem;
     font-weight: 530;
     color: var(--muted-foreground);
-  }
-  .composer__submit {
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: var(--radius-md);
   }
 
   .composer-suggestions {
@@ -380,14 +288,6 @@
     font-weight: 500;
   }
 
-  .composer-model-picker {
-    width: 284px;
-    padding: 0;
-  }
-  .composer-model-picker .ui-command__list {
-    max-height: 220px;
-  }
-
   .composer-child-note {
     width: 100%;
     border: 1px solid var(--border);
@@ -436,17 +336,4 @@
   font-weight: 700;
   line-height: 14px;
   text-align: center;
-}
-
-/* A choice with what it changes (#759): the thinking mode's label and its hint. */
-.composer__choice {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-width: 320px;
-}
-.composer__choice-hint {
-  color: var(--muted-foreground);
-  font-size: 12px;
-  line-height: 1.35;
 }
