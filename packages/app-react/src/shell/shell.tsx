@@ -77,7 +77,11 @@ function ShellFrame(props: { tabLayout?: TabLayout; sessions?: ReactNode; childr
       className="relative flex min-h-0 min-w-0 flex-1 select-none flex-col [&_[contenteditable]]:select-text [&_input]:select-text [&_textarea]:select-text"
     >
       <TabRouteSync />
-      <Titlebar mobile={mobile} vertical={vertical} />
+      <Titlebar
+        mobile={mobile}
+        vertical={vertical}
+        {...(sidebar && folded ? { onExpand: () => setFolded(false) } : {})}
+      />
       <div className="flex min-h-0 min-w-0 flex-1 flex-row">
         {vertical && <VerticalSidebar sessions={props.sessions} />}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col items-stretch overflow-x-hidden">{props.children}</main>

@@ -11,6 +11,14 @@ export const sessions = {
   // Recents (#922, #1031)
   Recent: "Недавние",
   Scheduled: "Запланированные",
+  "How the chats are shown": "Вид чатов",
+  "More about the project": "Подробнее",
+  Recents: "Недавние",
+  Menu: "Меню",
+  Search: "Поиск",
+  "Add a project": "Добавить проект",
+  "Project actions": "Действия с проектом",
+  Remove: "Удалить",
   // страница «Проекты» (#1031)
   "Every project of this computer — opened here, made on the phone or in the console.":
     "Все проекты этого компьютера — открытые здесь, созданные с телефона или из консоли.",

@@ -735,7 +735,8 @@ function toolGroupType(
   detail?: TimelineDetail,
 ) {
   // Buff (#463, #808): план, список дел и отданный файл — свои карточки, не в общей группе «Used N».
-  if (buffCard(content)) return undefined
+  // #1056: и вызов помощника — его карточка стоит между работой до него и после, а не внутри группы.
+  if (buffCard(content) || timelineCategory(content) === "subagents") return undefined
   if (detail) {
     if (content.name === "question" && !currentToolFailed(content)) return undefined
     const category = timelineCategory(content)!

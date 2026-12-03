@@ -1,4 +1,4 @@
-import { TextShimmer } from "@buff/ui/react"
+import { TextShimmer, WorkingMark } from "@buff/ui/react"
 import { ChevronRight } from "lucide-react"
 import {
   useEffect,
@@ -172,6 +172,9 @@ export function BasicTool(props: BasicToolProps) {
           )}
         </div>
       </div>
+      {/* #1065: a call that still runs is told from one that is over by the mark of work, the
+          same on the web and the phone. */}
+      {pending && <WorkingMark size={14} />}
       {arrow && (
         <div data-slot="collapsible-arrow">
           <ChevronRight aria-hidden className="ui-collapsible__chevron" />

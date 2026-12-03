@@ -175,23 +175,3 @@ export function useChatSearchCommand(server: Server | undefined) {
   useChatSearchShortcut(useOpenChatSearch(server))
 }
 
-/** The way in, shaped as the field the search opens, with the shortcut's keys. */
-export function ChatSearchField(props: { onOpen: () => void }) {
-  const i18n = useI18n()
-  const commands = useCommands()
-  useStore(commands.changes, (list) => list)
-  const keybind = commands.keybind(CHAT_SEARCH_ID)
-  return (
-    <SearchButton
-      label={i18n.buff.t("Search")}
-      keys={keybind ? formatKeybindParts(keybind, (key: KeyLabel) => i18n.t(key)) : []}
-      onClick={props.onOpen}
-    />
-  )
-}
-
-/** The field at the top of the chats column. */
-export function ChatSearchButton(props: { server: Server }) {
-  const open = useOpenChatSearch(props.server)
-  return <ChatSearchField onOpen={() => open?.()} />
-}

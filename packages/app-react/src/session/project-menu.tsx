@@ -3,17 +3,17 @@
 // folder (opened in the file manager on a local desktop server), and «Edit project».
 
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  IconButton,
   Tooltip,
 } from "@buff/ui/react"
 import { isWorkspaceDirectory } from "@opencode/app/react-reuse/workspace-paths"
 import { getFilename } from "@opencode/util/path"
-import { ArrowUpRight, Folder, GitBranch, Monitor, Settings } from "lucide-react"
+import { ArrowUpRight, Folder, GitBranch, Settings } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { isLocalServer } from "../core/servers"
 import { setHomeSelection } from "../home/selection"
@@ -67,13 +67,20 @@ export function SessionProjectMenu() {
         onOpenChange={(next) => setTip((current) => ({ open: next, quiet: next ? current.quiet : false }))}
       >
         <DropdownMenuTrigger asChild>
-          <IconButton
-            icon={workspace ? GitBranch : Monitor}
-            size="xs"
+          {/* #1066: the chat's place is read over it — «Проект › Чат», as on the web and the phone:
+              the project by its name before the chat's title. */}
+          <Button
+            variant="ghost"
+            size="sm"
             aria-label={name}
             data-slot="session-project-trigger"
-            className="shrink-0"
-          />
+            className="max-w-[12rem] shrink-0"
+          >
+            {workspace ? <GitBranch aria-hidden /> : <Folder aria-hidden />}
+            <span className="truncate">
+              <bdi>{name}</bdi>
+            </span>
+          </Button>
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="start" alignOffset={-8} aria-label={name} className="session-project-menu">

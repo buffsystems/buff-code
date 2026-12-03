@@ -456,8 +456,8 @@ describe("Buff cards", () => {
   })
 })
 
-// #1021: in a preset that groups helpers, the helper at work stays a card of its own under the
-// «Used N» group — it is what the turn is doing now; once it is done it folds into the group.
+// #1021, #1056: in a preset that groups helpers, the helper stays a card of its own after the
+// «Used N» group — while it works and once it is done: it is not folded among the steps.
 describe("a running helper where helpers are grouped", () => {
   const messages = (status: "running" | "completed") =>
     [
@@ -503,8 +503,9 @@ describe("a running helper where helpers are grouped", () => {
     expect(groups[1]).toMatchObject({ ref: { partID: "helper-1" } })
   })
 
-  test("folds into the group when it is done", () => {
+  test("stays a card of its own when it is done (#1056)", () => {
     const groups = rows("completed")
-    expect(groups.map((group) => group.type)).toEqual(["context"])
+    expect(groups.map((group) => group.type)).toEqual(["context", "part"])
+    expect(groups[1]).toMatchObject({ ref: { partID: "helper-1" } })
   })
 })

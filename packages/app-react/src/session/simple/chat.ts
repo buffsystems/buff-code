@@ -4,13 +4,35 @@
 // is a narrowing, not a translation: the kinds a turn is made of pass, the window's own marks
 // (a model or an agent chosen, a location switched) do not make rows there.
 
-import type { MessageRec, PartRec } from "@buff/ui/chat-logic"
+import type { MessageRec, PartRec, ToolPartRec } from "@buff/ui/chat-logic"
 import { parseCommentNote, readPromptPresentation } from "@opencode/app/react-reuse/comment-note"
-import type { SessionMessageAssistant, SessionMessageInfo, SessionMessageUser } from "@opencode/client/promise"
+import type {
+  SessionMessageAssistant,
+  SessionMessageAssistantTool,
+  SessionMessageInfo,
+  SessionMessageUser,
+} from "@opencode/client/promise"
 import type { SessionTurnFailure } from "@opencode/session-ui/actions"
 import { locationKey, type DataState } from "../../core/data/state"
 
 type Assistant = Extract<MessageRec, { type: "assistant" }>
+
+/** A call as the shared chat logic reads it (#1064): the developer view draws it with the same row. */
+export function toolRec(part: SessionMessageAssistantTool): ToolPartRec {
+  return {
+    type: "tool",
+    id: part.id,
+    name: part.name,
+    state: {
+      status: part.state.status,
+      ...("input" in part.state ? { input: part.state.input } : {}),
+      ...("content" in part.state && part.state.content ? { content: part.state.content } : {}),
+      ...("error" in part.state ? { error: part.state.error } : {}),
+      ...("metadata" in part.state && part.state.metadata ? { metadata: part.state.metadata } : {}),
+    },
+    time: part.time,
+  }
+}
 
 /** What is still being written: the last text or reasoning of an answer that has not ended. */
 function parts(message: SessionMessageAssistant, live: boolean): PartRec[] {
@@ -25,19 +47,7 @@ function parts(message: SessionMessageAssistant, live: boolean): PartRec[] {
         ...(part.time ? { time: part.time } : {}),
         ...(streaming ? { streaming } : {}),
       }
-    return {
-      type: "tool",
-      id: part.id,
-      name: part.name,
-      state: {
-        status: part.state.status,
-        ...("input" in part.state ? { input: part.state.input } : {}),
-        ...("content" in part.state && part.state.content ? { content: part.state.content } : {}),
-        ...("error" in part.state ? { error: part.state.error } : {}),
-        ...("metadata" in part.state && part.state.metadata ? { metadata: part.state.metadata } : {}),
-      },
-      time: part.time,
-    }
+    return toolRec(part)
   })
 }
 

@@ -85,10 +85,11 @@ for (const appearance of LAYOUTS) {
     expect(crashed()).toBeNull()
   })
 
-  test(`the field of the chats column opens the search (${name})`, async () => {
+  // #1066: the search is a row of the sidebar's one menu.
+  test(`«Поиск» of the sidebar's menu opens the search (${name})`, async () => {
     const view = await mount(appearance)
-    const button = view.element.querySelector<HTMLButtonElement>(".ui-search-button")
-    // With the tabs in the titlebar there is no chats column: the shortcut is the way in.
+    const button = view.element.querySelector<HTMLButtonElement>('[data-action="buff-search-open"]')
+    // With the tabs in the titlebar there is no sidebar: the shortcut is the way in.
     if (appearance.tabLayout === "horizontal") return expect(button).toBeNull()
     expect(button).not.toBeNull()
     act(() => button?.click())
@@ -110,4 +111,30 @@ test("on the Projects page and on a new chat the search opens as well", async ()
     mounted.unmount = undefined
     mounted.core = undefined
   }
+})
+
+// #1066: one sidebar for the web, the window and the phone — its menu in the shared order, the view
+// of the chats as a switch, no «Главная» and no self-setup section.
+test("the sidebar lists the one menu in its order, with the chats' view switch under it", async () => {
+  const view = await mount({ layout: "developer", tabLayout: "vertical" })
+  const side = view.element.querySelector('[data-slot="vertical-tabs-sidebar"]')!
+  expect([...side.querySelectorAll<HTMLElement>("nav [data-action]")].map((row) => row.dataset.action)).toEqual([
+    "buff-search-open",
+    "buff-automations-open",
+    "buff-workflows-open",
+    "buff-phone-open",
+    "buff-settings-open",
+    "vertical-tabs-new-session",
+  ])
+  expect(side.querySelector('[data-action="buff-brand-new-chat"]')).not.toBeNull()
+  expect(side.querySelector('[data-action="buff-sidebar-fold"]')).not.toBeNull()
+  expect(side.querySelector('[data-action="vertical-tabs-home"]')).toBeNull()
+  expect(side.querySelector('[data-component="buff-sessions-setup"]')).toBeNull()
+  const pressed = () =>
+    [...side.querySelectorAll<HTMLElement>(".ui-segmented__item")].map((item) => item.getAttribute("aria-pressed"))
+  expect(pressed()).toEqual(["true", "false"])
+  act(() => side.querySelectorAll<HTMLElement>(".ui-segmented__item")[1]?.click())
+  await settle()
+  expect(pressed()).toEqual(["false", "true"])
+  expect(crashed()).toBeNull()
 })

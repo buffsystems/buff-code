@@ -7,31 +7,45 @@
 
 import {
   Button,
+  ChatRow,
   Dialog,
   DialogBody,
   DialogFooter,
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Field,
   IconButton,
   Input,
+  Segmented,
+  SidebarDate,
+  SidebarGroup,
+  SidebarSection,
+  Tooltip,
 } from "@buff/ui/react"
+import { changedWords, sidebarLists, type ChatState, type ChatsView } from "@buff/ui/sidebar"
+import { pathKey } from "@opencode/app/react-reuse/path-key"
+import { useCore } from "../../react/core"
+import { displayName, homeProjectForSession, type HomeProject } from "../../home/model"
+import { useMachineProjects, type MachineHome } from "../../home/machine-projects"
+import { openHomeProjects, setHomeSelection } from "../../home/selection"
+import { useDirectoryPicker } from "../directory-picker/picker"
+import { useNavigate } from "../../router/router"
 import { loadHomeSessionIndex, mergeHomeSessionIndex } from "@opencode/app/react-reuse/home-session-index"
 import { sessionLabel } from "@opencode/app/react-reuse/session-title"
 import { BuffMobile } from "@opencode/schema/buff-mobile"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import type { SessionInfo } from "@opencode/client/promise"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { followDeletions } from "./deletions"
-import { lastMessageLabel, sessionRows, unviewed, type Row } from "./rows"
+import { sessionRows, unviewed, type Row } from "./rows"
 import { sessionStatus } from "./status"
 import { followUnknown } from "./live"
 import { ScheduledSection } from "./scheduled"
-import { SessionStatusIcon } from "./status-icon"
-import { followSetupOpened, openSetupSession } from "./setup"
-import { ChatSearchButton } from "./chat-search"
-import { Plus, Smartphone } from "lucide-react"
+import { followSetupOpened } from "./setup"
+import { Ellipsis, Folder, FolderOpen, Info, Plus, Trash2 } from "lucide-react"
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { serverKey, type Server } from "../../core/servers"
 import { useDialog } from "../../dialog/dialogs"
@@ -97,9 +111,24 @@ function ServerSessionList(props: { server: Server; current?: string }) {
     [index.data, live, i18n],
   )
   useMarkViewed(props.server, props.current ? live[props.current] : undefined)
-  const sections = BuffSessionMarks.sections(rows, marks, Date.now(), "", true)
-  // #1031: Scheduled sits under the pinned (and the setup section), above the groups and the recent.
-  const scheduledAt = sections.filter((section) => section.kind === "setup" || section.kind === "pinned").length
+  // #1066: how the chats are shown — the projects over the chats outside them, or every chat in
+  // one list; the choice is kept.
+  const [view, setView] = useChatsView()
+  const machine = useMachineProjects(props.server)
+  const owner = useMemo(() => ownerOf(machine.list, machine.home), [machine.list, machine.home])
+  // A self-setup chat is a chat like any other now: it stands in its project or among the recents.
+  const listed = useMemo(
+    () =>
+      rows
+        .filter((row) => view === "recents" || owner(row.session) === "home" || owner(row.session) === undefined)
+        .map((row) => (row.setup ? { ...row, setup: false } : row)),
+    [rows, view, owner],
+  )
+  const sections = BuffSessionMarks.sections(listed, marks, Date.now()).filter(
+    (section) => section.kind !== "setup" && (section.kind === "group" || section.items.length > 0),
+  )
+  // Scheduled sits under the pinned, above the groups and the days.
+  const scheduledAt = sections.filter((section) => section.kind === "pinned").length
   const archived = BuffSessionMarks.archive(rows, marks)
   const openSession = useOpenSession(props.server)
   const latest = useRef({ refresh: index.refetch, show: openSession })
@@ -117,22 +146,37 @@ function ServerSessionList(props: { server: Server; current?: string }) {
     return () => stop.abort()
   }, [connected, props.server])
   return (
-    <div data-component="buff-sessions" className="mt-4 flex min-h-0 flex-1 flex-col gap-2">
-      <div data-action="buff-search-open" className="flex shrink-0 flex-col gap-1.5 px-1">
-        <ChatSearchButton server={props.server} />
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pe-1">
+    <div data-component="buff-sessions" className="flex flex-col gap-2">
+      <SidebarSection inset>
+        <Segmented
+          className="ui-segmented--track"
+          label={i18n.buff.t("How the chats are shown")}
+          value={view}
+          onChange={setView}
+          options={[
+            { id: "projects", label: i18n.buff.t("Projects") },
+            { id: "recents", label: i18n.buff.t("Recents") },
+          ]}
+        />
+      </SidebarSection>
+      {sidebarLists(view).includes("projects") && (
+        <ProjectsTree
+          server={props.server}
+          projects={machine.list}
+          rows={rows}
+          owner={owner}
+          marks={marks}
+          current={props.current}
+        />
+      )}
+      <SidebarGroup title={i18n.buff.t("Chats")}>
         {sections.map((section, at) => (
           <Fragment key={section.key}>
             {at === scheduledAt && <ScheduledSection server={props.server} />}
-            <div data-section={section.key} className="flex flex-col gap-0.5">
-              <SectionTitle section={section} server={props.server} onOpen={openSession} />
+            <div data-section={section.key} role="group" className="ui-side-group__body">
+              <SectionTitle section={section} server={props.server} />
               {section.items.length === 0 ? (
-                <span className="ui-note px-1.5 text-xs">
-                  {section.kind === "setup"
-                    ? i18n.buff.t("Nothing connected yet — press + and ask to connect something.")
-                    : i18n.buff.t("Empty — add a chat from its menu.")}
-                </span>
+                <span className="ui-note px-2.5 text-xs">{i18n.buff.t("Empty — add a chat from its menu.")}</span>
               ) : (
                 section.items.map((row) => (
                   <SessionRow
@@ -148,26 +192,193 @@ function ServerSessionList(props: { server: Server; current?: string }) {
           </Fragment>
         ))}
         {scheduledAt === sections.length && <ScheduledSection server={props.server} />}
-        {sections.length === 0 && <span className="ui-note px-1.5 text-xs">{i18n.buff.t("No chats yet.")}</span>}
-        {archived.length > 0 && (
-          <div data-section="archive" className="flex flex-col gap-0.5">
-            <button
-              type="button"
-              data-action="buff-sessions-archive-toggle"
-              aria-expanded={archiveOpen}
-              className="ui-eyebrow px-1.5 text-start"
-              onClick={() => setArchiveOpen(!archiveOpen)}
-            >
-              {archiveOpen ? "▾" : "▸"} {i18n.buff.t("Archive · {count}", { count: archived.length })}
-            </button>
-            {archiveOpen &&
-              archived.map((row) => (
-                <SessionRow key={row.id} row={row} server={props.server} marks={marks} current={false} archived />
-              ))}
-          </div>
-        )}
-      </div>
+        {sections.length === 0 && <span className="ui-note px-2.5 text-xs">{i18n.buff.t("No chats yet.")}</span>}
+      </SidebarGroup>
+      {archived.length > 0 && (
+        <SidebarGroup
+          title={i18n.buff.t("Archive · {count}", { count: archived.length })}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+        >
+          {archived.map((row) => (
+            <SessionRow key={row.id} row={row} server={props.server} marks={marks} current={false} archived />
+          ))}
+        </SidebarGroup>
+      )}
     </div>
+  )
+}
+
+const VIEW_KEY = "buff.sidebar.view"
+
+/** The chats' view, kept between launches. */
+function useChatsView(): [ChatsView, (next: ChatsView) => void] {
+  const [view, setView] = useState<ChatsView>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "recents" ? "recents" : "projects"
+    } catch {
+      return "projects"
+    }
+  })
+  return [
+    view,
+    (next) => {
+      setView(next)
+      try {
+        localStorage.setItem(VIEW_KEY, next)
+      } catch {
+        // Not kept: the projects next time.
+      }
+    },
+  ]
+}
+
+/** Whose chat it is: a project's folder, `home` for the chats outside projects, or unknown. */
+function ownerOf(projects: readonly HomeProject[], home: MachineHome | undefined) {
+  return (session: SessionInfo): string | undefined =>
+    home && (session.projectID === home.id || pathKey(session.location.directory) === pathKey(home.directory))
+      ? "home"
+      : homeProjectForSession(session, projects)?.worktree
+}
+
+/**
+ * The machine's projects in the sidebar (#1066), as the web and the phone list them: a press opens
+ * a project's chats and the next one folds them; «+» starts a chat in its folder; «⋯» leads to its
+ * page («Подробнее») and takes it off the list («Удалить»).
+ */
+function ProjectsTree(props: {
+  server: Server
+  projects: readonly HomeProject[]
+  rows: readonly Row[]
+  owner: (session: SessionInfo) => string | undefined
+  marks: BuffSessionMarks.State
+  current?: string
+}) {
+  const i18n = useI18n()
+  const { t } = i18n.buff
+  const core = useCore()
+  const navigate = useNavigate()
+  const tabs = useTabs()
+  const pickDirectory = useDirectoryPicker()
+  const conn = useServers().find((item) => serverKey(item) === props.server.key)
+  const mine = props.rows.find((row) => row.id === props.current)
+  const home = mine ? props.owner(mine.session) : undefined
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  // The project of the chat on screen is open, so the chat is in sight.
+  useEffect(() => {
+    if (home && home !== "home") setOpened((was) => (was.has(home) ? was : new Set([...was, home])))
+  }, [home])
+  const hidden = BuffSessionMarks.archive(props.rows, props.marks)
+  const gone = new Set(hidden.map((row) => row.id))
+  const scope = core.scope(props.server.key)
+  return (
+    <SidebarGroup
+      title={t("Projects")}
+      action={
+        <Tooltip content={t("Add a project")}>
+          <IconButton
+            icon={Plus}
+            size="sm"
+            data-action="buff-projects-add"
+            aria-label={t("Add a project")}
+            disabled={!conn}
+            onClick={() => {
+              if (!conn) return
+              void pickDirectory(conn, { multiple: true }).then((directories) => {
+                if (directories.length > 0) openHomeProjects(core, conn, directories)
+              })
+            }}
+          />
+        </Tooltip>
+      }
+    >
+      {props.projects.length === 0 && <span className="ui-note px-2.5 text-xs">{t("No projects yet.")}</span>}
+      {props.projects.map((project) => {
+        const name = displayName(project)
+        const open = opened.has(project.worktree)
+        const chats = props.rows
+          .filter((row) => !gone.has(row.id) && props.owner(row.session) === project.worktree)
+          .toSorted((a, b) => b.updated - a.updated)
+        return (
+          <SidebarGroup
+            key={project.worktree}
+            nested
+            title={name}
+            icon={open ? <FolderOpen aria-hidden /> : <Folder aria-hidden />}
+            open={open}
+            onOpenChange={(next) =>
+              setOpened((was) => {
+                const set = new Set(was)
+                if (next) set.add(project.worktree)
+                else set.delete(project.worktree)
+                return set
+              })
+            }
+            action={
+              <>
+                <Tooltip content={t("New chat in the project")}>
+                  <IconButton
+                    icon={Plus}
+                    size="sm"
+                    data-action="buff-project-new-chat"
+                    aria-label={`${t("New chat in the project")}: ${name}`}
+                    onClick={() => {
+                      const draft = tabs.newDraft({ server: tabServer(props.server.key), directory: project.worktree })
+                      tabs.select(draft)
+                    }}
+                  />
+                </Tooltip>
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton
+                      icon={Ellipsis}
+                      size="sm"
+                      data-action="buff-project-actions"
+                      aria-label={`${t("Project actions")}: ${name}`}
+                    />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem
+                      data-action="buff-project-details"
+                      onSelect={() => {
+                        core.serverState.projects(scope).open(project.worktree)
+                        setHomeSelection(core, { server: props.server.key, directory: project.worktree })
+                        navigate("/")
+                      }}
+                    >
+                      <Info aria-hidden />
+                      {t("More about the project")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      data-action="buff-project-remove"
+                      onSelect={() => core.serverState.projects(scope).close(project.worktree)}
+                    >
+                      <Trash2 aria-hidden />
+                      {t("Remove")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            }
+          >
+            {chats.length === 0 ? (
+              <span className="ui-note px-2.5 text-xs">{t("No chats yet.")}</span>
+            ) : (
+              chats.map((row) => (
+                <SessionRow
+                  key={row.id}
+                  row={row}
+                  server={props.server}
+                  marks={props.marks}
+                  current={row.id === props.current}
+                />
+              ))
+            )}
+          </SidebarGroup>
+        )
+      })}
+    </SidebarGroup>
   )
 }
 
@@ -211,6 +422,17 @@ function useOpenSession(server: Server) {
   }
 }
 
+/** A chat's state as the shared icon shows it. */
+const STATE: Record<BuffSessionMarks.StatusKind, ChatState> = {
+  running: "running",
+  permission: "waiting",
+  question: "waiting",
+  failed: "error",
+  unread: "unread",
+  stopped: "done",
+  done: "done",
+}
+
 function SessionRow(props: {
   row: Row
   server: Server
@@ -235,6 +457,7 @@ function SessionRow(props: {
   // Buff (#640): a session started on a phone is marked with it.
   const phone = BuffMobile.phoneOrigin(props.row.session.metadata)
   const pinned = props.marks.pinned.includes(id)
+  const state = status ? STATE[status.kind] : undefined
   const group = props.marks.membership[id]
   const open = () => openSession(props.row.session)
   const rename = (title: string) =>
@@ -320,48 +543,37 @@ function SessionRow(props: {
       }
     >
       {(trigger) => (
-        <button
+        // #1066: the one row of every client — the state as the icon before the name, when the chat
+        // last changed at its end.
+        <ChatRow
           {...trigger}
-          type="button"
           data-component="buff-sessions-row"
           data-session={id}
           data-current={props.current}
           data-status={status?.kind}
-          title={status ? i18n.buff.t(status.label) : undefined}
-          className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-start hover:bg-accent data-[current=true]:bg-accent"
-          onClick={open}
+          title={props.row.title}
+          current={props.current}
+          {...(state ? { state } : {})}
+          {...(state && state !== "done" && status ? { stateLabel: i18n.buff.t(status.label) } : {})}
+          // Buff (#640): a chat started on a phone says so under its name.
+          {...(phone
+            ? { hint: i18n.buff.t("Started on the phone") + (phone.device ? ` · ${phone.device}` : "") }
+            : {})}
+          time={changedWords(props.row.updated, Date.now(), i18n.locale === "ru" ? "ru" : "en")}
         >
-          <SessionStatusIcon status={status} />
-          <span className="min-w-0 flex-1 truncate text-[13px] leading-4">{props.row.title}</span>
-          {phone && (
-            <span
-              data-origin="phone"
-              title={i18n.buff.t("Started on the phone") + (phone.device ? ` · ${phone.device}` : "")}
-              className="shrink-0 text-muted-foreground"
-            >
-              <Smartphone size={11} aria-hidden />
-            </span>
-          )}
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {lastMessageLabel(props.row.updated, Date.now(), i18n.intl)}
-          </span>
-        </button>
+          <button type="button" onClick={open} />
+        </ChatRow>
       )}
     </ContextMenu>
   )
 }
 
-function SectionTitle(props: {
-  section: BuffSessionMarks.Section<Row>
-  server: Server
-  onOpen: (session: SessionInfo) => void
-}) {
+function SectionTitle(props: { section: BuffSessionMarks.Section<Row>; server: Server }) {
   const i18n = useI18n()
   const dialog = useDialog()
   const change = useMarkChange(props.server)
   const group = props.section.group
-  if (props.section.kind === "setup") return <SetupTitle server={props.server} onOpen={props.onOpen} />
-  if (!group) return <span className="ui-eyebrow px-1.5">{i18n.buff.t(props.section.title)}</span>
+  if (!group) return <SidebarDate>{i18n.buff.t(props.section.title)}</SidebarDate>
   return (
     <ContextMenu
       content={
@@ -398,29 +610,6 @@ function SectionTitle(props: {
         </span>
       )}
     </ContextMenu>
-  )
-}
-
-/** The Setup section's heading (#775/#860): its «+» opens a new setup session. */
-function SetupTitle(props: { server: Server; onOpen: (session: SessionInfo) => void }) {
-  const i18n = useI18n()
-  const t = i18n.buff.t
-  const add = () =>
-    openSetupSession(props.server.api(), props.onOpen).catch((error: unknown) =>
-      showToast({ title: t("Self-setup"), description: formatServerError(error, undefined, t("Could not open.")) }),
-    )
-  return (
-    <span data-component="buff-sessions-setup" className="ui-eyebrow flex items-center justify-between px-1.5">
-      {t("Self-setup")}
-      <IconButton
-        data-action="buff-setup-new"
-        icon={Plus}
-        size="xs"
-        title={t("New self-setup")}
-        aria-label={t("New self-setup")}
-        onClick={() => void add()}
-      />
-    </span>
   )
 }
 

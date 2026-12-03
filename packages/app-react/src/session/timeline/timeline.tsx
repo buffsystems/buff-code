@@ -37,7 +37,7 @@ import { ReadImageContext } from "./markdown/image-preview"
 import type { ReadMarkdownImage } from "./markdown/images"
 import { ScrollView } from "./scroll-view"
 import { createTimelineSearch, publishSearch, type TimelineSearch } from "./search"
-import { Button, Kbd } from "@buff/ui/react"
+import { Button, Kbd, WorkingMark } from "@buff/ui/react"
 import { useCommandRegistration, useCommands } from "../../commands/provider"
 import { formatKeybindParts, type KeyLabel } from "../../commands/keybind"
 import { useHistory } from "../../router/router"
@@ -549,7 +549,8 @@ function Working(props: { centered: boolean }) {
     return (
       <div className={`timeline-row ${props.centered ? "timeline-row--centered" : ""}`}>
         <div className="timeline-working timeline-inset">
-          <div data-component="session-preparing-status" role="status">
+          <div data-component="session-preparing-status" role="status" className="flex items-center gap-2">
+            <WorkingMark size={16} />
             <Shimmer text={timeline.preparing} active />
           </div>
         </div>
@@ -562,7 +563,9 @@ function Working(props: { centered: boolean }) {
     <div className={`timeline-row ${props.centered ? "timeline-row--centered" : ""}`}>
       <div className="timeline-working timeline-inset">
         {shown && (
-          <div data-component="session-working" role="status">
+          <div data-component="session-working" role="status" className="flex items-center gap-2">
+            {/* #1065: work under way is marked as on the web and the phone — the breathing brain. */}
+            <WorkingMark size={16} />
             <Shimmer text={i18n.t("session.timeline.working")} active />
           </div>
         )}

@@ -778,17 +778,18 @@ describe("current session timeline rows", () => {
       row._tag === "AssistantPart" ? [row.group] : [],
     )
 
-    expect(groups.map((group) => group.type)).toEqual(["context", "part", "context"])
-    expect(groups[0]?.type === "context" ? groups[0].refs.map((ref) => ref.partID) : []).toEqual([
-      "tool_0",
-      "tool_1",
+    // #1056: a helper's call is a card of its own between the steps before it and after it.
+    expect(groups.map((group) => group.type)).toEqual(["context", "part", "context", "part", "context"])
+    expect(groups[0]?.type === "context" ? groups[0].refs.map((ref) => ref.partID) : []).toEqual(["tool_0"])
+    expect(groups[1]).toMatchObject({ ref: { partID: "tool_1" } })
+    expect(groups[2]?.type === "context" ? groups[2].refs.map((ref) => ref.partID) : []).toEqual([
       "tool_2",
       "tool_3",
       "tool_4",
       "tool_5",
       "tool_6",
     ])
-    expect(groups[2]?.type === "context" ? groups[2].refs.map((ref) => ref.partID) : []).toEqual(["tool_after_text"])
+    expect(groups[4]?.type === "context" ? groups[4].refs.map((ref) => ref.partID) : []).toEqual(["tool_after_text"])
   })
 
   test.each([
@@ -827,7 +828,8 @@ describe("current session timeline rows", () => {
     expect(rows.flatMap((row) => (row._tag === "AssistantPart" ? [row.group.type] : []))).toEqual([...types])
   })
 
-  test.each(["shell", "execute", "subagent"])("keeps %s in an existing group throughout execution", (name) => {
+  // A helper's call is never in a group (#1056): its card stands between the work around it.
+  test.each(["shell", "execute"])("keeps %s in an existing group throughout execution", (name) => {
     const initial = createTimelineProjection({
       sessionMessages: storyDocument([storyTool("earlier", "read", "completed", {})]).messages,
       status: { type: "busy" },
@@ -872,7 +874,7 @@ describe("current session timeline rows", () => {
   test.each([
     { name: "shell", expanded: true, types: ["context", "part"] },
     { name: "execute", expanded: true, types: ["context", "part"] },
-    { name: "subagent", expanded: true, types: ["context"] },
+    { name: "subagent", expanded: true, types: ["context", "part"] },
     { name: "shell", separator: "text", types: ["context", "part", "part"] },
     { name: "shell", separator: "reasoning", showReasoning: true, types: ["context"] },
     { name: "shell", separator: "reasoning", showReasoning: false, types: ["context"] },

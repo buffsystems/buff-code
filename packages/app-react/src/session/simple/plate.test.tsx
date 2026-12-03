@@ -42,17 +42,28 @@ function draw(content: Parameters<typeof messages>[0], locale: "ru" | "en" = "ru
   return page
 }
 
-test("a working session's plate is the model's latest sentence, the clock and the call under it", () => {
+// #1064: what the model said on its way is read as text; the line at work is the call in words.
+test("a working session is drawn in its order: its words as text, the call at work as the line, the turn's clock", () => {
   const page = draw([
     { type: "text", text: "Список получен. Читаю партиями." },
     call("t1", "completed"),
     { type: "text", text: "**Партия 4** готова. Читаю 17–18 ноября." },
     call("t2", "running"),
   ])
+  // Two texts of the model stand in the transcript as messages (their Markdown is drawn later).
+  expect(page.querySelectorAll(".ui-msg--assistant").length).toBe(2)
+  // The part that is over: its time and its pills; the part at work: the breathing brain.
+  const lines = [...page.querySelectorAll(".ui-activity__line")]
+  expect(lines.length).toBe(2)
+  expect([...lines[0]!.querySelectorAll(".ui-badge")].map((badge) => badge.textContent)).toEqual([
+    "1 шаг",
+    "1 действие",
+  ])
   const line = page.querySelector(".ui-activity--running .ui-activity__line")!
-  expect(line.querySelector(".ui-activity__label")!.textContent).toBe("Партия 4 готова. Читаю 17–18 ноября.")
+  expect(line).toBe(lines[1]!)
+  expect(line.querySelector(".ui-working-mark")).toBeTruthy()
+  expect(line.querySelector(".ui-activity__label")!.textContent).toBe("Выполняет python3 read.py t2")
   expect(line.querySelector(".ui-activity__meta")!.textContent).toBe("0:42")
-  expect(page.querySelector(".ui-activity__live")!.textContent).toBe("2 шагаВыполняет командуpython3 read.py t2")
   expect(page.textContent).not.toMatch(/думает/i)
 })
 

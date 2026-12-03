@@ -85,6 +85,10 @@
   .tool-files__item + .tool-files__item {
     margin-top: -1px;
   }
+  /* #1057: a helper card's head sticks under the chat's title bar, as a file's header does. */
+  .tool-helper {
+    --ui-helper-top: var(--sticky-accordion-top, 0px);
+  }
   .tool-files__header {
     position: sticky;
     top: var(--sticky-accordion-top, 0px);

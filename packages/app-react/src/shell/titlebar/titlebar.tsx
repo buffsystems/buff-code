@@ -5,7 +5,7 @@
 // native controls.
 
 import { IconButton } from "@buff/ui/react"
-import { House, Plus } from "lucide-react"
+import { House, PanelLeft, Plus } from "lucide-react"
 import { useI18n } from "../../i18n/provider"
 import { useNavigate, useRoute } from "../../router/router"
 import { useShellActions } from "../actions"
@@ -17,7 +17,13 @@ import { titlebarStyle, useDesktopChrome } from "./chrome"
 import { MobileTabs } from "./mobile-tabs"
 import { TitlebarRightMount } from "./right-slot"
 
-export function Titlebar(props: { mobile: boolean; vertical: boolean; bottom?: boolean }) {
+export function Titlebar(props: {
+  mobile: boolean
+  vertical: boolean
+  bottom?: boolean
+  /** The sidebar is folded into this bar (#1066): the way to bring it back, always in sight. */
+  onExpand?: () => void
+}) {
   const i18n = useI18n()
   const navigate = useNavigate()
   const route = useRoute()
@@ -41,6 +47,15 @@ export function Titlebar(props: { mobile: boolean; vertical: boolean; bottom?: b
           <MobileTabs />
         ) : props.vertical ? null : (
           <>
+            {props.onExpand && (
+              <IconButton
+                icon={PanelLeft}
+                size="sm"
+                data-action="buff-sidebar-expand"
+                aria-label={i18n.t("command.sidebar.toggle")}
+                onClick={props.onExpand}
+              />
+            )}
             <IconButton
               icon={House}
               size="sm"

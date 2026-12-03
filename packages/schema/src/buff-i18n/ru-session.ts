@@ -503,4 +503,8 @@ export const session = {
   "The chat's connections could not be read. If this Buff Code has not been updated for long — update it.":
     "Не удалось прочитать подключения чата. Если этот Buff Code давно не обновлялся — обновите его.",
   "On its way — the agent gets it at its next step": "В пути — агент получит на следующем шаге",
+  "in the background": "в фоне",
+  "Helper is working": "помощник работает",
+  "Helper is done": "помощник закончил",
+  "Helper failed": "у помощника не получилось",
 } as const

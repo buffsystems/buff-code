@@ -13,7 +13,8 @@ import { ToolErrorCard } from "./common"
 import { EditTool, PatchTool, WriteTool } from "./file-tools"
 import { buffToolTitle, toolDisplayError, toolErrorCall, toolErrorSubtitle, webSearchProviderLabel } from "./info"
 import { useSessionDirectory } from "./session"
-import { ExecuteTool, ShellTool, SubagentTool } from "./shell-tools"
+import { ExecuteTool, ShellTool } from "./shell-tools"
+import { SubagentTool } from "./subagent-tool"
 import {
   GenericTool,
   GlobTool,

@@ -1,6 +1,8 @@
 // Grouped calls (#584): the "Used N …" stack of quiet calls, thoughts and notices, and the
 // stack of one turn's file changes — the Solid CurrentContextToolGroup and CurrentFileToolGroup.
 
+import { chatWords, partSteps, plural, span } from "@buff/ui/chat-logic"
+import { ActivitySummary, ChatHostProvider, StepRow, Thought } from "@buff/ui/react"
 import type { SessionMessageAssistantTool } from "@opencode/client/promise"
 import {
   currentToolError,
@@ -11,16 +13,15 @@ import {
 } from "@opencode/session-ui/current-tool-state"
 import { noticeGroupTitle } from "@opencode/session-ui/timeline/buff-notice"
 import { createTwoFilesPatch, diffLines } from "diff"
-import { useRef } from "react"
+import { ListChecks } from "lucide-react"
+import { useMemo, useRef } from "react"
 import { useI18n } from "../../../i18n/provider"
-import { BasicTool, Shimmer } from "../parts/basic-tool"
-import { AssistantReasoning } from "../parts/text"
+import { toolRec } from "../../simple/chat"
+import { Shimmer } from "../parts/basic-tool"
 import { ToolDisplay } from "./display"
 import { PatchTool } from "./file-tools"
-import { contextToolTrigger, isFileChangeTool, readImagePath, samePatchFile, skillToolName, toolTitle } from "./info"
-import { useSessionDirectory } from "./session"
+import { isFileChangeTool, readImagePath, samePatchFile, skillToolName, toolTitle } from "./info"
 import type { ContextGroupPart, ContextToolGroupProps, FileToolGroupProps } from "./types"
-import { WorkBadges } from "./work-badges"
 
 type Item = SessionMessageAssistantTool[] | Exclude<ContextGroupPart, SessionMessageAssistantTool>
 
@@ -91,7 +92,6 @@ function useLabel(parts: ContextGroupPart[]) {
 
 export function ContextToolGroup(props: ContextToolGroupProps) {
   const i18n = useI18n()
-  const directory = useSessionDirectory()
   const tools = props.parts.filter((part): part is SessionMessageAssistantTool => part.type === "tool")
   const busy = props.busy || tools.some(pending)
   const label = useLabel(props.parts)
@@ -107,55 +107,57 @@ export function ContextToolGroup(props: ContextToolGroupProps) {
     props.onOpenChange(open)
     props.onSizeChange?.()
   }
+  // The shared chat logic words the line: one wording in the window, on the web and the phone.
+  const locale = i18n.locale === "ru" ? ("ru" as const) : ("en" as const)
+  const host = useMemo(() => ({ t: chatWords(locale), locale }), [locale])
+  const took = busy ? undefined : groupTook(props.parts)
+  const line = busy
+    ? i18n.t("session.timeline.working")
+    : took !== undefined && label.title
+      ? host.t("act.worked", { time: span(took, host.t) })
+      : label.title
+        ? host.t("act.list")
+        : label.text
+  const counted =
+    props.work && label.count && label.title
+      ? [
+          plural("act.rounds", props.work.steps, host.t, locale),
+          plural("act.actions", props.work.calls, host.t, locale),
+        ]
+      : undefined
   return (
     <div data-component="collapsed-tool-group" data-timeline-part-ids={props.parts.map((part) => part.id).join(",")}>
-      <BasicTool
-        status={busy ? "running" : "completed"}
-        compact
-        hasContent
-        allowOpenWhilePending
-        open={props.open}
-        onOpenChange={change}
-        trigger={
-          <div data-component="context-tool-group-trigger" aria-label={label.text}>
-            <span data-slot="context-tool-group-title">
-              {(label.before || label.count || label.between) && (
-                <span data-slot="context-tool-group-usage">
-                  {label.before && (
-                    <span data-slot="context-tool-group-prefix">
-                      {label.before}
-                      {label.title ? " " : ""}
-                    </span>
-                  )}
-                  {label.count &&
-                    (props.work ? (
-                      <WorkBadges work={props.work} />
-                    ) : (
-                      <span data-slot="context-tool-group-count">{label.count} </span>
-                    ))}
-                  {label.between && <span data-slot="context-tool-group-prefix">{label.between} </span>}
-                </span>
-              )}
-              {label.title && <span data-slot="basic-tool-tool-title">{label.title}</span>}
-              {label.after && <span data-slot="context-tool-group-prefix">{label.after}</span>}
-            </span>
-          </div>
-        }
-      >
-        <div data-component="context-tool-group-list" className="tool-group-list">
+      {/* #1064: a group of work is the design system's own line — the mark of work or the
+          check-list, its time, the model's rounds and its actions as pills, the kinds of the
+          actions — the same line the web and the phone draw. */}
+      <ChatHostProvider host={host}>
+        <ActivitySummary
+          state={busy ? "running" : "done"}
+          icon={ListChecks}
+          label={line}
+          {...(counted ? { badges: counted } : {})}
+          {...(label.title ? { kinds: groupKinds(props.parts, host.t as (key: string) => string, label.title) } : {})}
+          open={props.open}
+          onOpenChange={change}
+        >
+        <div data-component="context-tool-group-list" className="tool-group-list ui-steps">
           {items.map((item, index) => {
             if (!Array.isArray(item)) {
               if (item.type === "reasoning")
                 return (
                   <div key={item.id} data-slot="context-tool-group-item">
-                    <AssistantReasoning
-                      id={item.id}
-                      content={item}
-                      streaming={item.streaming ?? false}
-                      defaultOpen={props.reasoningDefaultOpen}
-                      open={props.reasoningOpen?.(item.id)}
-                      onOpenChange={(open) => props.onReasoningOpenChange?.(item.id, open)}
-                      onContentRendered={props.onSizeChange}
+                    <Thought
+                      thought={{
+                        kind: "thought",
+                        id: item.id,
+                        message: "",
+                        text: item.text,
+                        ...(item.time?.completed !== undefined
+                          ? { ms: Math.max(0, item.time.completed - item.time.created) }
+                          : {}),
+                        ...(item.streaming ? { streaming: true } : {}),
+                      }}
+                      density={props.reasoningDefaultOpen ? "thinking" : "normal"}
                     />
                   </div>
                 )
@@ -167,42 +169,22 @@ export function ContextToolGroup(props: ContextToolGroupProps) {
             }
             const tool = item[0]!
             const key = `${tool.id}:${index}`
+            // Calls the shared chat logic words are drawn by its row (#1064): the same step on the
+            // web, the phone and here — its kind's icon, what was done, how long, how it ended.
             if (
-              tool.state.status !== "error" &&
-              ["read", "glob", "grep", "list"].includes(tool.name) &&
+              STEP_TOOLS.has(tool.name) &&
               !(tool.name === "read" && readImagePath(currentToolInput(tool))) &&
               !currentToolHasLoadedFiles(tool)
             ) {
-              const trigger = contextToolTrigger(tool, i18n, directory)
-              return (
-                <div key={key} data-slot="context-tool-group-item">
-                  <div data-component="tool-trigger" className="tool-context-row">
-                    <div data-slot="basic-tool-tool-trigger-content">
-                      <div data-slot="basic-tool-tool-info">
-                        <div data-slot="basic-tool-tool-info-structured">
-                          <div data-slot="basic-tool-tool-info-main">
-                            <span data-slot="basic-tool-tool-title">
-                              <Shimmer text={trigger.title} active={pending(tool)} />
-                            </span>
-                            {trigger.subtitle && <span data-slot="basic-tool-tool-subtitle">{trigger.subtitle}</span>}
-                            {trigger.args.map((arg) => (
-                              <span key={arg} data-slot="basic-tool-tool-arg">
-                                {arg}
-                              </span>
-                            ))}
-                          </div>
-                          {trigger.matches && (
-                            <>
-                              <span data-slot="context-tool-group-dot" className="tool-context-row__dot" />
-                              <span data-slot="context-tool-group-matches">{trigger.matches}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )
+              const steps = partSteps("", toolRec(tool))
+              if (steps.length > 0)
+                return (
+                  <ol key={key} data-slot="context-tool-group-item" className="ui-steps__list">
+                    {steps.map((step) => (
+                      <StepRow key={step.id} step={step} density="normal" />
+                    ))}
+                  </ol>
+                )
             }
             const skills = item.flatMap((entry) => {
               const name = skillToolName(currentToolInput(entry), currentToolMetadata(entry))
@@ -275,9 +257,33 @@ export function ContextToolGroup(props: ContextToolGroupProps) {
             )
           })}
         </div>
-      </BasicTool>
+        </ActivitySummary>
+      </ChatHostProvider>
     </div>
   )
+}
+
+/** The calls drawn by the shared step row; the rest keep the window's own, richer views. */
+const STEP_TOOLS = new Set(["read", "glob", "grep", "list", "shell", "bash", "webfetch", "websearch", "codesearch"])
+
+/** The kinds of the group's actions, named once each as every client names them. */
+function groupKinds(parts: ContextGroupPart[], t: (key: string) => string, fallback: string): string {
+  const kinds = parts.flatMap((part) => {
+    if (part.type === "shell") return [t("kind.shell")]
+    if (part.type !== "tool") return []
+    return partSteps("", toolRec(part)).map((step) => t(`kind.${step.family}`))
+  })
+  return [...new Set(kinds)].join(", ") || fallback
+}
+
+/** How long the group took: from its first part's start to its last one's end, where timed. */
+function groupTook(parts: ContextGroupPart[]): number | undefined {
+  const times = parts.flatMap((part) =>
+    (part.type === "tool" || part.type === "reasoning") && part.time ? [part.time] : [],
+  )
+  const ends = times.flatMap((time) => (time.completed !== undefined ? [time.completed] : []))
+  if (times.length === 0 || ends.length === 0) return undefined
+  return Math.max(0, Math.max(...ends) - Math.min(...times.map((time) => time.created)))
 }
 
 type FileEntry = { key: string; toolID: string; value: unknown }

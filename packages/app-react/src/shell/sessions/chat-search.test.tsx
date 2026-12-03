@@ -8,7 +8,7 @@ import { DialogProvider, useDialog } from "../../dialog/dialogs"
 import { english } from "../../i18n/i18n"
 import { I18nProvider } from "../../i18n/provider"
 import { render, settle } from "../../test/render"
-import { ChatSearchField, ChatSearchView, useChatSearchShortcut } from "./chat-search"
+import { ChatSearchView, useChatSearchShortcut } from "./chat-search"
 
 const storage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }
 const NOW = Date.now()
@@ -46,7 +46,12 @@ function mount() {
         />
       ))
     useChatSearchShortcut(open)
-    return <ChatSearchField onOpen={open} />
+    // The way in beside the shortcut: the sidebar's «Поиск» row runs the same opener (#1066).
+    return (
+      <button type="button" className="ui-search-button" onClick={open}>
+        Search
+      </button>
+    )
   }
   const view = render(
     <I18nProvider storage={storage} initial={{ locale: "en", dictionary: english }}>
@@ -76,7 +81,7 @@ const answered = async () => {
   await settle()
 }
 
-test("the field-shaped button opens the search: a new chat, then the recent chats and the projects", async () => {
+test("a press on the way in opens the search: a new chat, then the recent chats and the projects", async () => {
   const { view } = mount()
   const button = view.element.querySelector<HTMLButtonElement>(".ui-search-button")
   expect(button?.textContent).toContain("Search")
