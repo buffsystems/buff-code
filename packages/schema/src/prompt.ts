@@ -18,8 +18,12 @@ export const FileSource = Schema.Union([
   .annotate({ identifier: "Prompt.FileSource" })
 export type FileSource = typeof FileSource.Type
 
+// Whole 4-char groups + an optional padded tail — the same set as /^(?:[A-Za-z0-9+/]{4})*(?:…==|…=)?$/,
+// but the body is taken 64 characters per group step: the per-group repetition cost ~0.3 s per check
+// on a 4 MB attachment, and every decode of a message runs it (#1081). One pattern keeps the schema
+// portable to the generated client (a custom filter is not).
 export const Base64 = Schema.String.check(
-  Schema.isPattern(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
+  Schema.isPattern(/^(?:[A-Za-z0-9+/]{64})*(?:[A-Za-z0-9+/]{4}){0,15}(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
 ).annotate({ identifier: "Prompt.Base64" })
 export type Base64 = typeof Base64.Type
 

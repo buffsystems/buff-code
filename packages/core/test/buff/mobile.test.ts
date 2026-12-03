@@ -599,6 +599,41 @@ describe("api", () => {
     expect(plain).toEqual({ type: "assistant", id: "m2", content: [{ type: "text", text: long }] })
   })
 
+  // #1078: a file the person attached rides in its message as base64 — megabytes, sent again on
+  // every (re)connect, so a slow link never caught up and the chat reconnected in a loop. The
+  // timeline names the file (name, type, size) without its bytes and says they are held back; the
+  // client asks for the message whole (session.message) when it shows or opens the file.
+  test("an attached file comes without its bytes, named and sized; the whole message has them", async () => {
+    const data = Buffer.from("x".repeat(30_000)).toString("base64")
+    const user = {
+      type: "user",
+      id: "u1",
+      text: "Сверь отчёт",
+      files: [
+        { mime: "application/pdf", name: "отчёт.pdf", data },
+        { mime: "image/png", name: "схема.png", data: "iVBORw0KGgo=" },
+        { mention: true, mime: "text/plain", name: "a.ts" },
+      ],
+    }
+    const api = mobileApi(async (method, route) => {
+      if (route === "/api/session/s/message") return { data: [user] }
+      if (route === "/api/session/s/message/u1") return { data: user }
+      return { data: [] }
+    })
+    const got = (await api.run(record, "session.messages", { session: "s" })) as unknown as {
+      data: { files: Record<string, unknown>[] }[]
+    }
+    const [pdf, png, mention] = got.data[0]!.files
+    expect(pdf).toEqual({ mime: "application/pdf", name: "отчёт.pdf", size: 30_000, withheld: true })
+    expect(png).toEqual({ mime: "image/png", name: "схема.png", size: 8, withheld: true })
+    expect(mention).toEqual({ mention: true, mime: "text/plain", name: "a.ts" })
+    expect(JSON.stringify(got).length).toBeLessThan(1_000)
+    const whole = (await api.run(record, "session.message", { session: "s", message: "u1" })) as unknown as {
+      message: { files: { data?: string }[] }
+    }
+    expect(whole.message.files[0]!.data).toBe(data)
+  })
+
   // #937: a change is read line by line — a patch cut in the middle is not the change.
   test("changes reach the phone with their patches whole", async () => {
     const patch = "+строка\n".repeat(2_000)

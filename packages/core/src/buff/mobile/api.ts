@@ -201,8 +201,31 @@ const clip = (value: unknown): unknown => {
 
 const isTool = (part: unknown): boolean => (part as { type?: unknown } | null)?.type === "tool"
 
-/** Сообщение для ленты: вывод его инструментов — началом и с пометкой, остальное как есть. */
+/** Байты за текстом base64: три на каждые четыре знака, без добивки. */
+const base64Bytes = (data: string): number =>
+  Math.max(0, Math.floor((data.length * 3) / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0))
+
+// Файл, приложенный человеком, лежит в сообщении base64 — мегабайты, которые уходили в каждой
+// странице ленты и в каждом ответе на подписку: медленная связь не успевала и переподключалась по
+// кругу (#1078). В ленте у файла имя, тип и размер; байты — в целом сообщении (session.message).
+const withoutBytes = (files: unknown): unknown =>
+  Array.isArray(files)
+    ? files.map((file) => {
+        const f = file as { data?: unknown } | null
+        if (!f || typeof f.data !== "string") return file
+        const { data, ...rest } = f as { data: string } & Record<string, unknown>
+        return { ...rest, size: base64Bytes(data), withheld: true }
+      })
+    : files
+
+/** Сообщение для ленты: вывод его инструментов — началом и с пометкой, файлы — без байтов, остальное как есть. */
 const clipMessage = (message: unknown): unknown => {
+  const files = (message as { files?: unknown } | null)?.files
+  const held = files === undefined ? message : { ...(message as object), files: withoutBytes(files) }
+  return clipContent(held)
+}
+
+const clipContent = (message: unknown): unknown => {
   const content = (message as { content?: unknown } | null)?.content
   if (!Array.isArray(content)) return message
   const parts = content.map((part) => {
