@@ -23,6 +23,7 @@ import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
 import { tempGlobalLayer } from "../fixture/global"
 import { imagePassthrough } from "../lib/image"
+import { textAttachmentDefault } from "../lib/text-attachment"
 
 const it = testEffect(PluginTestLayer)
 
@@ -265,7 +266,11 @@ describe("OpenAIPlugin", () => {
             webSocket: "session",
           })
         }).pipe(
-          Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(Layer.merge(tempGlobalLayer, imagePassthrough)))),
+          Effect.provide(
+            SessionModelRequest.layer.pipe(
+              Layer.provide(Layer.mergeAll(tempGlobalLayer, imagePassthrough, textAttachmentDefault)),
+            ),
+          ),
           Effect.provideService(SessionModelTransport.Service, transport),
         )
 

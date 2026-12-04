@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { Context, Effect, Layer, Stream } from "effect"
 import type { Scope } from "effect"
-import { RefusalError, type PairingView, type RelayConn, type Reply } from "@buff/mobile-protocol"
+import { RefusalError, type DeviceRecord, type PairingView, type RelayConn, type Reply } from "@buff/mobile-protocol"
 import { connect as natsConnect } from "nats.ws"
 import { Global } from "@opencode/util/global"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
@@ -171,6 +171,17 @@ function watchers(sent: ReturnType<typeof sentMessages>) {
 /** Как часто машина сверяет свой дом и его политику (#639): запрет доходит за минуту. */
 const HOME_MS = 60_000
 
+/** Кто отдаёт ждавшее сообщение (#1092): служба облачных машин, не сопряжённое устройство. */
+const DELIVERED: Omit<DeviceRecord, "display"> = {
+  peer: "cloud",
+  device: "cloud",
+  dh: "",
+  pairId: "",
+  created: 0,
+  login: "",
+  org: null,
+}
+
 const postJson = async (url: string, body: object) => {
   const res = await fetch(url, {
     method: "POST",
@@ -328,6 +339,15 @@ const make = Effect.gen(function* () {
     cancel: (offerId: string): void => need().cancel(offerId),
     revoke: (device: string): Promise<void> => need().revoke(device),
     rename: (device: string, display: string): Promise<void> => need().rename(device, display),
+    /**
+     * Сообщение, ждавшее облачную машину (#1092): служба облачных машин отдаёт его сюда, когда машина
+     * поднялась, с именем чата от бэкенда и устройством, с которого его отправили.
+     */
+    deliver: (id: string, display: string, args: Record<string, unknown>) => {
+      // Служба ещё не поднялась — сбой, не отказ: служба облачных машин повторит позже.
+      if (!api) return Promise.reject(new Error("mobile: deliver before the service booted"))
+      return api.deliver({ ...DELIVERED, display }, id, args)
+    },
     /** Служба ссылок (#816) подключается сюда: зритель и телефон достают её через агента машины. */
     shares: (bridge: ShareBridge | null): void => void (shares = bridge),
     /** Шлюз для службы ссылок: команда в имени машины (связь поднимается сама) и её состояние. */

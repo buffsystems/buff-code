@@ -19,6 +19,7 @@ import { HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
 import { testEffect } from "./lib/effect"
 import { PluginTestLayer } from "./plugin/fixture"
 import { tempGlobalLayer } from "./fixture/global"
+import { textAttachmentDefault } from "./lib/text-attachment"
 
 const it = testEffect(Layer.merge(PluginTestLayer, AppNodeBuilder.build(Image.node)))
 
@@ -58,7 +59,7 @@ describe("SessionModelRequest HTTP hooks", () => {
           seen.push({ hook: "response", kind: event.kind, agent: event.agent })
         }),
       )
-      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(tempGlobalLayer))))
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(Layer.merge(tempGlobalLayer, textAttachmentDefault)))))
 
       for (const kind of KINDS) {
         const prepared = yield* requests[kind]({
@@ -89,7 +90,7 @@ describe("SessionModelRequest HTTP hooks", () => {
     Effect.gen(function* () {
       const hooks = yield* PluginHooks.Service
       const seen: string[] = []
-      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(tempGlobalLayer))))
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(Layer.merge(tempGlobalLayer, textAttachmentDefault)))))
       const send = Effect.fnUntraced(function* () {
         const prepared = yield* requests.primary({ session, agent: Agent.ID.make("build"), model, system: [], messages: [] })
         const http = prepared.options.http
@@ -163,7 +164,7 @@ describe("SessionModelRequest HTTP hooks", () => {
         closeAll: Effect.void,
       })
       const requests = yield* SessionModelRequest.Service.pipe(
-        Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(tempGlobalLayer))),
+        Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(Layer.merge(tempGlobalLayer, textAttachmentDefault)))),
         Effect.provideService(SessionModelTransport.Service, websocketTransport),
       )
       const prepared = yield* requests.primary({

@@ -19,6 +19,7 @@ import { DateTime, Effect, Layer } from "effect"
 import { testEffect } from "./lib/effect"
 import { PluginTestLayer } from "./plugin/fixture"
 import { tempGlobalLayer } from "./fixture/global"
+import { textAttachmentDefault } from "./lib/text-attachment"
 
 const it = testEffect(Layer.merge(PluginTestLayer, AppNodeBuilder.build(Image.node)))
 
@@ -80,7 +81,7 @@ const bodyBytes = Effect.fnUntraced(function* (budget?: number) {
     yield* image.transform((editor) => editor.configure({ maxRequestBase64Bytes: budget }))
   }
   const requests = yield* SessionModelRequest.Service.pipe(
-    Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(tempGlobalLayer))),
+    Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(Layer.merge(tempGlobalLayer, textAttachmentDefault)))),
   )
   const prepared = yield* requests.primary({
     session,

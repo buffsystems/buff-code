@@ -93,6 +93,8 @@ export const phone = {
   "A wrong part of the file": "Неверный кусок файла",
   "The file is larger than 20 MB": "Файл больше 20 МБ",
   "No such model in this Buff Code": "Такой модели в этом Buff Code нет",
+  "This chat is not on this Buff Code": "Этого чата нет в этом Buff Code",
+  "A new chat's name must be a chat's name": "Имя нового чата должно быть именем чата",
   "No such agent in this Buff Code": "Такого агента в этом Buff Code нет",
   "A text or a file is required": "Нужен текст или файл",
   "Unknown delivery mode": "Неизвестный способ отправки",

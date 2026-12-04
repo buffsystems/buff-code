@@ -64,6 +64,7 @@ const EXTENSIONS: Record<string, string> = {
   "image/gif": "gif",
   "image/webp": "webp",
   "application/pdf": "pdf",
+  "text/plain": "txt",
 }
 
 /** Сколько байт имени файла остаётся после приставки по содержимому: с ней — далеко до 255 (NAME_MAX). */

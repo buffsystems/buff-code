@@ -1,6 +1,7 @@
 export * as SessionModelRequest from "./model-request.js"
 
 import {
+  type ContentPart,
   GenerationOptions,
   type GenerationOptionsFields,
   HttpOptions,
@@ -29,6 +30,7 @@ import { Global } from "@opencode/util/global"
 import path from "node:path"
 import { App } from "../app.js"
 import { Image } from "../image.js"
+import { TextAttachment } from "../text-attachment.js"
 import { Permission } from "../permission.js"
 import { PluginHooks } from "../plugin/hooks.js"
 import { QuestionTool } from "../tool/plugin/question.js"
@@ -151,6 +153,24 @@ export interface ReplaceOptions {
   readonly omitted?: SessionMediaFiles.Omitted
   /** Пути сохранённых файлов по `SessionMediaFiles.mediaKey`. */
   readonly saved?: ReadonlyMap<string, string>
+  /** До какого размера текстовое вложение уходит модели целиком (#1075); по умолчанию — движка. */
+  readonly textInlineMaxBytes?: number
+}
+
+/** Приложенный текст (#1075): целиком или путём и началом — по размеру, рядом с путём, где он сохранён. */
+const textPart = (part: Extract<ContentPart, { type: "media" }>, options: ReplaceOptions) => {
+  const description = (part.metadata as { description?: unknown } | undefined)?.description
+  return Message.text(
+    TextAttachment.forModel({
+      text: (typeof part.data === "string" ? Buffer.from(part.data, "base64") : Buffer.from(part.data)).toString(
+        "utf8",
+      ),
+      name: part.filename,
+      description: typeof description === "string" ? description : undefined,
+      saved: options.saved?.get(SessionMediaFiles.mediaKey(part.data)),
+      inlineMaxBytes: options.textInlineMaxBytes ?? TextAttachment.DEFAULT_INLINE_MAX_BYTES,
+    }),
+  )
 }
 
 export const unsupportedParts = (
@@ -163,6 +183,7 @@ export const unsupportedParts = (
       ...message,
       content: message.content.map((part) => {
         if (part.type === "media") {
+          if (part.mediaType === TextAttachment.MIME) return textPart(part, options)
           return replacement(part.mediaType, part.filename, part.data, capabilities, options) ?? part
         }
         if (part.type !== "tool-result" || part.result.type !== "content") return part
@@ -254,6 +275,7 @@ export const layer = Layer.effect(
     const app = yield* App.Metadata
     const global = yield* Global.Service
     const image = yield* Image.Service
+    const textAttachments = yield* TextAttachment.Service
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
     >(kind: SessionRequestKind, input: Input, shape: (draft: SessionRequest, tools: Definitions) => Effect.Effect<S>) {
@@ -298,6 +320,7 @@ export const layer = Layer.effect(
         Effect.orElseSucceed(() => new Map<string, string>()),
       )
       const pictures = yield* image.requestBudget
+      const textInlineMaxBytes = yield* textAttachments.inlineMaxBytes
       const base = LLM.request({
         model: model.model,
         http: {
@@ -314,7 +337,10 @@ export const layer = Layer.effect(
         // TODO: Persist cache lineage so nested forks reuse the root session's cache key.
         promptCacheKey: /^ses_[0-9a-f]{64}$/.test(root) ? root.slice(4) : root,
         system: shaped.system,
-        messages: boundImages(unsupportedParts(shaped.messages, model.capabilities, { omitted, saved }), pictures),
+        messages: boundImages(
+          unsupportedParts(shaped.messages, model.capabilities, { omitted, saved, textInlineMaxBytes }),
+          pictures,
+        ),
         tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
         toolChoice: input.toolChoice,
         generation: Object.keys(generation).length === 0 ? undefined : generation,
@@ -454,5 +480,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Global.node, Image.node],
+  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Global.node, Image.node, TextAttachment.node],
 })

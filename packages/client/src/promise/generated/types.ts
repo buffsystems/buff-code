@@ -2100,6 +2100,7 @@ export type ConfigEntry =
             max_base64_bytes?: number
             max_request_base64_bytes?: number
           }
+          text?: { inline_max_bytes?: number }
         }
         tool_output?: { max_lines?: number; max_bytes?: number }
         mcp?: {

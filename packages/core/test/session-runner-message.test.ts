@@ -339,7 +339,8 @@ Recent work
     })
   })
 
-  test("decodes inline text attachment content", () => {
+  // #1075: inline text goes on as a file; the model request saves it and decides whole or by path.
+  test("passes an inline text attachment on as a file", () => {
     const messages = toLLMMessages(
       [
         SessionMessage.User.make({
@@ -363,9 +364,10 @@ Recent work
     expect(messages[0]?.content).toMatchObject([
       { type: "text", text: "Review this file" },
       {
-        type: "text",
-        // #764: an inline attachment has no copy on disk — the model is told so and does not go looking for it.
-        text: "\n\nAttached file: inline.txt (its whole content is below; there is no copy of it on disk)\n\ninline content",
+        type: "media",
+        mediaType: "text/plain",
+        data: Buffer.from("inline content").toString("base64"),
+        filename: "inline.txt",
       },
     ])
   })

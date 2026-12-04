@@ -143,6 +143,12 @@ export interface MobileApi {
   run(record: DeviceRecord, op: string, args: unknown): Promise<Reply>
   /** Что телефону знать о сессии сейчас: последние сообщения, идёт ли ход, чего ждёт агент. */
   state(session: string): Promise<SessionState>
+  /**
+   * Новый чат под именем, которое дал бэкенд (#1092): сообщение ждало, пока облачная машина
+   * просыпалась, и пришло от службы облачных машин, а не от клиента. Повтор той же доставки
+   * ничего не создаёт и не отправляет второй раз.
+   */
+  deliver(record: DeviceRecord, id: string, args: Record<string, unknown>): Promise<{ session: { id: string }; existed: boolean }>
 }
 
 /** Сырые байты файла по петле (для `files.read`): тип и тело. */
@@ -654,6 +660,99 @@ export function mobileApi(
     return mapPage(page, (message) => explained(message, clipMessage(message)))
   }
 
+  // Файлы, которые бэкенд хранил, пока машина спала (#1092): уходят в сообщение как загрузки телефона.
+  const keptFiles = (args: Record<string, unknown>): Record<string, unknown> => {
+    if (!Array.isArray(args.files)) return args
+    const { files, ...rest } = args
+    const refs = (files as { name?: unknown; mime?: unknown; data?: unknown }[]).flatMap((f, i) => {
+      if (typeof f?.data !== "string") return []
+      const upload = `kept_${Date.now().toString(36)}_${i}_${Math.random().toString(36).slice(2, 8)}`
+      uploads.set(upload, {
+        name: typeof f.name === "string" ? f.name : "file",
+        mime: typeof f.mime === "string" ? f.mime : "application/octet-stream",
+        parts: [f.data],
+        of: 1,
+        at: Date.now(),
+      })
+      return [{ upload_id: upload }]
+    })
+    return { ...rest, attachments: refs }
+  }
+
+  // Новая сессия: проект и модель — только из списков машины; без проекта — в доме машины (#969).
+  // `id` — имя чата от бэкенда (#1092); его нет — имя даёт движок.
+  const newChat = async (args: Record<string, unknown>, record: DeviceRecord, id?: string) => {
+    // #1049: the phone names the home as a project («user»): on a cloud machine that is no project
+    // either — the chat gets a folder of its own.
+    const named = typeof args.project === "string" && args.project.trim()
+    const homeNamed = named && machine.cloud && named === (await home()).project
+    const p = named && !homeNamed ? await place(args) : await looseChat()
+    const wanted = str(args, "model")
+    const model = (await models(p.canonical)).find((m) => modelKey(m) === wanted)
+    if (!model) throw phoneRefusal("No such model in this Buff Code")
+    const agent = typeof args.agent === "string" && args.agent ? args.agent : undefined
+    if (agent && !(await agents(p.canonical)).some((a) => a.id === agent))
+      throw phoneRefusal("No such agent in this Buff Code")
+    // Режим разрешений и «план» — как у окна: правила сессии и агент plan (он важнее выбранного).
+    const mode = args.mode === "edit" || args.mode === "full" ? args.mode : "ask"
+    const plan = args.plan === true
+    const variant = variantOf(model, args.variant)
+    const created = data<{ id: string }>(
+      await call("POST", "/api/session", {
+        body: {
+          ...(id ? { id } : {}),
+          model: { id: model.modelID, providerID: model.providerID, ...(variant ? { variant } : {}) },
+          location: { directory: p.canonical },
+          // Чат веб-клиента (#969) — свой: вход подключения вернётся на веб, а не в приложение.
+          metadata: { origin: args.origin === "web" ? "web" : "phone", device: record.display },
+          permissions: BuffPermissionMode.rules(mode, plan),
+          ...(plan ? { agent: "plan" } : agent ? { agent } : {}),
+          // Окно контекста, если телефон его назвал (#835) — с самого начала сессии.
+          ...(contextLimit(args.context) ? { limit: contextLimit(args.context) } : {}),
+        },
+      }),
+    )
+    const text = typeof args.prompt === "string" ? args.prompt.trim() : ""
+    const files = filesOf(args)
+    if (text || files.length)
+      await call("POST", `/api/session/${created.id}/prompt`, {
+        body: { text, metadata: { source: "phone", ...clientOf(args) }, ...(files.length ? { files } : {}) },
+      })
+    return { session: created }
+  }
+
+  // Сообщение в чат; `extra` — метки, которые клиент поставить не может: команда бэкенда (#1092).
+  const promptChat = async (args: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+    const files = filesOf(args)
+    const text = typeof args.text === "string" ? args.text.trim() : ""
+    if (!text && !files.length) throw phoneRefusal("A text or a file is required")
+    // #757: «разобрать кодом» и «без файлов» больше не шлют модели этот формат.
+    const omitted = [
+      ...BuffAttachment.omittedMedia([
+        { type: "user", metadata: { omitMedia: args.omitMedia, omitAs: args.omitAs } },
+      ]),
+    ]
+    const metadata = omitted.length
+      ? BuffAttachment.omitMetadata(
+          omitted.map(([format]) => format),
+          omitted[0]![1],
+        )
+      : {}
+    return call("POST", `/api/session/${str(args, "session")}/prompt`, {
+      body: {
+        text,
+        metadata: { source: "phone", ...clientOf(args), ...metadata, ...extra },
+        ...(files.length ? { files } : {}),
+        delivery: await deliveryOf(args, () =>
+          call("GET", "/api/session/active").then(
+            (r) => Object.keys(data<Record<string, unknown>>(r) ?? {}).includes(str(args, "session")),
+            () => true,
+          ),
+        ),
+      },
+    })
+  }
+
   const ops: Record<string, (args: Record<string, unknown>, record: DeviceRecord) => Promise<unknown>> = {
     "session.state": async (args) => state(str(args, "session")),
     // Изменения рабочей копии, как вид «Изменения» окна (vcs.diff mode=working), и ветка.
@@ -988,75 +1087,9 @@ export function mobileApi(
           },
         }),
       ),
-    // Новая сессия: проект и модель — только из списков машины; без проекта — в доме машины (#969).
-    "session.new": async (args, record) => {
-      // #1049: the phone names the home as a project («user»): on a cloud machine that is no project
-      // either — the chat gets a folder of its own.
-      const named = typeof args.project === "string" && args.project.trim()
-      const homeNamed = named && machine.cloud && named === (await home()).project
-      const p = named && !homeNamed ? await place(args) : await looseChat()
-      const wanted = str(args, "model")
-      const model = (await models(p.canonical)).find((m) => modelKey(m) === wanted)
-      if (!model) throw phoneRefusal("No such model in this Buff Code")
-      const agent = typeof args.agent === "string" && args.agent ? args.agent : undefined
-      if (agent && !(await agents(p.canonical)).some((a) => a.id === agent))
-        throw phoneRefusal("No such agent in this Buff Code")
-      // Режим разрешений и «план» — как у окна: правила сессии и агент plan (он важнее выбранного).
-      const mode = args.mode === "edit" || args.mode === "full" ? args.mode : "ask"
-      const plan = args.plan === true
-      const variant = variantOf(model, args.variant)
-      const created = data<{ id: string }>(
-        await call("POST", "/api/session", {
-          body: {
-            model: { id: model.modelID, providerID: model.providerID, ...(variant ? { variant } : {}) },
-            location: { directory: p.canonical },
-            // Чат веб-клиента (#969) — свой: вход подключения вернётся на веб, а не в приложение.
-            metadata: { origin: args.origin === "web" ? "web" : "phone", device: record.display },
-            permissions: BuffPermissionMode.rules(mode, plan),
-            ...(plan ? { agent: "plan" } : agent ? { agent } : {}),
-            // Окно контекста, если телефон его назвал (#835) — с самого начала сессии.
-            ...(contextLimit(args.context) ? { limit: contextLimit(args.context) } : {}),
-          },
-        }),
-      )
-      const text = typeof args.prompt === "string" ? args.prompt.trim() : ""
-      const files = filesOf(args)
-      if (text || files.length)
-        await call("POST", `/api/session/${created.id}/prompt`, {
-          body: { text, metadata: { source: "phone", ...clientOf(args) }, ...(files.length ? { files } : {}) },
-        })
-      return { session: created }
-    },
-    "session.prompt": async (args) => {
-      const files = filesOf(args)
-      const text = typeof args.text === "string" ? args.text.trim() : ""
-      if (!text && !files.length) throw phoneRefusal("A text or a file is required")
-      // #757: «разобрать кодом» и «без файлов» больше не шлют модели этот формат.
-      const omitted = [
-        ...BuffAttachment.omittedMedia([
-          { type: "user", metadata: { omitMedia: args.omitMedia, omitAs: args.omitAs } },
-        ]),
-      ]
-      const metadata = omitted.length
-        ? BuffAttachment.omitMetadata(
-            omitted.map(([format]) => format),
-            omitted[0]![1],
-          )
-        : {}
-      return call("POST", `/api/session/${str(args, "session")}/prompt`, {
-        body: {
-          text,
-          metadata: { source: "phone", ...clientOf(args), ...metadata },
-          ...(files.length ? { files } : {}),
-          delivery: await deliveryOf(args, () =>
-            call("GET", "/api/session/active").then(
-              (r) => Object.keys(data<Record<string, unknown>>(r) ?? {}).includes(str(args, "session")),
-              () => true,
-            ),
-          ),
-        },
-      })
-    },
+    // Клиент имени чату не даёт: только бэкенд, через `deliver` (#1092).
+    "session.new": async (args, record) => newChat(args, record),
+    "session.prompt": async (args) => promptChat(args),
     // Очередь сообщений (#811): ожидающее — убрать или отправить сейчас, в текущий ход агента.
     "session.queue.cancel": async (args) =>
       call("DELETE", `/api/session/${str(args, "session")}/inbox/${str(args, "id")}`),
@@ -1136,6 +1169,32 @@ export function mobileApi(
 
   return {
     state,
+    async deliver(record, id, given) {
+      const args = keptFiles(given)
+      // Сообщение в чат, который у машины уже есть: повтор той же команды не отправляет его снова.
+      if (args.kind === "prompt") {
+        const chat = str(args, "session")
+        const there = await call("GET", `/api/session/${chat}`).then(
+          () => true,
+          () => false,
+        )
+        if (!there) throw phoneRefusal("This chat is not on this Buff Code")
+        const listed = await call("GET", `/api/session/${chat}/message`, { query: { limit: 50, order: "desc" } })
+        const messages = Array.isArray(listed) ? (listed as StoredUser[]) : (data<StoredUser[]>(listed) ?? [])
+        if (messages.some((m) => m.type === "user" && m.metadata?.command === id))
+          return { session: { id: chat }, existed: true }
+        await promptChat(args, { command: id })
+        return { session: { id: chat }, existed: false }
+      }
+      if (!id.startsWith("ses")) throw phoneRefusal("A new chat's name must be a chat's name")
+      const known = await call("GET", `/api/session/${id}`).then(
+        () => true,
+        () => false,
+      )
+      if (known) return { session: { id }, existed: true }
+      const made = await newChat(args, record, id)
+      return { session: { id: made.session.id }, existed: false }
+    },
     async run(record, op, args) {
       const input =
         typeof args === "object" && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {}

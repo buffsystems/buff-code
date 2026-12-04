@@ -84,3 +84,52 @@ test("a connection disposed and loaded again (StrictMode's effect replay) still 
   expect(connection.store.get()).toMatchObject({ loading: false, state: "complete" })
   expect(completed).toEqual(["done"])
 })
+
+// #1087: a code pasted after its attempt expired — the service rejects with a plain object (404).
+test("a pasted code whose attempt is gone shows the failure with a retry for a fresh link, not [object Object]", async () => {
+  const server = fake([])
+  const api = server.api() as unknown as {
+    integration: { get: () => Promise<unknown>; oauth: Record<string, unknown> }
+  }
+  const integration = await api.integration.get()
+  api.integration.get = async () => integration
+  api.integration.oauth.connect = async () => ({
+    data: {
+      attemptID: "att",
+      url: "https://cabinet",
+      instructions: "",
+      mode: "code",
+      time: { created: 0, expires: 9 },
+    },
+  })
+  const refusals: unknown[] = [
+    {
+      _tag: "IntegrationAttemptNotFoundError",
+      integrationID: "buff",
+      attemptID: "att",
+      message: "OAuth attempt not found: att",
+    },
+    { _tag: "InvalidRequestError", kind: "integration_authorization", message: "Code belongs to another attempt" },
+    {},
+  ]
+  api.integration.oauth.complete = async () => {
+    throw refusals.shift()
+  }
+  const connection = createProviderConnection(options(server, () => undefined))
+  await connection.load()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(connection.store.get()).toMatchObject({ state: "complete", authorization: { mode: "code" } })
+
+  expect(await connection.completeCode("bufa_X#s")).toBeUndefined()
+  expect(connection.store.get()).toMatchObject({
+    state: "error",
+    error: "The sign-in link and code are no longer valid — get a new link.",
+  })
+
+  connection.retry()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(connection.store.get()).toMatchObject({ state: "complete", authorization: { mode: "code" } })
+  expect(await connection.completeCode("bufa_X#s")).toBe("Code belongs to another attempt")
+  expect(await connection.completeCode("bufa_X#s")).toBe("Invalid code")
+  connection.dispose()
+})

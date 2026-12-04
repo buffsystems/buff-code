@@ -17,6 +17,7 @@ import { useParams } from "@solidjs/router"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useBuffText } from "@/buff/i18n"
+import { failureMessage } from "@opencode/schema/buff-failure"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useProviders } from "@/providers/catalog/providers"
 import { useIntegrations } from "@/providers/catalog/integrations"
@@ -542,7 +543,12 @@ function ProviderConnection(props: {
       }
 
       setFormStore("error", undefined)
-      await controller.auth.connectKey(apiKey)
+      // #1087: a refused key was never shown — now its words under the field.
+      await controller.auth
+        .connectKey(apiKey)
+        .catch((failure: unknown) =>
+          setFormStore("error", failureMessage(failure, buffText.t("Could not sign in. Try again."))),
+        )
     }
 
     return (

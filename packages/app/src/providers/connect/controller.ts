@@ -5,7 +5,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { createEffect, createMemo, createResource, onCleanup } from "solid-js"
 import { createStore, produce } from "solid-js/store"
-import { signInFailure } from "@/buff/sign-in-failure"
+import { codeFailure, signInFailure } from "@/buff/sign-in-failure"
 import { useBuffText } from "@/buff/i18n"
 import { BuffFirstRun } from "@opencode/schema/buff-first-run"
 
@@ -269,8 +269,11 @@ export function createProviderConnectionController(options: {
       .then(() => ({ ok: true as const }))
       .catch((error) => ({ ok: false as const, error }))
     if (!result.ok) {
-      const message = result.error instanceof Error ? result.error.message : String(result.error)
-      return message || language.t("provider.connect.oauth.code.invalid")
+      // #1087: an expired link leaves the field for the failure with «Retry» — a fresh link.
+      const failure = codeFailure(result.error, buffText.t, language.t("provider.connect.oauth.code.invalid"))
+      if (!failure.expired) return failure.message
+      dispatch({ type: "auth.error", error: failure.message })
+      return undefined
     }
     await finish()
     return undefined

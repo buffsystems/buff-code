@@ -20,6 +20,7 @@ import { ConfigCommandPlugin } from "../config/plugin/command.js"
 import { ConfigCompactionPlugin } from "../config/plugin/compaction.js"
 import { ConfigFormatterPlugin } from "../config/plugin/formatter.js"
 import { ConfigImagePlugin } from "../config/plugin/image.js"
+import { ConfigTextAttachmentPlugin } from "../config/plugin/text-attachment.js"
 import { ConfigInstructionPlugin } from "../config/plugin/instruction.js"
 import { ConfigLocationWatcherPlugin } from "../config/plugin/location-watcher.js"
 import { ConfigMcpPlugin } from "../config/plugin/mcp.js"
@@ -46,6 +47,7 @@ import { LocationWatcherPolicy } from "../filesystem/location-watcher-policy.js"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { Image } from "../image.js"
+import { TextAttachment } from "../text-attachment.js"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Integration } from "../integration.js"
 import { Job } from "../job.js"
@@ -182,6 +184,7 @@ const services = [
   Global.Service,
   HttpClient.HttpClient,
   Image.Service,
+  TextAttachment.Service,
   InstructionDiscovery.Service,
   Integration.Service,
   // Buff (#765): секреты форм — для инструментов подключений.
@@ -244,6 +247,7 @@ export const requirements = LayerNode.group([
   Global.node,
   httpClient,
   Image.node,
+  TextAttachment.node,
   InstructionDiscovery.node,
   Integration.node,
   BuffSecret.node,
@@ -331,6 +335,7 @@ const post = [
   ConfigCompactionPlugin.Plugin,
   ConfigFormatterPlugin.Plugin,
   ConfigImagePlugin.Plugin,
+  ConfigTextAttachmentPlugin.Plugin,
   ConfigLocationWatcherPlugin.Plugin,
   ConfigShellPlugin.Plugin,
   ConfigSnapshotPlugin.Plugin,

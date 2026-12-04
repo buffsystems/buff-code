@@ -1,4 +1,6 @@
 import type { FormAnswer } from "@opencode/client/promise"
+import { attemptGone } from "@opencode/schema/buff-failure"
+import { BuffFirstRun } from "@opencode/schema/buff-first-run"
 import { BuffI18n } from "@opencode/schema/buff-i18n"
 import { formatServerError } from "@/runtime/server/errors"
 
@@ -17,6 +19,22 @@ export function signInFailure(
   answer: FormAnswer | undefined,
   t: BuffI18n.T = BuffI18n.english,
 ): SignInFailure {
-  const message = formatServerError(error, undefined, t("Could not sign in. Try again."))
+  const message = attemptGone(error)
+    ? t(BuffFirstRun.LINK_EXPIRED)
+    : formatServerError(error, undefined, t("Could not sign in. Try again."))
   return answer ? { back: "form", message, answer } : { back: "error", message }
+}
+
+/**
+ * A pasted code the service refused (#1087). The client rejects with a plain object, which read as
+ * «[object Object]» under the field. A gone attempt (expired link) is `expired`: the dialog shows its
+ * failure with «Retry», which asks for a fresh link; any other refusal stays under the field.
+ */
+export function codeFailure(
+  error: unknown,
+  t: BuffI18n.T,
+  fallback: string,
+): { readonly expired: boolean; readonly message: string } {
+  if (attemptGone(error)) return { expired: true, message: t(BuffFirstRun.LINK_EXPIRED) }
+  return { expired: false, message: formatServerError(error, undefined, fallback) }
 }

@@ -92,6 +92,19 @@ export const Rpc = define({
       output: portable(Schema.Struct({})),
       errors: Failures,
     },
+    /** Сообщение, ждавшее облачную машину (#1092): новый чат под именем от бэкенда или сообщение в чат
+     *  (`args.kind: "prompt"`) под его командой; повтор ничего не делает. */
+    deliver: {
+      input: portable(
+        Schema.Struct({
+          id: Schema.String,
+          display: Schema.String,
+          args: Schema.Record(Schema.String, Schema.Unknown),
+        }),
+      ),
+      output: portable(Schema.Struct({ session: Schema.Struct({ id: Schema.String }), existed: Schema.Boolean })),
+      errors: Failures,
+    },
   },
   events: { changed: { schema: portable(Schema.Struct({})) } },
 })

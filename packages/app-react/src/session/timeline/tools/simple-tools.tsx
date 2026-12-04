@@ -16,6 +16,8 @@ import { isLocalServer } from "../../../core/servers"
 import { sideActions } from "../../panes/side-actions"
 import { useI18n } from "../../../i18n/provider"
 import { usePlatform } from "../../../platform/context"
+import type { Platform } from "../../../platform/platform"
+import { openInAppParentPath } from "@opencode/app/react-reuse/open-in-app-path"
 import { useServerData } from "../../../react/core"
 import { useTimeline } from "../context"
 import { SentPicture } from "./sent-picture"
@@ -482,7 +484,15 @@ export function SendFileTool(props: ToolProps) {
               size="sm"
               variant="ghost"
               data-action="buff-file-reveal"
-              onClick={() => void platform.revealPath?.(full)}
+              onClick={() =>
+                void revealFile(platform, full).catch((error: unknown) =>
+                  showToast({
+                    variant: "error",
+                    title: i18n.buff.t("The folder did not open"),
+                    description: error instanceof Error ? error.message : String(error),
+                  }),
+                )
+              }
             >
               {i18n.buff.t("Show in folder")}
             </Button>
@@ -491,6 +501,12 @@ export function SendFileTool(props: ToolProps) {
       )}
     </div>
   )
+}
+
+/** Show the file selected in its folder; one the file manager cannot point at opens its folder (#1094). */
+async function revealFile(platform: Platform, file: string): Promise<void> {
+  if (await platform.revealPath?.(file)) return
+  await platform.openPath?.(openInAppParentPath(file))
 }
 
 /** Buff (#463): the agent's plan from Plan mode — folded, "Show in full", "Copy" and its state. */

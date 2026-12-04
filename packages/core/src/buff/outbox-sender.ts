@@ -141,7 +141,7 @@ export const flush = Effect.fn("BuffOutboxSender.flush")(function* (
   })
   const headers = { "Content-Type": "application/json", ...options.sink.headers }
   const reply = yield* Effect.tryPromise(() => options.post(options.sink.url, headers, body)).pipe(
-    Effect.catch(() => Effect.succeed({ ok: false, status: 0 })),
+    Effect.orElseSucceed(() => ({ ok: false, status: 0 })),
   )
   if (!reply.ok) return { sent: 0, delivered: false } satisfies Outcome
   yield* BuffOutbox.ack(db, seqs)
@@ -214,7 +214,7 @@ export const loop = Effect.fn("BuffOutboxSender.loop")(function* (
     }
     remember(options.source, sink)
     const outcome = yield* flush(db, { source: options.source, sink, batch: BATCH, post: postJson, onlyBuff: options.onlyBuff }).pipe(
-      Effect.catch(() => Effect.succeed({ sent: 0, delivered: false } satisfies Outcome)),
+      Effect.orElseSucceed(() => ({ sent: 0, delivered: false } satisfies Outcome)),
     )
     if (!outcome.delivered) yield* Effect.logWarning("outbox: the warehouse did not accept the batch", { url: sink.url })
     wait = pause(outcome, wait)
@@ -231,7 +231,7 @@ export const drain = Effect.fn("BuffOutboxSender.drain")(function* (
 ) {
   const sink =
     options.sink ??
-    (yield* developerSink.pipe(Effect.catch(() => Effect.succeed(null)))) ??
+    (yield* developerSink.pipe(Effect.orElseSucceed(() => null))) ??
     remembered.get(options.source) ??
     null
   if (!sink) return
@@ -243,7 +243,7 @@ export const drain = Effect.fn("BuffOutboxSender.drain")(function* (
       post: options.post ?? postJson,
       onlyBuff: options.onlyBuff,
     }).pipe(
-      Effect.catch(() => Effect.succeed({ sent: 0, delivered: false } satisfies Outcome)),
+      Effect.orElseSucceed(() => ({ sent: 0, delivered: false } satisfies Outcome)),
     )
     if (!outcome.delivered || outcome.sent === 0) return
   }

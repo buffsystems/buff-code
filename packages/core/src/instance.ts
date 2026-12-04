@@ -15,6 +15,7 @@ import { FileSystemSearch } from "./filesystem/search.js"
 import { Generate } from "./generate.js"
 import { Form } from "./form.js"
 import { Image } from "./image.js"
+import { TextAttachment } from "./text-attachment.js"
 import { LocationWatcher } from "./filesystem/location-watcher.js"
 import { Integration } from "./integration.js"
 import { Location } from "./location.js"
@@ -92,6 +93,7 @@ const nodes = [
   Tool.node,
   ToolOutput.node,
   Image.node,
+  TextAttachment.node,
   SkillInstructions.node,
   ReferenceInstructions.node,
   InstructionEntry.node,

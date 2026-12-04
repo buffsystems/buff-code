@@ -48,6 +48,7 @@ export const Plugin = define<BuffMobileService.Service | Scope.Scope>({
         cancel: ({ offerId }, call) => via(call, () => (mobile.cancel(offerId), {})),
         revoke: ({ device }, call) => via(call, () => mobile.revoke(device).then(() => ({}))),
         rename: ({ device, display }, call) => via(call, () => mobile.rename(device, display).then(() => ({}))),
+        deliver: ({ id, display, args }, call) => via(call, () => mobile.deliver(id, display, { ...args })),
       })
       .pipe(Effect.orDie)
   }),

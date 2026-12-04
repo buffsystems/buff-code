@@ -1,4 +1,4 @@
-import { failureMessage } from "@opencode/schema/buff-failure"
+import { attemptGone, failureMessage } from "@opencode/schema/buff-failure"
 import { BuffFirstRun } from "@opencode/schema/buff-first-run"
 import { TextAttributes } from "@opentui/core"
 import type {
@@ -1142,5 +1142,7 @@ function locationQuery(location: LocationRef) {
 }
 
 function message(cause: unknown) {
+  // #1087: a code pasted after its sign-in attempt expired — words, not «OAuth attempt not found: …».
+  if (attemptGone(cause)) return t(BuffFirstRun.LINK_EXPIRED)
   return failureMessage(cause, t("Sign-in failed"))
 }

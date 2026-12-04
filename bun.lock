@@ -113,7 +113,7 @@
       "name": "@opencode/app-react",
       "version": "2.0.11",
       "dependencies": {
-        "@buff/ui": "git+https://github.com/buffsystems/buff-ui.git#v0.15.2",
+        "@buff/ui": "git+https://github.com/buffsystems/buff-ui.git#v0.16.0",
         "@dnd-kit/abstract": "0.5.0",
         "@dnd-kit/dom": "0.5.0",
         "@dnd-kit/helpers": "0.5.0",
@@ -1673,7 +1673,7 @@
 
     "@buff/mobile-protocol": ["@buff/mobile-protocol@./vendor/buff-mobile-protocol-0.8.2.tgz", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0" } }, "sha512-pVs2q0KKH4NPAtMSxczgYkikFmwKi/VfBniH64z84Vrrq1ptmeb0N8ZuCyc3Qi7RY67+ShtlgpJpimI6qN2FvQ=="],
 
-    "@buff/ui": ["@buff/ui@github:buffsystems/buff-ui#b697c13", { "dependencies": { "@radix-ui/react-accordion": "^1.3.1", "@radix-ui/react-avatar": "^1.3.1", "@radix-ui/react-collapsible": "^1.2.1", "@radix-ui/react-context-menu": "^2.4.1", "@radix-ui/react-dialog": "^1.3.1", "@radix-ui/react-dropdown-menu": "^2.2.1", "@radix-ui/react-popover": "^1.3.1", "@radix-ui/react-radio-group": "^1.5.1", "@radix-ui/react-scroll-area": "^1.4.0", "@radix-ui/react-select": "^2.4.1", "@radix-ui/react-slot": "^1.5.0", "@radix-ui/react-switch": "^1.4.1", "@radix-ui/react-tabs": "^1.2.1", "@radix-ui/react-tooltip": "^1.4.1", "@types/markdown-it": "^14.2.0", "highlight.js": "^11.12.0", "katex": "^0.16.47", "lucide-react": "^1.58.0", "markdown-it": "^14.3.3", "mathjax-full": "^3.2.2", "morphdom": "^2.7.8", "qrcode-generator": "^2.0.4" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" } }, "buffsystems-buff-ui-b697c13", "sha512-HdowBZBWSIfhNEE6ZkIlXe1WFVNXtmAy32ffpoulFBCWvziGPrxwDA4K4acOgb1aymeAsDP7EpZrvUDqMVxDkg=="],
+    "@buff/ui": ["@buff/ui@github:buffsystems/buff-ui#f814f8c", { "dependencies": { "@radix-ui/react-accordion": "^1.3.1", "@radix-ui/react-avatar": "^1.3.1", "@radix-ui/react-collapsible": "^1.2.1", "@radix-ui/react-context-menu": "^2.4.1", "@radix-ui/react-dialog": "^1.3.1", "@radix-ui/react-dropdown-menu": "^2.2.1", "@radix-ui/react-popover": "^1.3.1", "@radix-ui/react-radio-group": "^1.5.1", "@radix-ui/react-scroll-area": "^1.4.0", "@radix-ui/react-select": "^2.4.1", "@radix-ui/react-slot": "^1.5.0", "@radix-ui/react-switch": "^1.4.1", "@radix-ui/react-tabs": "^1.2.1", "@radix-ui/react-tooltip": "^1.4.1", "@types/markdown-it": "^14.2.0", "highlight.js": "^11.12.0", "katex": "^0.16.47", "lucide-react": "^1.58.0", "markdown-it": "^14.3.3", "mathjax-full": "^3.2.2", "morphdom": "^2.7.8", "qrcode-generator": "^2.0.4" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" } }, "buffsystems-buff-ui-f814f8c", "sha512-r/x7IUmSoOxBS2yA4bvL7hRbJIiiHvAxQcM8ZwrUnpXKPbGJ6zQoyDB4IkKGuxs+rcxB7JX8ge+oNKVbkOqxFA=="],
 
     "@capsizecss/unpack": ["@capsizecss/unpack@4.0.1", "", { "dependencies": { "fontkitten": "^1.0.3" } }, "sha512-CuNiSqg7+e1cO/GjffyMOm5Tt2jUF9CWHHnvQ/UkqvtkGfHdgwEC0wpmq7fkN3gxwpRnrAN0WzO3vREKmNolMQ=="],
 

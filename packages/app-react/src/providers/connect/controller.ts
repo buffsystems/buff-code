@@ -4,7 +4,7 @@
 // when the dialog closes or a new code is asked for; a refused sign-in returns to the form with
 // the address kept; an expired code says what to do.
 
-import { signInFailure } from "@opencode/app/react-reuse/sign-in-failure"
+import { codeFailure, signInFailure } from "@opencode/app/react-reuse/sign-in-failure"
 import type {
   FormAnswer,
   IntegrationInfo,
@@ -198,8 +198,11 @@ export function createProviderConnection(options: {
         .then(() => ({ ok: true as const }))
         .catch((error: unknown) => ({ ok: false as const, error }))
       if (!result.ok) {
-        const message = result.error instanceof Error ? result.error.message : String(result.error)
-        return message || options.invalidCode
+        // #1087: an expired link leaves the field for the failure with «Retry» — a fresh link.
+        const failure = codeFailure(result.error, options.t, options.invalidCode)
+        if (!failure.expired) return failure.message
+        set({ state: "error", error: failure.message })
+        return undefined
       }
       await finish()
       return undefined

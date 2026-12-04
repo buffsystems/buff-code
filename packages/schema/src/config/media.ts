@@ -11,6 +11,12 @@ export class Image extends Schema.Class<Image>("Config.Media.Image")({
   max_request_base64_bytes: PositiveInt.pipe(optional),
 }) {}
 
+/** Текстовое вложение (#1075): до какого размера, в байтах, модель получает его целиком; больше — путь и начало. */
+export class Text extends Schema.Class<Text>("Config.Media.Text")({
+  inline_max_bytes: PositiveInt.pipe(optional),
+}) {}
+
 export class Info extends Schema.Class<Info>("Config.Media")({
   image: Image.pipe(optional),
+  text: Text.pipe(optional),
 }) {}

@@ -90,6 +90,9 @@ export function codeLeft(expires: number, now: number): string | undefined {
 
 export const CODE_EXPIRED = "The sign-in code has expired — get a new one."
 
+/** A pasted code whose sign-in attempt the service no longer has (#1087). */
+export const LINK_EXPIRED = "The sign-in link and code are no longer valid — get a new link."
+
 // --- знакомство ------------------------------------------------------------------------------
 
 export const STEPS = [

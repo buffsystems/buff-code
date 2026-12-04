@@ -22,6 +22,7 @@ import { ProviderIcon } from "../provider-icon"
 import { createProviderConnection, type ProviderConnection } from "./controller"
 import { OwnProviderForm } from "../own/form"
 import { ModelCheck } from "../own/model-check"
+import { failureMessage } from "@opencode/schema/buff-failure"
 import { BuffProvider } from "@opencode/schema/buff-provider"
 
 // Buff (#596): OpenCode Go / Zen are upstream clouds — listed, last, not promoted.
@@ -605,7 +606,8 @@ function ApiKey(props: { connection: ProviderConnection; name: string; provider:
     setError(undefined)
     await props.connection
       .connectKey(key)
-      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+      // #1087: the client rejects with a plain object — its words, never «[object Object]».
+      .catch((failure: unknown) => setError(failureMessage(failure, i18n.buff.t("Could not sign in. Try again."))))
   }
   return (
     <div className="ui-note flex flex-col gap-5">

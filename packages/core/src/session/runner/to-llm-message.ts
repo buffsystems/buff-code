@@ -37,11 +37,8 @@ const attachmentLocation = (file: FileAttachment) => {
 const textAttachment = (file: FileAttachment): ContentPart => ({
   type: "text",
   text: `\n\n${[
-    // An inline attachment (from the web or the phone) has no copy on disk: the model is told so, or it
-    // goes reading the name as a path and shows a failed step (#764, v0.28.0 prod check).
-    `Attached file: ${file.name ?? (file.source.type === "uri" ? file.source.uri : "inline attachment")}${
-      file.source.type === "inline" ? " (its whole content is below; there is no copy of it on disk)" : ""
-    }`,
+    // A file named by its path (an @-mention); an inline one goes as media (#1075, `attachmentContent`).
+    `Attached file: ${file.name ?? (file.source.type === "uri" ? file.source.uri : "inline attachment")}`,
     file.description === undefined ? undefined : `Description: ${file.description}`,
     "",
     Buffer.from(file.data, "base64").toString("utf8"),
@@ -77,7 +74,9 @@ const directoryAttachment = (file: FileAttachment): ContentPart => ({
 })
 
 const attachmentContent = (file: FileAttachment): ContentPart[] => {
-  if (file.mime === "text/plain") return [textAttachment(file)]
+  // #1075: приложенный текст без копии на диске уходит файлом — запрос модели его сохраняет и решает по
+  // размеру, целиком он пойдёт или путём (SessionModelRequest.unsupportedParts).
+  if (file.mime === "text/plain") return [file.source.type === "inline" ? media(file) : textAttachment(file)]
   if (file.mime === "application/x-directory") return [directoryAttachment(file)]
   // Any other format (a .pptx, a .zip, a .docx) is not dropped (#971): it goes as media too, and the
   // request names it to the model with the path it is saved at (SessionModelRequest.unsupportedParts).

@@ -111,6 +111,8 @@ export const account = {
   "no model — sign in to Buff or connect a provider · /connect": "нет модели — войдите в Buff или подключите провайдер · /connect",
   "Your organization's administrator gives you the address; it is also on the «Connectors» page of the Buff cabinet.": "Адрес даёт администратор вашей организации; он же указан в кабинете Buff на странице «Коннекторы».",
   "The sign-in code has expired — get a new one.": "Код входа истёк — получите новый.",
+  "The sign-in link and code are no longer valid — get a new link.":
+    "Ссылка и код входа больше не действуют — получите новую ссылку.",
   "What do you do?": "Чем вы занимаетесь?",
   "This decides how much Buff Code does on its own without asking.": "От этого зависит, сколько Buff Code делает сам, не спрашивая.",
   "How should Buff Code look?": "Как будет выглядеть Buff Code?",

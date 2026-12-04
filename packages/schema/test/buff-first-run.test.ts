@@ -105,6 +105,7 @@ test("every first-run string has a Russian translation", () => {
     BuffFirstRun.SIGNED_OUT_OWN,
     BuffFirstRun.CONNECTOR_HINT,
     BuffFirstRun.CODE_EXPIRED,
+    BuffFirstRun.LINK_EXPIRED,
     ...BuffFirstRun.STEPS.flatMap((step) => [step.title, step.note]),
     // #972: the window's own step — how a chat is shown — and its row in the settings.
     BuffFirstRun.LAYOUT_STEP.title,
