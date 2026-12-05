@@ -65,6 +65,10 @@ export type Draft = typeof Draft.Type
 export const RunStatus = Schema.Literals(["running", "waiting", "succeeded", "failed", "stopped", "skipped"])
 export type RunStatus = typeof RunStatus.Type
 
+/** A request of a run that nobody could answer (#1100): refused, the run went on without it. */
+export const Denied = Schema.Struct({ action: Schema.String, resources: Schema.Array(Schema.String) })
+export type Denied = typeof Denied.Type
+
 export const Run = Schema.Struct({
   id: Schema.String,
   automation: Schema.String,
@@ -81,6 +85,8 @@ export const Run = Schema.Struct({
   reason: Schema.optional(Schema.String),
   session: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  /** What the run asked for and was refused, in order (#1100). */
+  denied: Schema.optional(Schema.Array(Denied)),
 })
 export type Run = typeof Run.Type
 
@@ -147,6 +153,30 @@ export const PERMISSION_HINT =
 
 /** Метаданные сессии запуска — по ним окно узнаёт запуск автоматизации. */
 export const SESSION_KEY = "buffAutomation"
+
+/**
+ * #1100: a run asks nobody. What its mode would ask about is refused at once with this answer to
+ * the model, and the run goes on; the refusal is written into the run's history.
+ */
+export const UNATTENDED =
+  "Refused: this is a scheduled automation run and nobody is there to answer permission requests. Do the task without this access, or, if it is impossible without it, finish and say in your answer what access is needed."
+
+/** The chat's own mark of the run it is (#1100): which automation, which run, the name it had. */
+export interface RunMark {
+  readonly automation: string
+  readonly run: string
+  readonly title: string
+}
+
+export function runMark(metadata: unknown): RunMark | undefined {
+  if (typeof metadata !== "object" || metadata === null) return undefined
+  const value: unknown = (metadata as Record<string, unknown>)[SESSION_KEY]
+  if (typeof value !== "object" || value === null) return undefined
+  const { id, run, title } = value as Record<string, unknown>
+  return typeof id === "string" && typeof run === "string" && typeof title === "string"
+    ? { automation: id, run, title }
+    : undefined
+}
 export const DEFAULT_MODE: BuffPermissionMode.Mode = "edit"
 
 const RUN_WORDS: Record<RunStatus, string> = {

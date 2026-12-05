@@ -3,45 +3,22 @@
 
 import { ChatRow, SidebarDate } from "@buff/ui/react"
 import type { ChatState } from "@buff/ui/sidebar"
-import { BuffAutomation } from "@opencode/schema/buff-automation"
 import { BuffSchedule } from "@opencode/schema/buff-schedule"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
-import { useQuery } from "@tanstack/react-query"
 import { AlarmClock } from "lucide-react"
-import { useEffect } from "react"
 import { useOpenSession } from "../../buff/page"
 import type { Server } from "../../core/servers"
 import { useI18n } from "../../i18n/provider"
 import { useNavigate } from "../../router/router"
+import { useAutomations } from "./automations"
 import { scheduledRows } from "./scheduled-rows"
-
-const REFRESH_MS = 60_000
 
 export function ScheduledSection(props: { server: Server }) {
   const i18n = useI18n()
   const { t, n } = i18n.buff
   const navigate = useNavigate()
   const openSession = useOpenSession()
-  const list = useQuery({
-    queryKey: ["buff-automations", props.server.key],
-    queryFn: () =>
-      props.server
-        .api()
-        .rpc(BuffAutomation.Rpc)
-        .list({})
-        .then((result) => result.automations),
-    refetchInterval: REFRESH_MS,
-  })
-  const refetch = list.refetch
-  // A run starts and ends as a chat's turn: its mark follows without waiting for the next read.
-  useEffect(
-    () =>
-      props.server.event.listen((event) => {
-        if (event.type.startsWith("session.execution.")) void refetch()
-      }),
-    [props.server, refetch],
-  )
-  const rows = scheduledRows(list.data ?? [])
+  const rows = scheduledRows(useAutomations(props.server) ?? [])
   if (rows.length === 0) return null
   return (
     // #1066: the same rows as the chats' — the last run's state as the shared icon, the schedule

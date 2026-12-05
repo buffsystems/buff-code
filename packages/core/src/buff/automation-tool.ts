@@ -24,7 +24,7 @@ Do not call it for a one-off task now, a wait inside this conversation, or a rem
 - title: short name of the automation, in the user's language.
 - prompt: a self-contained task for a fresh session that cannot see this conversation; it must not create automations itself.
 - schedule: local time, HH:MM; days of week 0 = Sunday … 6 = Saturday. One of: every N minutes/hours (interval), daily, on days of the week (weekly), every N weeks on days (weeks), monthly on day N (a day the month lacks runs on its last day).
-- mode: permissions for runs nobody watches — "ask" (ask before edits and commands), "edit" (edit files, ask before commands), "full" (no questions inside the project). A run that asks waits until the user answers. Use "edit" unless the user said otherwise.`
+- mode: permissions for runs nobody watches — "ask" (ask before edits and commands), "edit" (edit files, ask before commands), "full" (no questions inside the project). Nobody answers a run's permission requests: what the mode would ask about is refused and the run goes on without it. Use "edit" unless the user said otherwise.`
 
 export const Input = Schema.Struct({
   title: Schema.String.annotate({ description: "Short name of the automation" }),

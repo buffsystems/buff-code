@@ -84,3 +84,14 @@ describe("a draft before saving", () => {
     )
   })
 })
+
+describe("a run's chat (#1100)", () => {
+  test("knows its automation from the chat's own mark — and nothing else from a stranger's", () => {
+    expect(
+      BuffAutomation.runMark({ [BuffAutomation.SESSION_KEY]: { id: "a1", run: "r1", title: "Почта" } }),
+    ).toEqual({ automation: "a1", run: "r1", title: "Почта" })
+    expect(BuffAutomation.runMark({ [BuffAutomation.SESSION_KEY]: { id: 5 } })).toBeUndefined()
+    expect(BuffAutomation.runMark({ other: true })).toBeUndefined()
+    expect(BuffAutomation.runMark(undefined)).toBeUndefined()
+  })
+})

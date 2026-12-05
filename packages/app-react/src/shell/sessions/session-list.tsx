@@ -41,9 +41,11 @@ import type { SessionInfo } from "@opencode/client/promise"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { followDeletions } from "./deletions"
 import { sessionRows, unviewed, type Row } from "./rows"
-import { sessionStatus } from "./status"
+import { sessionStatus, STATE } from "./status"
 import { followUnknown } from "./live"
 import { ScheduledSection } from "./scheduled"
+import { foldRunSections, isRuns, type Entry } from "./runs"
+import { RunsRow, useRunsView, type RunsView } from "./runs-row"
 import { followSetupOpened } from "./setup"
 import { Ellipsis, Folder, FolderOpen, Info, Plus, Trash2 } from "lucide-react"
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
@@ -124,9 +126,13 @@ function ServerSessionList(props: { server: Server; current?: string }) {
         .map((row) => (row.setup ? { ...row, setup: false } : row)),
     [rows, view, owner],
   )
-  const sections = BuffSessionMarks.sections(listed, marks, Date.now()).filter(
-    (section) => section.kind !== "setup" && (section.kind === "group" || section.items.length > 0),
+  // #1100: an automation's runs are one row, in the day of the newest.
+  const sections = foldRunSections(
+    BuffSessionMarks.sections(listed, marks, Date.now()).filter(
+      (section) => section.kind !== "setup" && (section.kind === "group" || section.items.length > 0),
+    ),
   )
+  const runs = useRunsView(props.server)
   // Scheduled sits under the pinned, above the groups and the days.
   const scheduledAt = sections.filter((section) => section.kind === "pinned").length
   const archived = BuffSessionMarks.archive(rows, marks)
@@ -167,6 +173,7 @@ function ServerSessionList(props: { server: Server; current?: string }) {
           owner={owner}
           marks={marks}
           current={props.current}
+          runs={runs}
         />
       )}
       <SidebarGroup title={i18n.buff.t("Chats")}>
@@ -178,15 +185,13 @@ function ServerSessionList(props: { server: Server; current?: string }) {
               {section.items.length === 0 ? (
                 <span className="ui-note px-2.5 text-xs">{i18n.buff.t("Empty — add a chat from its menu.")}</span>
               ) : (
-                section.items.map((row) => (
-                  <SessionRow
-                    key={row.id}
-                    row={row}
-                    server={props.server}
-                    marks={marks}
-                    current={row.id === props.current}
-                  />
-                ))
+                <Entries
+                  entries={section.items}
+                  server={props.server}
+                  marks={marks}
+                  current={props.current}
+                  runs={runs}
+                />
               )}
             </div>
           </Fragment>
@@ -253,6 +258,7 @@ function ProjectsTree(props: {
   owner: (session: SessionInfo) => string | undefined
   marks: BuffSessionMarks.State
   current?: string
+  runs: RunsView
 }) {
   const i18n = useI18n()
   const { t } = i18n.buff
@@ -299,6 +305,8 @@ function ProjectsTree(props: {
         const chats = props.rows
           .filter((row) => !gone.has(row.id) && props.owner(row.session) === project.worktree)
           .toSorted((a, b) => b.updated - a.updated)
+        // #1100: the project's runs of one automation are one row, as among the chats.
+        const entries = foldRunSections([{ key: "recent", title: "", kind: "recent", items: chats }])[0]?.items ?? []
         return (
           <SidebarGroup
             key={project.worktree}
@@ -365,21 +373,52 @@ function ProjectsTree(props: {
             {chats.length === 0 ? (
               <span className="ui-note px-2.5 text-xs">{t("No chats yet.")}</span>
             ) : (
-              chats.map((row) => (
-                <SessionRow
-                  key={row.id}
-                  row={row}
-                  server={props.server}
-                  marks={props.marks}
-                  current={row.id === props.current}
-                />
-              ))
+              <Entries
+                entries={entries}
+                server={props.server}
+                marks={props.marks}
+                current={props.current}
+                runs={props.runs}
+              />
             )}
           </SidebarGroup>
         )
       })}
     </SidebarGroup>
   )
+}
+
+/** A list's rows: the chats, and an automation's runs as one row. */
+function Entries(props: {
+  entries: readonly Entry<Row>[]
+  server: Server
+  marks: BuffSessionMarks.State
+  current?: string
+  runs: RunsView
+}) {
+  const openSession = useOpenSession(props.server)
+  return props.entries.map((entry) => {
+    if (!isRuns(entry))
+      return (
+        <SessionRow
+          key={entry.id}
+          row={entry}
+          server={props.server}
+          marks={props.marks}
+          current={entry.id === props.current}
+        />
+      )
+    return (
+      <RunsRow
+        key={`runs:${entry.id}`}
+        group={entry}
+        server={props.server}
+        view={props.runs}
+        {...(props.current ? { current: props.current } : {})}
+        onOpen={openSession}
+      />
+    )
+  })
 }
 
 /** The chat on screen: its last turn counts as read (#1031) — every client sees the mark go. */
@@ -420,17 +459,6 @@ function useOpenSession(server: Server) {
     server.data.session.remember(session)
     tabs.select(tabs.addSessionTab({ server: tabServer(server.key), sessionId: session.id }))
   }
-}
-
-/** A chat's state as the shared icon shows it. */
-const STATE: Record<BuffSessionMarks.StatusKind, ChatState> = {
-  running: "running",
-  permission: "waiting",
-  question: "waiting",
-  failed: "error",
-  unread: "unread",
-  stopped: "done",
-  done: "done",
 }
 
 function SessionRow(props: {
@@ -568,7 +596,7 @@ function SessionRow(props: {
   )
 }
 
-function SectionTitle(props: { section: BuffSessionMarks.Section<Row>; server: Server }) {
+function SectionTitle(props: { section: BuffSessionMarks.Section<Entry<Row>>; server: Server }) {
   const i18n = useI18n()
   const dialog = useDialog()
   const change = useMarkChange(props.server)

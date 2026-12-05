@@ -150,8 +150,8 @@ export const automations = {
   "Each run is a new chat: the agent does not see past conversations, write the whole task.":
     "Каждый запуск — новый чат: агент не видит прошлых разговоров, пишите задачу целиком.",
   Project: "Проект",
-  "If a run asks anyway, it will wait for your answer in the chat.":
-    "Если запуск всё же спросит — он будет ждать вашего ответа в чате.",
+  "Nobody answers in a run: what it asks for is refused, and the run goes on without it.":
+    "В запуске отвечать некому: то, о чём он спросит, будет отклонено, и запуск продолжится без этого.",
   Model: "Модель",
   "Project default": "Как в проекте по умолчанию",
   Cancel: "Отмена",

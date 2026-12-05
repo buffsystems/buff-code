@@ -18,9 +18,18 @@ export function unreadSince(storage: Pick<Storage, "getItem" | "setItem"> | unde
 }
 
 import type { SessionInfo } from "@opencode/client/promise"
+import { BuffAutomation } from "@opencode/schema/buff-automation"
 import { BuffSetup } from "@opencode/schema/buff-setup"
 
-export type Row = { id: string; title: string; updated: number; setup: boolean; session: SessionInfo }
+export type Row = {
+  id: string
+  title: string
+  updated: number
+  setup: boolean
+  session: SessionInfo
+  /** A run of an automation (#1100): the list folds the runs into one row. */
+  run?: BuffAutomation.RunMark
+}
 
 export function sessionRows(sessions: readonly SessionInfo[], label: (session: SessionInfo) => string): Row[] {
   return sessions.map((session) => ({
@@ -29,6 +38,7 @@ export function sessionRows(sessions: readonly SessionInfo[], label: (session: S
     updated: session.time.updated ?? session.time.created,
     setup: BuffSetup.isSetup(session),
     session,
+    ...runOf(session),
   }))
 }
 
@@ -59,4 +69,9 @@ export function lastMessageLabel(updated: number, now: number, locale: string): 
     return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date)
   const year = date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" as const }
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", ...year }).format(date)
+}
+
+const runOf = (session: SessionInfo): { run?: BuffAutomation.RunMark } => {
+  const run = BuffAutomation.runMark(session.metadata)
+  return run ? { run } : {}
 }

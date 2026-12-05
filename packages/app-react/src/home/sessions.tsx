@@ -27,6 +27,9 @@ import { sessionActivity } from "../shell/tabs/activity"
 import { shallowEqual } from "../react/use-store"
 import { homeSearchKey, type HomeSessionGroup, type HomeSessionRecord } from "./model"
 import type { HomeSearch } from "./search"
+import { foldRunSections, isRuns } from "../shell/sessions/runs"
+import { RunsRow, useRunsView } from "../shell/sessions/runs-row"
+import { BuffAutomation } from "@opencode/schema/buff-automation"
 
 export type OpenOptions = { background?: boolean }
 
@@ -63,6 +66,27 @@ export function HomeSessions(props: {
   head?: ReactNode
 }) {
   const i18n = useI18n()
+  const runs = useRunsView(props.server)
+  // #1100: an automation's runs are one row, in the day of the newest.
+  const folded = foldRunSections(
+    props.groups.map((group) => ({
+      key: group.id,
+      title: group.title,
+      kind: "time" as const,
+      items: group.sessions.map((record) => {
+        const run = BuffAutomation.runMark(record.session.metadata)
+        return {
+          id: record.session.id,
+          title: record.session.title ?? "",
+          updated: record.session.time.updated ?? record.session.time.created,
+          setup: false,
+          session: record.session,
+          record,
+          ...(run ? { run } : {}),
+        }
+      }),
+    })),
+  )
   return (
     <section aria-label={i18n.t("sidebar.project.recentSessions")} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="sticky top-0 z-30 shrink-0 bg-background pb-1 pt-6 md:pb-3 lg:pt-12">
@@ -90,21 +114,31 @@ export function HomeSessions(props: {
         <HomeSessionsEmpty onCreate={props.actions.create} />
       ) : (
         <div className="flex flex-col pb-16 pt-1 md:pt-3">
-          {props.groups.map((group, index) => (
-            <div key={group.id} className={index === props.groups.length - 1 ? "" : "mb-6"}>
+          {folded.map((group, index) => (
+            <div key={group.key} className={index === folded.length - 1 ? "" : "mb-6"}>
               <div className="sticky top-0 z-10 flex h-7 min-w-0 items-center bg-background ps-1.5 md:ps-3">
                 <h2 className="text-[14px] font-semibold">{group.title}</h2>
               </div>
               <div className="flex min-w-0 flex-col gap-px pt-2 md:pt-4">
-                {group.sessions.map((record) => (
-                  <HomeSessionRow
-                    key={record.session.id}
-                    record={record}
-                    server={props.server}
-                    showProjectName={props.showProjectName}
-                    actions={props.actions}
-                  />
-                ))}
+                {group.items.map((entry) =>
+                  isRuns(entry) ? (
+                    <RunsRow
+                      key={`runs:${entry.id}`}
+                      group={entry}
+                      server={props.server}
+                      view={runs}
+                      onOpen={(session) => props.actions.open(session)}
+                    />
+                  ) : (
+                    <HomeSessionRow
+                      key={entry.id}
+                      record={entry.record}
+                      server={props.server}
+                      showProjectName={props.showProjectName}
+                      actions={props.actions}
+                    />
+                  ),
+                )}
               </div>
             </div>
           ))}

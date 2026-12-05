@@ -39,6 +39,8 @@ export interface Interface {
   readonly stop: (id: string) => Effect.Effect<{ readonly stopped: boolean }>
   readonly runs: (id: string) => Effect.Effect<readonly BuffAutomation.Run[]>
   readonly removeRun: (id: string, run: string) => Effect.Effect<boolean>
+  /** #1100: a request of the run in `session` was refused — nobody was there to answer it. */
+  readonly refused: (session: string, denied: BuffAutomation.Denied) => Effect.Effect<void>
   /** Часы и наблюдение за запусками — пока жива область. */
   readonly start: Effect.Effect<void, never, Scope.Scope>
 }
@@ -181,6 +183,7 @@ const layer = Layer.effect(
       stop: (id) => locked(BuffAutomationRunner.stop(deps, id)),
       runs: (id) => deps.store.runs(id),
       removeRun: (id, run) => locked(deps.store.removeRun(id, run)),
+      refused: (session, denied) => locked(BuffAutomationRunner.refused(deps, session, denied)),
       start: Effect.all([Effect.forkScoped(watch), Effect.forkScoped(reconcile.pipe(Effect.andThen(clock)))], {
         discard: true,
       }),

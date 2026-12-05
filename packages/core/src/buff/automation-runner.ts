@@ -147,6 +147,13 @@ export const stop = Effect.fnUntraced(function* (deps: Deps, id: string) {
   return { stopped: true }
 })
 
+/** #1100: a request of a run nobody could answer — refused; written into the run, which goes on. */
+export const refused = Effect.fnUntraced(function* (deps: Deps, session: string, denied: BuffAutomation.Denied) {
+  const run = (yield* deps.store.list()).map((automation) => automation.last).find((last) => last?.session === session)
+  if (!run || !going(run)) return
+  yield* deps.store.putRun({ ...run, denied: [...(run.denied ?? []), denied] })
+})
+
 /** Событие сессии запуска → статус запуска. Завершённый запуск поздние события не переписывают. */
 export const settle = Effect.fnUntraced(function* (deps: Deps, session: string, change: Change) {
   const run = (yield* deps.store.list()).map((automation) => automation.last).find((last) => last?.session === session)

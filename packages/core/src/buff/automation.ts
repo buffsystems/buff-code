@@ -49,9 +49,24 @@ export const Plugin = define<BuffAutomationService.Service | Permission.Service 
       })
       .pipe(Effect.orDie)
 
+    // The run a session belongs to (#1100): its own mark, or its main chat's for a helper.
+    const runOf = (sessionID: Session.ID) =>
+      Effect.gen(function* () {
+        let current = yield* sessions.get(sessionID)
+        for (let hops = 0; current.parentID && hops < 16; hops++) current = yield* sessions.get(current.parentID)
+        return BuffAutomation.runMark(current.metadata) ? (current.id as string) : undefined
+      }).pipe(Effect.orElseSucceed(() => undefined))
+
     yield* ctx.permission.hook("evaluate", (event) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         event.effect = BuffAutomationTool.confirmed(event)
+        if (event.effect !== "ask") return
+        // #1100: a run asks nobody — what its mode would ask about is refused, and it goes on.
+        const run = yield* runOf(event.sessionID)
+        if (!run) return
+        event.effect = "deny"
+        event.message = BuffAutomation.UNATTENDED
+        yield* automations.refused(run, { action: event.action, resources: [...event.resources] })
       }),
     )
 

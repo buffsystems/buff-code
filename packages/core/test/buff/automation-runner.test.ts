@@ -201,6 +201,22 @@ describe("how a run ends", () => {
     two.settle({ type: "interrupted", reason: "inactivity" })
     expect(two.last()).toMatchObject({ status: "failed", error: BuffAutomation.INACTIVE })
   })
+  test("#1100: a request nobody can answer is written into the run — the run goes on", () => {
+    const { w, last } = started()
+    const refuse = (action: string, resources: string[]) =>
+      w.go(BuffAutomationRunner.refused(w.deps, "ses_id0002", { action, resources }))
+    refuse("external_directory", ["/home/u/.ssh/*"])
+    refuse("shell", ["rm -rf build"])
+    expect(last()).toMatchObject({
+      status: "running",
+      denied: [
+        { action: "external_directory", resources: ["/home/u/.ssh/*"] },
+        { action: "shell", resources: ["rm -rf build"] },
+      ],
+    })
+    w.go(BuffAutomationRunner.refused(w.deps, "ses_other", { action: "shell", resources: ["x"] }))
+    expect(last().denied).toHaveLength(2)
+  })
   test("a finished run is not rewritten by late events; a stranger session is ignored", () => {
     const { w, settle, last } = started()
     settle({ type: "succeeded" })

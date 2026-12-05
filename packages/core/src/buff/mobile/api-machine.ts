@@ -4,6 +4,7 @@
 import path from "node:path"
 import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { BuffChatImport } from "@opencode/schema/buff-chat-import"
+import { BuffAutomation } from "@opencode/schema/buff-automation"
 import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { markOf } from "../chat-import/build.js"
 import { data, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
@@ -95,6 +96,12 @@ export function machineOf(env: Record<string, string | undefined>, home: string)
 export const importedOf = (metadata: unknown): { imported?: string } => {
   const mark = markOf(metadata)
   return mark ? { imported: BuffChatImport.SOURCE_NAMES[mark.source] } : {}
+}
+
+/** A run of an automation (#1100): the clients fold an automation's runs into one row. */
+export const runOf = (metadata: unknown): { run?: { automation: string; title: string } } => {
+  const mark = BuffAutomation.runMark(metadata)
+  return mark ? { run: { automation: mark.automation, title: mark.title } } : {}
 }
 
 export const projectsRoot = (machine: Machine) => path.join(machine.home, PROJECTS_DIR)
@@ -202,6 +209,7 @@ export function machineOps(kit: Kit): Ops {
             ...(pinned.has(x.id) ? { pinned: true } : {}),
             ...(x.fork?.sessionID ? { branchOf: x.fork.sessionID } : {}),
             ...importedOf(x.metadata),
+            ...runOf(x.metadata),
           })),
         ...(page.cursor?.next ? { cursor: page.cursor.next } : {}),
       }

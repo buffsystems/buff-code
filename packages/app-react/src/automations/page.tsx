@@ -8,6 +8,7 @@ import { Badge, Button, Chip, ChipRow, EmptyState, Panel, type BadgeTone } from 
 import { BuffAutomation } from "@opencode/schema/buff-automation"
 import { BuffSchedule } from "@opencode/schema/buff-schedule"
 import { useEffect, useRef, useState } from "react"
+import { useLocation, useNavigate } from "../router/router"
 import type { Server } from "../core/servers"
 import { confirm } from "../dialog/confirm"
 import { useDialog } from "../dialog/dialogs"
@@ -108,6 +109,18 @@ function AutomationsPage(props: { server: Server }) {
       <RunHistory automation={automation} controller={controller} onClose={close} onOpenSession={open} />
     ))
   const counts = countAutomations(state.items)
+  // #1100: «All runs» of a run's chat opens the automation's history here, once it is listed.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const asked = new URLSearchParams(location.search).get("history")
+  const shown = asked ? state.items.find((automation) => automation.id === asked) : undefined
+  useEffect(() => {
+    if (!shown) return
+    navigate(location.pathname, { replace: true })
+    history(shown)
+    // `history` is made anew each render; the asked automation opens once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown])
 
   return (
     <BuffPage component="buff-automations">

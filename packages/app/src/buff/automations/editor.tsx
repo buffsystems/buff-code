@@ -201,7 +201,7 @@ export function AutomationEditor(props: {
             <Choice value={form.mode} options={modes()} onPick={(mode) => setForm("mode", mode)} />
             <Hint>
               {t(BuffPermissionMode.MODES.find((mode) => mode.value === form.mode)?.hint ?? "")}{" "}
-              {t("If a run asks anyway, it will wait for your answer in the chat.")}
+              {t("Nobody answers in a run: what it asks for is refused, and the run goes on without it.")}
             </Hint>
           </div>
           <div class="buff-auto-field">

@@ -34,6 +34,7 @@ import { SessionHeaderActions } from "../header-actions"
 import { SessionProjectMenu } from "../project-menu"
 import { SummaryPopover } from "../../summary/popover"
 import { TimelineHeader } from "./header"
+import { RunHead } from "../run-head"
 import { publishedSearches } from "./search"
 import { TimelineSearchBar } from "./search-bar"
 import { useSettings } from "../../shell/settings-context"
@@ -408,7 +409,13 @@ function TimelineTitleRow(props: { active: boolean }) {
           </SessionHeaderActions>
         </>
       }
-      below={phone !== null && <PhoneSessionBanner device={phone} locale={i18n.locale === "ru" ? "ru" : "en"} />}
+      below={
+        <>
+          {phone !== null && <PhoneSessionBanner device={phone} locale={i18n.locale === "ru" ? "ru" : "en"} />}
+          {/* #1100: a run's chat says which automation, which run, and what was refused. */}
+          <RunHead server={session.server} sessionID={session.sessionID} />
+        </>
+      }
     />
   )
 }

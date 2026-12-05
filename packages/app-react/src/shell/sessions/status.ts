@@ -3,6 +3,7 @@
 
 import { sessionFormRequest, sessionPermissionRequest } from "@opencode/app/react-reuse/session-request-tree"
 import type { SessionInfo } from "@opencode/client/promise"
+import type { ChatState } from "@buff/ui/sidebar"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import type { DataState } from "../../core/data/state"
 import { finished, unreadSince } from "./rows"
@@ -23,4 +24,15 @@ export function sessionStatus(state: DataState, session: SessionInfo, autoApprov
     running: [sessionID, ...family.map((item) => item.id)].some((id) => state.session.active[id] === "running"),
     ...finished(session, current, UNREAD_SINCE),
   })
+}
+
+/** A chat's state as the shared icon shows it. */
+export const STATE: Record<BuffSessionMarks.StatusKind, ChatState> = {
+  running: "running",
+  permission: "waiting",
+  question: "waiting",
+  failed: "error",
+  unread: "unread",
+  stopped: "done",
+  done: "done",
 }

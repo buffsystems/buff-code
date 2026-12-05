@@ -67,6 +67,12 @@ describe("an imported chat in the lists", () => {
     const { importedOf } = await import("../../src/buff/mobile/api-machine")
     expect(importedOf({ buffImport: { source: "chatgpt", import: "i1", key: "c1" } })).toEqual({ imported: "ChatGPT" })
     expect(importedOf({ origin: "phone" })).toEqual({})
+    // #1100: a run of an automation says which, so the clients fold the runs into one row.
+    const { runOf } = await import("../../src/buff/mobile/api-machine")
+    expect(runOf({ buffAutomation: { id: "a1", run: "r1", title: "Почта" } })).toEqual({
+      run: { automation: "a1", title: "Почта" },
+    })
+    expect(runOf({ origin: "phone" })).toEqual({})
     expect(importedOf(undefined)).toEqual({})
   })
 })

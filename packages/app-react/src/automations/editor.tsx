@@ -214,7 +214,7 @@ export function AutomationEditor(props: {
           <Field
             label={t("Permissions in a run")}
             group
-            hint={`${t(mode?.hint ?? "")} ${t("If a run asks anyway, it will wait for your answer in the chat.")}`}
+            hint={`${t(mode?.hint ?? "")} ${t("Nobody answers in a run: what it asks for is refused, and the run goes on without it.")}`}
           >
             <Segmented
               size="sm"

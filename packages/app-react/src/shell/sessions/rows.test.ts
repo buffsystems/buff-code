@@ -95,3 +95,14 @@ test("a row's time is its last change, else its creation", () => {
   const [row] = sessionRows([session("ses_new", { time: { created: 5 } as SessionInfo["time"] })], () => "New")
   expect(row).toMatchObject({ title: "New", updated: 5, setup: false })
 })
+
+test("a run's chat carries its automation; another chat carries none (#1100)", () => {
+  const rows = sessionRows(
+    [
+      session("ses_run", { metadata: { buffAutomation: { id: "auto_1", run: "run_1", title: "Почта" } } }),
+      session("ses_chat"),
+    ],
+    (item) => item.id,
+  )
+  expect(rows.map((row) => row.run)).toEqual([{ automation: "auto_1", run: "run_1", title: "Почта" }, undefined])
+})

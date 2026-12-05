@@ -17,7 +17,7 @@ import { BuffSetup } from "@opencode/schema/buff-setup"
 import { inLanguage, phoneRefusal } from "./refusal.js"
 import { explain, failedTurn } from "./failure.js"
 import { chatFolderName, chatsRoot, data, isChatFolder, rpc, str, type Kit, type Machine, type ProjectRow } from "./api-kit.js"
-import { importedOf, machineOf, machineOps } from "./api-machine.js"
+import { importedOf, machineOf, machineOps, runOf } from "./api-machine.js"
 import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
 import { insideFolder, insideHome, readPart, storageOps, thumbnail } from "./api-storage.js"
@@ -369,6 +369,7 @@ export function mobileApi(
         updated: x.time.updated,
         origin: sessionOrigin(x.metadata?.origin),
         ...importedOf(x.metadata),
+        ...runOf(x.metadata),
         running: active.has(x.id),
         ...(waiting.has(x.id) ? { waiting: true } : {}),
         // Режим «Настройка» (#765): сессии режима — своей группой на телефоне.

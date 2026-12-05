@@ -11,6 +11,17 @@ export const sessions = {
   // Recents (#922, #1031)
   Recent: "Недавние",
   Scheduled: "Запланированные",
+  // Запуски автоматизации (#1100): одна строка в списке и шапка чата запуска
+  Automation: "Автоматизация",
+  "automation deleted": "удалена",
+  "Runs: {name}": "Запуски: {name}",
+  "All runs": "Все запуски",
+  "Run {when}": "Запуск {when}",
+  "Previous run": "Предыдущий",
+  "Next run": "Следующий",
+  "Refused while you were away: {count}": "Отклонено без вас: {count}",
+  "File edit": "Правка",
+  "Outside the project": "Вне проекта",
   "How the chats are shown": "Вид чатов",
   "More about the project": "Подробнее",
   Recents: "Недавние",
