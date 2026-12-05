@@ -32,7 +32,7 @@ import { BuffProviderFetch } from "./provider-fetch.js"
  */
 
 export const integrationID = Integration.ID.make("buff-account")
-export const providerID = Provider.ID.make("buff-account")
+export const providerID = Provider.ID.make(BuffSubscription.PROVIDER)
 export const browserMethodID = Integration.MethodID.make("browser")
 export const codeMethodID = Integration.MethodID.make("code")
 
@@ -576,6 +576,10 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
     yield* ctx.rpc
       .register(BuffSubscription.Rpc, {
         get: (_input, call) => usage.pipe(Effect.mapError((f) => call.error(f.kind, f.message, {}))),
+        tiers: () =>
+          Effect.succeed({
+            tiers: (loaded.models?.tiers ?? []).map((tier) => ({ id: tier.id, name: tier.name, nameEn: tier.nameEn })),
+          }),
       })
       .pipe(Effect.orDie)
 

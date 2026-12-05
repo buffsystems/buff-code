@@ -85,6 +85,29 @@ describe("machine.info", () => {
     expect(JSON.stringify(await api.run(record, "machine.info", {}))).not.toMatch(/model|provider|gw/i)
   })
 
+  // #1097: a computer signed in to Buff lists the subscription's tiers as its models, named in its
+  // own language; machine.info hands on both words so a client names them in the client's.
+  test("a computer signed in to Buff names its tiers in both languages, with their provider", async () => {
+    const base = server()
+    const call: Call = async (method, route, options) =>
+      route === "/api/rpc/buff.subscription/tiers"
+        ? { output: { tiers: [{ id: "optimal", name: "Продвинутая", nameEn: "Advanced" }] } }
+        : base.call(method, route, options)
+    const local = { ...machine, cloud: false }
+    const api = mobileApi(call, undefined, { machine: local })
+    expect((await api.run(record, "machine.info", {})).tiers).toEqual([
+      { id: "optimal", name: { ru: "Продвинутая", en: "Advanced" }, hint: { ru: "", en: "" }, provider: "buff-account" },
+    ])
+    // Not signed in (no tiers) or the call failed — no words: the models keep their own names.
+    const none = mobileApi(base.call, undefined, { machine: local })
+    expect((await none.run(record, "machine.info", {})).tiers).toBeUndefined()
+    const broken: Call = async (method, route, options) => {
+      if (route === "/api/rpc/buff.subscription/tiers") throw new Error("down")
+      return base.call(method, route, options)
+    }
+    expect((await mobileApi(broken, undefined, { machine: local }).run(record, "machine.info", {})).tiers).toBeUndefined()
+  })
+
   test("the environment decides: BUFF_CLOUD marks the cloud, BUFF_CLOUD_LIMITS carries the operator's limits", () => {
     expect(machineOf({}, HOME)).toEqual({
       home: HOME,

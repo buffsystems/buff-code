@@ -38,6 +38,8 @@ export interface TierWords {
   id: string
   name: { ru: string; en: string }
   hint: { ru: string; en: string }
+  /** Whose models the tiers are (#1097): a Buff-signed computer's `buff-account`; none — the cloud's `gw`. */
+  provider?: string
 }
 
 export interface Machine {

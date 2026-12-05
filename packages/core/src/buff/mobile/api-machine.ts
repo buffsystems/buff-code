@@ -4,6 +4,7 @@
 import path from "node:path"
 import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { BuffChatImport } from "@opencode/schema/buff-chat-import"
+import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { markOf } from "../chat-import/build.js"
 import { data, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
 
@@ -46,6 +47,18 @@ function tiersOf(raw: string | undefined): TierWords[] | undefined {
     if (!id || !ru) return []
     return [{ id, name: { ru, en: text(name.en) || ru }, hint: { ru: text(hint.ru) ?? "", en: text(hint.en) ?? "" } }]
   })
+}
+
+/** Уровни подписки Buff, которые компьютер показывает своими моделями (#1097); не вошёл или сбой — нет. */
+async function accountTiers(kit: Kit, directory: string): Promise<TierWords[] | undefined> {
+  const got = await rpc<BuffSubscription.TierNames>(kit, directory, "buff.subscription", "tiers").catch(() => undefined)
+  const list = (got?.tiers ?? []).map((t) => ({
+    id: t.id,
+    name: { ru: t.name, en: t.nameEn || t.name },
+    hint: { ru: "", en: "" },
+    provider: BuffSubscription.PROVIDER,
+  }))
+  return list.length ? list : undefined
 }
 
 /** Машина по окружению: BUFF_CLOUD=1 — облачная; BUFF_CLOUD_LIMITS — JSON пределов от оператора;
@@ -108,17 +121,22 @@ export function machineOps(kit: Kit): Ops {
       () => [] as string[],
     )
   return {
-    "machine.info": async () => ({
-      api: API_LEVEL,
-      cloud: kit.machine.cloud,
-      home: await kit.home(),
-      projectsRoot: projectsRoot(kit.machine),
-      limits: kit.machine.limits,
-      // Часы машины (R15-01): на облачной — пояс человека (TZ); расписание без своего пояса — по ним.
-      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      // Названия и подсказки облачных уровней (#1052): клиент показывает их, своих слов не держит.
-      ...(kit.machine.tiers ? { tiers: kit.machine.tiers } : {}),
-    }),
+    "machine.info": async () => {
+      const home = await kit.home()
+      // Названия облачных уровней (#1052) — от оператора; уровни подписки Buff на компьютере (#1097) —
+      // от подписки: модели названы на языке компьютера, клиент показывает их на своём.
+      const tiers = kit.machine.tiers ?? (kit.machine.cloud ? undefined : await accountTiers(kit, home.directory))
+      return {
+        api: API_LEVEL,
+        cloud: kit.machine.cloud,
+        home,
+        projectsRoot: projectsRoot(kit.machine),
+        limits: kit.machine.limits,
+        // Часы машины (R15-01): на облачной — пояс человека (TZ); расписание без своего пояса — по ним.
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ...(tiers ? { tiers } : {}),
+      }
+    },
     // Чаты всех проектов одним списком, свежие первыми. `project` не назван — все; null — только
     // вне проектов; id — этого проекта. Сабагенты и побочные диалоги в список не входят.
     "chats.list": async (args) => {

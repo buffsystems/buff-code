@@ -12,6 +12,9 @@ import { define } from "./rpc.js"
  * читает ядро (`core/src/buff/account.ts`).
  */
 
+/** The provider whose models are the subscription's tiers on a computer (#1097): `buff-account/<tier>`. */
+export const PROVIDER = "buff-account"
+
 export const Status = Schema.Literals(["active", "grace", "blocked", "none"])
 export type Status = typeof Status.Type
 
@@ -55,6 +58,12 @@ export const Usage = Schema.Struct({
 export type Usage = typeof Usage.Type
 
 const portable = Schema.toStandardSchemaV1
+
+/** A tier's names as the server gave them: Russian and English (#1097). */
+export const TierNames = Schema.Struct({
+  tiers: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, nameEn: Schema.String })),
+})
+export type TierNames = typeof TierNames.Type
 const Reason = portable(Schema.Struct({}))
 
 export const Rpc = define({
@@ -65,6 +74,15 @@ export const Rpc = define({
       input: portable(Schema.Undefined),
       output: portable(Usage),
       errors: { signed_out: Reason, unreachable: Reason },
+    },
+    /**
+     * The tiers this computer lists as its models, named in both languages (#1097): a client shows
+     * them in its own language, not the computer's. Not signed in — an empty list.
+     */
+    tiers: {
+      input: portable(Schema.Undefined),
+      output: portable(TierNames),
+      errors: {},
     },
   },
   events: {},
