@@ -15,11 +15,15 @@ describe("the mode prompt", () => {
     expect(ru).toContain("Speak Russian")
     expect(BuffSetupPlugin.systemPart("setup", "en")).toContain("Speak English")
     expect(ru).not.toContain("{{language}}")
+    // #1109: the short lines between tool calls are the user's language too.
+    expect(ru).toContain("the short lines between tool calls")
   })
   test("every other agent gets the offer to switch, not the mode", () => {
     for (const agent of ["build", "plan", "custom"]) {
       const part = BuffSetupPlugin.systemPart(agent, "en")
       expect(part).toContain("session_open")
+      // #1109: a request to connect opens the chat at once — the card is the yes, no question in prose first.
+      expect(part).toContain("in the same turn without asking")
       expect(part).not.toContain("You are in Self-setup mode")
     }
   })

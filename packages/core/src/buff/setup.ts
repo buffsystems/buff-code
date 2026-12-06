@@ -30,7 +30,7 @@ const LANGUAGE = { ru: "Russian", en: "English" } as const
 
 export const description = `Open a new Self-setup chat for the user: there the agent connects itself to an external service, account, data source or folder the user needs, asking them plain questions and testing the result. The user confirms the switch before the chat opens.
 
-Call it right after the user agrees to set up a connection you do not have. Do not call it to do the user's task yourself, and never to ask for credentials in this conversation.
+Call it when the user asks you to connect or set up something you are not connected to, or right after they agree to your offer to set it up. Do not call it to do the user's task yourself, and never to ask for credentials in this conversation.
 
 - title: short name of what is being connected, in the user's language.
 - task: a self-contained task for the new chat that cannot see this conversation: the outcome the user wants, and anything they already told you (which service, which account, what for).`
