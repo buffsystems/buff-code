@@ -299,6 +299,8 @@ export const Idle = Schema.Struct({
   ...Base,
   type: Schema.tag("idle"),
   outcome: Schema.Literals(["succeeded", "failed", "interrupted"]),
+  /** Why an interrupted turn stopped (#1106): the person, a newer turn, or nothing happening for long. */
+  reason: Schema.Literals(["user", "superseded", "inactivity"]).pipe(optional),
 }).annotate({ identifier: "Session.Message.Idle" })
 
 export const Info = Schema.Union([

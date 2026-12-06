@@ -25,6 +25,7 @@ import { BuffConnectionText } from "./connection-text.js"
 import { BuffLocale } from "./locale.js"
 import { BuffProjectDir } from "./project-dir.js"
 import { BuffSecret } from "./secret.js"
+import { BuffSigning } from "./signing.js"
 import authText from "./setup/prompts/connection-auth.md" with { type: "text" }
 import instructionsText from "./setup/prompts/connection-instructions.md" with { type: "text" }
 import listText from "./setup/prompts/connection-list.md" with { type: "text" }
@@ -160,17 +161,6 @@ export const Plugin = define<
     const personal = yield* BuffProjectDir.personalFor(ctx.location.project)
     const project = path.basename(ctx.location.project.directory)
     type Context = { sessionID: string; agent: string; messageID: string; id: string }
-    /** Кто входит сейчас (R14-01): клиент последнего запроса человека в главном чате (помощника
-     *  ведёт агент главного), без запросов — метка рождения чата. */
-    const signingFrom = (sessionID: string): Effect.Effect<unknown, unknown> =>
-      Effect.gen(function* () {
-        let session = yield* sessions.get(sessionID as never)
-        for (let hops = 0; session.parentID && hops < 16; hops++) session = yield* sessions.get(session.parentID)
-        const [latest] = yield* sessions.messages({ sessionID: session.id, type: "user", order: "desc", limit: 1 })
-        const metadata = latest && "metadata" in latest ? (latest.metadata as Record<string, unknown> | undefined) : undefined
-        return BuffConnection.signingClient(latest ? (metadata ?? {}) : undefined, session.metadata?.["origin"])
-      })
-
     yield* ctx.permission.hook("evaluate", (event) =>
       Effect.sync(() => {
         event.effect = confirmed(event)
@@ -387,7 +377,7 @@ export const Plugin = define<
         // С телефона (#780) браузер не дойдёт до loopback машины: сервис вернёт в приложение Buff,
         // и оно само ответит на форму кодом. Из веб-клиента (#969) — на его страницу /oauth, и она
         // так же ответит. С компьютера код не нужен, но поле на всякий случай есть.
-        const back = yield* signingFrom(context.sessionID).pipe(
+        const back = yield* BuffSigning.clientOf(sessions, context.sessionID).pipe(
           Effect.map((client) => BuffConnection.returnTo(client, BuffAccountPkce.webOrigin(process.env))),
           Effect.orElseSucceed(() => undefined),
         )

@@ -168,6 +168,7 @@ export type SessionMessageIdle = {
   time: { created: number }
   type: "idle"
   outcome: "succeeded" | "failed" | "interrupted"
+  reason?: "user" | "superseded" | "inactivity"
 }
 
 export type SessionActive = { type: "running" }
@@ -3380,6 +3381,7 @@ export type SessionImportInput = {
           readonly time: { readonly created: number }
           readonly type: "idle"
           readonly outcome: "succeeded" | "failed" | "interrupted"
+          readonly reason?: "user" | "superseded" | "inactivity"
         }
     >
     readonly location?: { readonly directory: string } | null
@@ -3726,6 +3728,7 @@ export type SessionImportInput = {
           readonly time: { readonly created: number }
           readonly type: "idle"
           readonly outcome: "succeeded" | "failed" | "interrupted"
+          readonly reason?: "user" | "superseded" | "inactivity"
         }
     >
     readonly location?: { readonly directory: string } | null
@@ -4072,6 +4075,7 @@ export type SessionImportInput = {
           readonly time: { readonly created: number }
           readonly type: "idle"
           readonly outcome: "succeeded" | "failed" | "interrupted"
+          readonly reason?: "user" | "superseded" | "inactivity"
         }
     >
     readonly location?: { readonly directory: string } | null

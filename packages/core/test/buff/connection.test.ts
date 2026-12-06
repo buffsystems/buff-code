@@ -93,6 +93,12 @@ describe("the person confirms saving and removing", () => {
     expect(BuffConnection.signingClient(undefined, "web")).toBe("web")
     expect(BuffConnection.signingClient(undefined, "console")).toBe("console")
   })
+  test("the task a setup chat is opened with carries the client of the chat that opened it (#1105)", () => {
+    // Opened from the web or the phone, the setup chat signs in back there, not on the machine's loopback.
+    for (const client of ["web", "phone", undefined])
+      expect(BuffConnection.signingClient(BuffConnection.signingMarks(client), undefined)).toBe(client)
+    expect(BuffConnection.signingMarks("console")).toEqual({})
+  })
   test("signing in to, testing, listing and describing a connection work in any chat; changing one is Setup's (#969 live check)", () => {
     // On the cloud a person adds connections in «Подключения» and signs in from a normal chat.
     for (const tool of ["auth", "test", "list", "instructions"] as const)

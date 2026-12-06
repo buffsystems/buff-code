@@ -57,6 +57,13 @@ export function signingClient(latest: Record<string, unknown> | undefined, origi
   return latest["source"] === "phone" ? "phone" : undefined
 }
 
+/** Метки запроса, по которым `signingClient` узнает клиента (#1105): ими задача чата настройки
+ *  несёт клиента чата, который его открыл, — вход из веба и с телефона возвращается туда же. */
+export function signingMarks(client: unknown): Record<string, string> {
+  if (client === "web") return { source: "phone", client: "web" }
+  return client === "phone" ? { source: "phone" } : {}
+}
+
 /** Состояние попытки входа из адреса авторизации: по нему приложение узнаёт форму, которой принесло код. */
 export function oauthState(url: string): string | undefined {
   return URL.parse(url)?.searchParams.get("state") ?? undefined

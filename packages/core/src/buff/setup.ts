@@ -6,6 +6,7 @@ import type { Scope } from "effect"
 import { SystemPart, ToolFailure } from "@opencode/ai"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Agent } from "@opencode/schema/agent"
+import { BuffConnection } from "@opencode/schema/buff-connection"
 import { BuffSetup } from "@opencode/schema/buff-setup"
 import { Location } from "@opencode/schema/location"
 import { Global } from "@opencode/util/global"
@@ -13,6 +14,7 @@ import { Permission } from "../permission.js"
 import { Session } from "../session.js"
 import { SessionSchema } from "../session/schema.js"
 import { BuffLocale } from "./locale.js"
+import { BuffSigning } from "./signing.js"
 import modeText from "./setup/prompts/mode.md" with { type: "text" }
 import offerText from "./setup/prompts/offer.md" with { type: "text" }
 
@@ -121,7 +123,17 @@ export const Plugin = define<Permission.Service | Session.Service | Global.Servi
           ...(input.title ? { title: input.title } : {}),
           location,
         })
-        if (input.text) yield* sessions.prompt({ sessionID: session.id, text: input.text })
+        // The task carries the client of the chat it is opened from: a sign-in there returns to it (#1105).
+        const client = input.from
+          ? yield* BuffSigning.clientOf(sessions, input.from).pipe(Effect.orElseSucceed(() => undefined))
+          : undefined
+        const metadata = BuffConnection.signingMarks(client)
+        if (input.text)
+          yield* sessions.prompt({
+            sessionID: session.id,
+            text: input.text,
+            ...(Object.keys(metadata).length ? { metadata } : {}),
+          })
         yield* announce({ session: session.id, ...(input.from ? { from: input.from } : {}) })
         return session.id as string
       })

@@ -92,6 +92,7 @@ const start = (
   target: string | ReturnType<typeof Bun.serve>,
   oauth?: ConfigMCP.OAuth,
   store: ReturnType<typeof memoryCredentials> = memoryCredentials([]),
+  answer?: Readonly<Record<string, unknown>>,
 ) =>
   Effect.gen(function* () {
     const authorization = yield* McpOAuth.authorize({
@@ -103,6 +104,7 @@ const start = (
       }),
       integrationID,
       methodID,
+      ...(answer ? { answer } : {}),
     })
     return { authorization, url: new URL(authorization.url) }
   }).pipe(Effect.provideService(Credential.Service, store.service))
@@ -489,6 +491,25 @@ describe("MCP OAuth", () => {
       )
       expect(url.searchParams.get("client_id")).toBe("registered")
       expect(registrations).toHaveLength(0)
+    })
+
+    test("a sign-in from the web returns there when the client registers itself (#969, #1105)", async () => {
+      const { server } = authorizationServer({})
+      const back = { redirect_uri: "https://code.example/oauth" }
+      const { url } = await Effect.runPromise(
+        Effect.scoped(start(server, undefined, memoryCredentials([]), back)),
+      ).finally(() => server.stop(true))
+      expect(url.searchParams.get("redirect_uri")).toBe("https://code.example/oauth")
+    })
+
+    test("a client the person registered keeps the loopback it allows, even from the web (#1105)", async () => {
+      // A desktop client (Google's, say) accepts only a loopback return; the person pastes the address they land on.
+      const { server } = authorizationServer({})
+      const back = { redirect_uri: "https://code.example/oauth" }
+      const { url } = await Effect.runPromise(
+        Effect.scoped(start(server, { client_id: "client" }, memoryCredentials([]), back)),
+      ).finally(() => server.stop(true))
+      expect(url.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
     })
 
     test("registers dynamically when a custom redirect_uri is configured", async () => {

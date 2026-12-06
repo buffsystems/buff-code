@@ -370,7 +370,10 @@ export const authorize = (input: {
     }
     const code = yield* Deferred.make<{ code: string; iss: string | undefined }, Error>()
     const redirect = oauth?.redirect_uri ? new URL(oauth.redirect_uri) : undefined
-    const handoff = override ? new URL(override) : undefined
+    // A client the person registered (#1105) allows only its own return — a desktop one only the
+    // loopback, and the person pastes the address they land on; the client's return is for those
+    // registered on the fly.
+    const handoff = override && !oauth?.client_id ? new URL(override) : undefined
     const redirectPath = redirect?.pathname ?? "/callback"
     const state = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")
 
