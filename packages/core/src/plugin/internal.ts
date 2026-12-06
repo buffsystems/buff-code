@@ -127,6 +127,7 @@ import { BuffChatImportService } from "../buff/chat-import-service.js"
 import { BuffChatImportPlugin } from "../buff/chat-import.js"
 import { BuffSidePlugin } from "../buff/side.js"
 import { BuffSetupPlugin } from "../buff/setup.js"
+import { BuffLanguage } from "../buff/language.js"
 import { BuffSetupFormPlugin } from "../buff/setup-form.js"
 import { BuffConnectionPlugin } from "../buff/connection.js"
 import { BuffChatPluginStore } from "../buff/chat-plugin.js"
@@ -312,6 +313,8 @@ const pre = [
   // Render model prompts after the patch plugin selects the available editing tools.
   ...OptimizePlugin.Plugins,
   IdentityPlugin.Plugin,
+  // Buff (#1110): думать и писать на языке человека — для любой модели и любого режима.
+  BuffLanguage.Plugin,
   EditTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,
