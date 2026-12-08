@@ -80,6 +80,12 @@ interface AgentInfo {
 /** Сколько ждать, пока сервер откроет каталог и плагины осядут (#739), и шаг переспроса. */
 const SETTLE_MS = 5000
 const SETTLE_STEP_MS = 250
+/**
+ * Сколько ждать названную модель или агента в каталоге, который ещё оседает: на занятой машине
+ * плагины новой папки чата оседали дольше SETTLE_MS, и сообщение получало отказ «такой модели нет»
+ * (#1080). Отказ — только когда названного нет и после этого срока.
+ */
+const NAMED_MS = 30_000
 
 // Очередь сообщений (#811): отправленное во время работы агента ждёт конца хода; «сейчас» — в текущий ход.
 // Не названный способ (#969): пока агент работает — в очередь, иначе — сразу, как шлёт окно. Из
@@ -299,6 +305,8 @@ export function mobileApi(
     door?: FilesDoor
     /** Сообщения с тем, что модель пишет прямо сейчас (#969): хранилище держит часть целиком, по окончании. */
     writing?: (messages: unknown[]) => unknown[]
+    /** Сколько ждать названную модель или агента в оседающем каталоге; без этого — NAMED_MS. */
+    namedMs?: number
   },
 ): MobileApi {
   const machine = extra?.machine ?? machineOf(process.env, process.env.OPENCODE_TEST_HOME ?? os.homedir())
@@ -393,6 +401,16 @@ export function mobileApi(
     for (;;) {
       const list = await read()
       if (list.length || Date.now() >= until) return list
+      await new Promise((r) => setTimeout(r, SETTLE_STEP_MS))
+    }
+  }
+  // Названное в сообщении (модель, агент) может прийти позже первого непустого снимка: плагины оседают
+  // по одному. Его ждём, переспрашивая каталог, до NAMED_MS.
+  const awaited = async <T>(read: () => Promise<T[]>, is: (item: T) => boolean): Promise<T | undefined> => {
+    const until = Date.now() + (extra?.namedMs ?? NAMED_MS)
+    for (;;) {
+      const found = (await read()).find(is)
+      if (found || Date.now() >= until) return found
       await new Promise((r) => setTimeout(r, SETTLE_STEP_MS))
     }
   }
@@ -719,10 +737,10 @@ export function mobileApi(
     const homeNamed = named && machine.cloud && named === (await home()).project
     const p = named && !homeNamed ? await place(args) : await looseChat()
     const wanted = str(args, "model")
-    const model = (await models(p.canonical)).find((m) => modelKey(m) === wanted)
+    const model = await awaited(() => models(p.canonical), (m) => modelKey(m) === wanted)
     if (!model) throw phoneRefusal("No such model in this Buff Code")
     const agent = typeof args.agent === "string" && args.agent ? args.agent : undefined
-    if (agent && !(await agents(p.canonical)).some((a) => a.id === agent))
+    if (agent && !(await awaited(() => agents(p.canonical), (a) => a.id === agent)))
       throw phoneRefusal("No such agent in this Buff Code")
     // Режим разрешений и «план» — как у окна: правила сессии и агент plan (он важнее выбранного).
     const mode = args.mode === "edit" || args.mode === "full" ? args.mode : "ask"

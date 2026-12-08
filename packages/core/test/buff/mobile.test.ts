@@ -84,7 +84,8 @@ describe("api", () => {
     if (route === "/api/session/b/form") return { data: [] }
     return { data: {} }
   }
-  const api = mobileApi(call)
+  // A refusal of an unknown model or agent is tested without the wait for a catalogue that settles (#1080).
+  const api = mobileApi(call, undefined, { namedMs: 0 })
 
   test("projects and models come from the machine", async () => {
     expect(await api.run(record, "projects.list", {})).toEqual({
@@ -366,7 +367,7 @@ describe("api", () => {
         return { data: { id: "s1" } }
       }
       return { data: {} }
-    })
+    }, undefined, { namedMs: 0 })
     const base = { project: "p1", model: "anthropic/sonnet" }
     await api.run(record, "session.new", { ...base, agent: "review" })
     await api.run(record, "session.new", { ...base, agent: "review", plan: true })
@@ -1078,7 +1079,7 @@ describe("models as the window shows them (#743)", () => {
         return { data: null }
       },
       undefined,
-      { modelPrefs: async () => prefs },
+      { modelPrefs: async () => prefs, namedMs: 0 },
     )
 
   type Listed = { models: { id: string }[]; default?: string }
