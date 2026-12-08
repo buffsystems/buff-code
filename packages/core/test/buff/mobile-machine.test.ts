@@ -47,8 +47,10 @@ function server() {
       const list = sessions.filter((x) => !wanted || x.projectID === wanted)
       return options?.query?.cursor ? { data: [] } : { data: list, cursor: { next: "more" } }
     }
-    if (route === "/api/session/active") return { data: { s2: {} } }
-    if (route === "/api/form") return { data: [{ sessionID: "s3" }] }
+    // A helper that asks is at work: its turn waits for the answer.
+    if (route === "/api/session/active") return { data: { s2: {}, s3: {} } }
+    if (route === "/api/form")
+      return { data: options?.query?.["location[directory]"] === HOME ? [{ sessionID: "s3" }] : [] }
     if (route === "/api/permission/request") return { data: [] }
     if (route === "/api/rpc/buff.session-marks/get")
       return { output: { pinned: ["s2"], archived: ["s6"], groups: [], membership: {}, sides: ["s7"] } }
@@ -244,6 +246,44 @@ describe("chats.list", () => {
       ],
       cursor: "more",
     })
+  })
+
+  // #1080: asking a folder what waits there opens it whole — its watchers and every connection.
+  // A chat that waits for the person is at work, so only folders with a working chat are asked:
+  // a list of a hundred chats, each in its own folder, opens none of the idle ones.
+  test("only the folders of working chats are asked what waits for the person", async () => {
+    const CHATS = ["a", "b", "c"].map((x) => `${HOME}/chats/2026-12-0${x}`)
+    const rows = [
+      { id: "idle", projectID: "ca", title: "Idle", time: { created: 1, updated: 9 } },
+      { id: "busy", projectID: "cb", title: "Busy", time: { created: 2, updated: 8 } },
+      { id: "helper", projectID: "cc", parentID: "top", title: "Helper", time: { created: 3, updated: 7 } },
+      { id: "top", projectID: "cc", title: "Top", time: { created: 3, updated: 6 } },
+    ]
+    const asked: string[] = []
+    const call: Call = async (method, route, options) => {
+      const directory = String(options?.query?.["location[directory]"])
+      if (route === "/api/project")
+        return [
+          { id: "home", canonical: HOME, time: { updated: 1 } },
+          ...["ca", "cb", "cc"].map((id, i) => ({ id, canonical: CHATS[i], time: { updated: 2 } })),
+        ]
+      if (route === "/api/session" && method === "GET") return { data: rows }
+      if (route === "/api/session/active") return { data: { busy: {}, helper: {} } }
+      if (route === "/api/permission/request" || route === "/api/form") asked.push(`${route} ${directory}`)
+      if (route === "/api/form") return { data: directory === CHATS[2] ? [{ sessionID: "helper" }] : [] }
+      if (route === "/api/permission/request") return { data: [] }
+      return server().call(method, route, options)
+    }
+    const api = mobileApi(call, undefined, { machine })
+    const got = (await api.run(record, "chats.list", {})) as unknown as { chats: { id: string; waiting?: boolean }[] }
+    expect(got.chats.map((c) => [c.id, c.waiting ?? false])).toEqual([
+      ["idle", false],
+      ["busy", false],
+      ["top", true],
+    ])
+    expect(asked.toSorted()).toEqual(
+      [CHATS[1], CHATS[2]].flatMap((d) => [`/api/form ${d}`, `/api/permission/request ${d}`]).toSorted(),
+    )
   })
 
   test("project: null asks for chats outside projects only; an id — for that project's", async () => {

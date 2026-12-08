@@ -180,9 +180,13 @@ export function machineOps(kit: Kit): Ops {
         ),
       ])
       const rows = (page.data ?? []).filter((x) => !loose || outside(x.projectID))
-      // Кого ждут — разрешения или ответа, своего или сабагента: по каталогам проектов страницы.
+      // Кого ждут — разрешения или ответа, своего или сабагента. Спросить каталог — значит открыть
+      // его целиком, с наблюдателями и всеми подключениями (#1080): сотня чатов облачной машины,
+      // каждый в своей папке, держала открытой сотню каталогов. Ждёт человека только идущий ход,
+      // поэтому спрашиваются каталоги работающих чатов страницы — остальные не трогаются.
       const known = await kit.projects().catch(() => [])
-      const directories = [...new Set(rows.map((x) => x.projectID))].map((id) =>
+      const working = rows.filter((x) => active.has(x.id))
+      const directories = [...new Set(working.map((x) => x.projectID))].map((id) =>
         id === home.project ? home.directory : known.find((p) => p.id === id)?.canonical,
       )
       const asked = (
