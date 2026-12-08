@@ -3,6 +3,7 @@
 import type { DeviceRecord } from "@buff/mobile-protocol"
 import type { Call } from "./api.js"
 import path from "node:path"
+import type { FilesDoor } from "./files-door.js"
 import { phoneRefusal } from "./refusal.js"
 
 export type Op = (args: Record<string, unknown>, record: DeviceRecord) => Promise<unknown>
@@ -59,6 +60,8 @@ export interface Kit {
   /** Проект из списка машины; неизвестный — отказ. */
   project(id: string): Promise<ProjectRow>
   directoryOf(session: string): Promise<string>
+  /** Дверь файлов облачной машины (#1080): файлы мимо канала. Нет — файлы идут частями по каналу. */
+  door?: FilesDoor
   /** Загруженный частями файл (`attachment_upload`) — целиком и один раз; не догрузился — отказ. */
   takeUpload(id: string): { name: string; mime: string; bytes: Buffer }
   /**

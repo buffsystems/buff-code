@@ -1,7 +1,7 @@
 // Background work on screen (#584): the session details' row and list of it, Buff's running time,
 // «Output» and «Halt» per item (#456), and the move of a turn's running work to the background.
 
-import { Button, Dialog, Popover, PopoverContent, PopoverTrigger } from "@buff/ui/react"
+import { Button, Dialog, DialogBody, Popover, PopoverContent, PopoverTrigger } from "@buff/ui/react"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { BuffBackground } from "@opencode/schema/buff-background"
 import { ArrowUpRight } from "lucide-react"
@@ -112,22 +112,24 @@ function OutputDialog(props: { server: Server; directory: string; item: Backgrou
   const t = i18n.buff.t
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()} title={t("Command output")} size="lg" closeLabel={i18n.t("ui.common.close")}>
-      <div className="background-output" data-component="buff-background-output">
-        <div className="background-output__head">
-          <code className="background-output__command">{props.item.label}</code>
-          <span className="background-time">
-            {running ? (BuffBackground.since(props.item.started, now, t) ?? t("running")) : t("finished")}
-          </span>
-          {running && (
-            <Button size="sm" variant="outline" data-action="buff-background-stop" onClick={() => void stop(props.item)}>
-              {t("Halt")}
-            </Button>
-          )}
+      <DialogBody>
+        <div className="background-output" data-component="buff-background-output">
+          <div className="background-output__head">
+            <code className="background-output__command">{props.item.label}</code>
+            <span className="background-time">
+              {running ? (BuffBackground.since(props.item.started, now, t) ?? t("running")) : t("finished")}
+            </span>
+            {running && (
+              <Button size="sm" variant="outline" data-action="buff-background-stop" onClick={() => void stop(props.item)}>
+                {t("Halt")}
+              </Button>
+            )}
+          </div>
+          <pre ref={view} className="background-output__text" data-slot="output">
+            {text || (gone ? t("The output is no longer available.") : t("Nothing written yet."))}
+          </pre>
         </div>
-        <pre ref={view} className="background-output__text" data-slot="output">
-          {text || (gone ? t("The output is no longer available.") : t("Nothing written yet."))}
-        </pre>
-      </div>
+      </DialogBody>
     </Dialog>
   )
 }

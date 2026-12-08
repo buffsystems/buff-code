@@ -2,7 +2,7 @@
 // (тот же сервер, что у окна и консоли; второй реализации логики нет). Телефон — владелец машины,
 // но только в известных проектах: новая сессия — проект и модель лишь из списков службы,
 // произвольный путь не открывается.
-import { mkdir } from "node:fs/promises"
+import { mkdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import type { DeviceRecord, Reply } from "@buff/mobile-protocol"
@@ -20,7 +20,8 @@ import { chatFolderName, chatsRoot, data, isChatFolder, rpc, str, type Kit, type
 import { importedOf, machineOf, machineOps, runOf } from "./api-machine.js"
 import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
-import { insideFolder, insideHome, readPart, storageOps, thumbnail } from "./api-storage.js"
+import { handOver, insideFolder, insideHome, readPart, storageOps, thumbnail } from "./api-storage.js"
+import { FILE_ID, filesDoorOf, tokenOf, type FilesDoor } from "./files-door.js"
 import { memoryOps } from "./api-memory.js"
 import { importOps } from "./api-imports.js"
 import { mcpOps } from "./api-mcp.js"
@@ -281,6 +282,9 @@ export const BuffMobileText = {
   },
 }
 
+/** С какого размера ответ команды уходит в шлюз файлов, а не по каналу (#1080): одна часть канала. */
+const LARGE_REPLY = 48 * 1024
+
 export function mobileApi(
   call: Call,
   watches?: Watches,
@@ -291,11 +295,14 @@ export function mobileApi(
     modelPrefs?: () => Promise<readonly BuffModelPrefs.Choice[]>
     /** Что машина знает о себе (#969); без этого — по окружению процесса. */
     machine?: Machine
+    /** Дверь файлов облачной машины (#1080); без этого — по окружению процесса. */
+    door?: FilesDoor
     /** Сообщения с тем, что модель пишет прямо сейчас (#969): хранилище держит часть целиком, по окончании. */
     writing?: (messages: unknown[]) => unknown[]
   },
 ): MobileApi {
   const machine = extra?.machine ?? machineOf(process.env, process.env.OPENCODE_TEST_HOME ?? os.homedir())
+  const door = extra && "door" in extra ? extra.door : extra?.machine ? undefined : filesDoorOf(process.env)
   // Дом машины как проект движка: спрашивается один раз, неудача не запоминается.
   let homeProject: Promise<{ project: string; directory: string }> | undefined
   const home = () => {
@@ -610,13 +617,36 @@ export function mobileApi(
     uploads.delete(String(id))
     return u
   }
-  const filesOf = (args: Record<string, unknown>) => {
-    const refs = Array.isArray(args.attachments) ? (args.attachments as { upload_id?: unknown }[]) : []
-    return refs.map((r) => {
+  // Файл из шлюза файлов (#1080): воркер кладёт его в папку вложений тома, отсюда он уходит в
+  // сообщение так же, как загруженный частями, и из папки убирается.
+  const fromGateway = async (args: Record<string, unknown>, ref: { file_id?: unknown; name?: unknown; mime?: unknown }) => {
+    const id = String(ref.file_id)
+    if (!door || !FILE_ID.test(id)) throw phoneRefusal("The file did not upload completely — attach it again")
+    const folder = path.join(door.uploads, id)
+    try {
+      await door.take(tokenOf(args), id, path.join(folder, "file"), machine.limits.uploadMaxBytes)
+      const mime = typeof ref.mime === "string" && ref.mime ? ref.mime : "application/octet-stream"
+      const bytes = await readFile(path.join(folder, "file"))
+      return { uri: `data:${mime};base64,${bytes.toString("base64")}`, name: typeof ref.name === "string" ? ref.name : "file" }
+    } finally {
+      await rm(folder, { recursive: true, force: true })
+    }
+  }
+  const filesOf = async (args: Record<string, unknown>) => {
+    const refs = Array.isArray(args.attachments)
+      ? (args.attachments as { upload_id?: unknown; file_id?: unknown; name?: unknown; mime?: unknown }[])
+      : []
+    const files: { uri: string; name: string }[] = []
+    for (const r of refs) {
+      if (r.file_id !== undefined) {
+        files.push(await fromGateway(args, r))
+        continue
+      }
       const u = uploaded(r.upload_id)
       // The prompt endpoint takes a file as a URI (PromptInput.FileAttachment, #676): inline — a data URL.
-      return { uri: `data:${u.mime};base64,${u.parts.join("")}`, name: u.name }
-    })
+      files.push({ uri: `data:${u.mime};base64,${u.parts.join("")}`, name: u.name })
+    }
+    return files
   }
 
   const directoryOf = async (session: string) =>
@@ -714,7 +744,7 @@ export function mobileApi(
       }),
     )
     const text = typeof args.prompt === "string" ? args.prompt.trim() : ""
-    const files = filesOf(args)
+    const files = await filesOf(args)
     if (text || files.length)
       await call("POST", `/api/session/${created.id}/prompt`, {
         body: { text, metadata: { source: "phone", ...clientOf(args) }, ...(files.length ? { files } : {}) },
@@ -724,7 +754,7 @@ export function mobileApi(
 
   // Сообщение в чат; `extra` — метки, которые клиент поставить не может: команда бэкенда (#1092).
   const promptChat = async (args: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
-    const files = filesOf(args)
+    const files = await filesOf(args)
     const text = typeof args.text === "string" ? args.text.trim() : ""
     if (!text && !files.length) throw phoneRefusal("A text or a file is required")
     // #757: «разобрать кодом» и «без файлов» больше не шлют модели этот формат.
@@ -811,6 +841,20 @@ export function mobileApi(
     // Файл проекта на телефон: только внутри каталога сессии (сервер отказывает в выходе за него), частями.
     "files.read": async (args) => {
       const where = await directoryOf(str(args, "session"))
+      // Мимо канала (#1080): файл уходит в шлюз файлов, клиент забирает его оттуда по HTTP.
+      if (door && args.via === "gateway") {
+        const given = str(args, "path")
+        const whole = given.startsWith("/") ? insideHome(machine.home, given) : await insideFolder(where, given)
+        if (!whole) throw phoneRefusal("Only inside your storage")
+        return handOver(
+          door,
+          tokenOf(args),
+          whole,
+          given.startsWith("/") ? given : given.replace(/^\.?\/+/, ""),
+          args,
+          BuffMobileText.isText,
+        )
+      }
       // Абсолютный путь в доме облачной машины (#969): нарисованная картинка лежит в ~/pictures,
       // вне папки чата, — дом там и есть хранилище человека (как `storage.read`).
       if (machine.cloud && typeof args.path === "string" && args.path.startsWith("/")) {
@@ -1143,6 +1187,7 @@ export function mobileApi(
     project,
     directoryOf,
     looseChat,
+    door,
     takeUpload: (id) => {
       const u = uploaded(id)
       return { name: u.name, mime: u.mime, bytes: Buffer.from(u.parts.join(""), "base64") }
@@ -1206,7 +1251,13 @@ export function mobileApi(
         if (CHANGES_SESSION.has(op) && typeof input.session === "string" && (await helper(input.session)))
           throw phoneRefusal("This is a helper's chat: the main chat's agent runs it, so it cannot be changed")
         const result = await handler(input, record)
-        return { ok: true, ...(typeof result === "object" && result !== null ? (result as object) : { result }) }
+        const reply = { ok: true, ...(typeof result === "object" && result !== null ? (result as object) : { result }) }
+        // Большой ответ — мимо канала (#1080): клиент, у которого есть шлюз файлов, забирает его по HTTP.
+        if (!door || input.via !== "gateway" || "file_id" in reply) return reply
+        const bytes = new TextEncoder().encode(JSON.stringify(reply))
+        if (bytes.length < LARGE_REPLY) return reply
+        const kept = await door.put(tokenOf(input), bytes, `${op}.json`, "application/json")
+        return { ok: true, reply_file: kept.id, size: kept.size }
       } catch (err) {
         throw inLanguage(err, input)
       }

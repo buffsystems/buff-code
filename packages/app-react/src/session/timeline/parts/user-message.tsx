@@ -1,5 +1,5 @@
 import { agentLabel } from "../../agent-label"
-import { Button, Dialog } from "@buff/ui/react"
+import { Button, Dialog, DialogBody } from "@buff/ui/react"
 import type {
   ModelRef,
   PromptAgentAttachment,
@@ -267,7 +267,9 @@ export function UserMessage(props: {
       )}
       {preview && (
         <Dialog open onOpenChange={(open) => !open && setPreview(undefined)} title={preview.alt} size="lg" closeLabel={i18n.t("ui.common.close")}>
-          <img src={preview.src} alt={preview.alt} className="max-h-[70vh] w-full object-contain" />
+          <DialogBody>
+            <img src={preview.src} alt={preview.alt} className="max-h-[70vh] w-full object-contain" />
+          </DialogBody>
         </Dialog>
       )}
     </div>

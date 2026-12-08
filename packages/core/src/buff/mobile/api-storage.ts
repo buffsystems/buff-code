@@ -14,6 +14,7 @@ import { Effect } from "effect"
 import * as Photon from "../../image/photon.js"
 import { isProjectOf, rpc, str, type Kit, type MachineLimits, type Ops } from "./api-kit.js"
 import { projectOfDirectory } from "./api-chats.js"
+import { FILE_ID, tokenOf, type FilesDoor } from "./files-door.js"
 import { phoneRefusal } from "./refusal.js"
 
 /** Абсолютный путь внутри `home` для того, что назвал клиент; undefined — путь из дома выходит. */
@@ -67,6 +68,33 @@ export async function readPart(
   } finally {
     await handle.close()
   }
+}
+
+/**
+ * A file handed to the file gateway (#1080): the reply names it there, the client takes it over
+ * HTTP. The same answer as a read's, without the content; `text` — the read would have come as
+ * text (asked not raw, and the file's beginning reads as text), so the client decodes it the same.
+ */
+export async function handOver(
+  door: FilesDoor,
+  token: string,
+  whole: string,
+  shown: string,
+  args: Record<string, unknown>,
+  isText: (mime: string, bytes: Uint8Array) => boolean,
+) {
+  const info = await stat(whole).catch(() => undefined)
+  if (!info?.isFile()) throw phoneRefusal("No such file")
+  const mime = BuffSendFile.mimeOf(whole)
+  const handle = await open(whole, "r")
+  const head = Buffer.alloc(Math.min(65536, info.size))
+  try {
+    await handle.read(head, 0, head.length, 0)
+  } finally {
+    await handle.close()
+  }
+  const kept = await door.give(token, whole, { name: path.basename(whole), type: mime })
+  return { path: shown, mime, size: kept.size, file_id: kept.id, text: args.raw !== true && isText(mime, head) }
 }
 
 /** A preview's longest side and the heaviest picture decoded for one, unless the machine's limits name theirs. */
@@ -193,6 +221,8 @@ export function storageOps(
     },
     "storage.read": async (args) => {
       const whole = await place(args)
+      if (kit.door && args.via === "gateway")
+        return handOver(kit.door, tokenOf(args), whole, shown(whole), args, extra.isText)
       return readPart(whole, shown(whole), args, extra.part, extra.isText)
     },
     "storage.thumb": async (args) => {
@@ -202,6 +232,13 @@ export function storageOps(
     // Файл приходит частями (`attachment_upload`), сюда — уже целиком.
     "storage.write": async (args) => {
       const whole = await place(args, "path", true)
+      // Из шлюза файлов (#1080): воркер кладёт файл прямо на место, мимо канала и этого процесса.
+      if (kit.door && args.file_id !== undefined) {
+        const id = str(args, "file_id")
+        if (!FILE_ID.test(id)) throw phoneRefusal("The file did not upload completely — attach it again")
+        await kit.door.take(tokenOf(args), id, whole, kit.machine.limits.uploadMaxBytes)
+        return {}
+      }
       const upload = kit.takeUpload(str(args, "upload_id"))
       await mkdir(path.dirname(whole), { recursive: true })
       await writeFile(whole, upload.bytes)

@@ -1,11 +1,16 @@
 import { BuffLinks } from "@opencode/schema/buff-links"
 import { app, autoUpdater } from "electron"
 import pkg from "electron-updater"
+import { execFile } from "node:child_process"
+import { homedir } from "node:os"
+import path from "node:path"
+import { promisify } from "node:util"
 import { Effect } from "effect"
 import { CHANNEL } from "../constants"
 import { openExternalURL } from "../files"
 import { setAppQuitting } from "../windows"
 import type { Platform } from "./index"
+import { MacInstall } from "./mac-install"
 import { requiresStableMacInstaller, stableMacDownload } from "./migration"
 
 const updateClient = pkg.autoUpdater
@@ -29,7 +34,8 @@ export const make = Effect.gen(function* () {
   // сам Updater: обновлением считается только более поздний выпуск (`isNewer`).
   updateClient.allowDowngrade = true
   updateClient.autoDownload = false
-  updateClient.autoInstallOnAppQuit = process.platform === "darwin"
+  // macOS installs through MacInstall, never Squirrel's ShipIt (#1114): with this off electron-updater only downloads.
+  updateClient.autoInstallOnAppQuit = false
   yield* Effect.logInfo("auto updater configured", {
     channel: updateClient.channel,
     allowPrerelease: updateClient.allowPrerelease,
@@ -38,6 +44,7 @@ export const make = Effect.gen(function* () {
   })
   const beforeQuit = () => setAppQuitting()
   autoUpdater.on("before-quit-for-update", beforeQuit)
+  const mac = process.platform === "darwin" ? yield* macInstaller : undefined
 
   return {
     checkForUpdate: Effect.tryPromise({
@@ -55,45 +62,88 @@ export const make = Effect.gen(function* () {
       },
       catch: (error) => error,
     }),
-    stageUpdate,
-    installAndRestart,
+    stageUpdate: mac?.stage ?? stageUpdate,
+    installAndRestart: mac?.installAndRestart ?? installAndRestart,
     externalInstall: external ? (url) => openExternalURL(url) : undefined,
-    dispose: () => autoUpdater.off("before-quit-for-update", beforeQuit),
+    dispose: () => {
+      autoUpdater.off("before-quit-for-update", beforeQuit)
+      mac?.dispose()
+    },
   } satisfies Platform
 })
 
 function stageUpdate(options: { readonly differential: boolean }) {
-  if (process.platform !== "darwin")
-    return Effect.tryPromise({
+  return Effect.tryPromise({
+    try: () => {
+      // Only the NSIS cache goes stale: AppImage reads the blockmap embedded in the running file.
+      updateClient.disableDifferentialDownload = process.platform === "win32" && !options.differential
+      return updateClient.downloadUpdate()
+    },
+    catch: (error) => error,
+  }).pipe(Effect.asVoid)
+}
+
+const run: MacInstall.Run = (command, args) => promisify(execFile)(command, args, { maxBuffer: 1 << 20 })
+
+/**
+ * The macOS update (#1114): the download is unpacked beside the app and checked, then swapped in on quit or on
+ * «Restart». What an earlier launch left — the replaced app, an unfinished update, ShipIt's pending install — goes away.
+ */
+const macInstaller = Effect.gen(function* () {
+  const runFork = Effect.runForkWith(yield* Effect.context())
+  const bundle = MacInstall.bundleOf(process.execPath)
+  let staged: string | undefined
+  // Staging waits for this, so the cleanup never removes an update being unpacked.
+  const leftovers = (async () => {
+    if (!bundle) return
+    await MacInstall.cleanup(bundle, run)
+    const plist = path.join(bundle, "Contents", "Info.plist")
+    const { stdout } = await run("plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", plist])
+    await MacInstall.forgetShipIt(homedir(), stdout.trim(), run)
+  })().catch((error) => runFork(Effect.logWarning("update leftovers were not removed", { error })))
+  const swap = () => {
+    if (!bundle || !staged) return false
+    const next = staged
+    staged = undefined
+    MacInstall.swap(bundle, next)
+    runFork(Effect.logInfo("update installed", { bundle }))
+    return true
+  }
+  const installOnQuit = () => {
+    try {
+      swap()
+    } catch (error) {
+      runFork(Effect.logError("update install on quit failed, the app is kept", { error }))
+    }
+  }
+  app.on("will-quit", installOnQuit)
+  return {
+    stage: (_options: { readonly differential: boolean }) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (!bundle) throw new Error(`Not running from an app bundle: ${process.execPath}`)
+          staged = undefined
+          await leftovers
+          const downloaded = new Promise<pkg.UpdateDownloadedEvent>((resolve) =>
+            updateClient.once("update-downloaded", resolve),
+          )
+          await updateClient.downloadUpdate()
+          const { downloadedFile, version } = await downloaded
+          staged = await MacInstall.stage({ zip: downloadedFile, bundle, version, run })
+        },
+        catch: (error) => error,
+      }),
+    installAndRestart: Effect.try({
       try: () => {
-        // Only the NSIS cache goes stale: macOS refreshes its cached zip with every download and AppImage reads the
-        // blockmap embedded in the running file.
-        updateClient.disableDifferentialDownload = process.platform === "win32" && !options.differential
-        return updateClient.downloadUpdate()
+        if (!swap()) throw new Error("No update is staged")
+        app.relaunch()
+        app.quit()
       },
       catch: (error) => error,
-    }).pipe(Effect.asVoid)
-
-  return Effect.callback<void, Error>((resume) => {
-    const cleanup = () => {
-      autoUpdater.removeListener("update-downloaded", complete)
-      updateClient.removeListener("error", fail)
-    }
-    const complete = () => {
-      cleanup()
-      resume(Effect.void)
-    }
-    const fail = (error: Error) => {
-      cleanup()
-      resume(Effect.fail(error))
-    }
-
-    autoUpdater.once("update-downloaded", complete)
-    updateClient.once("error", fail)
-    void updateClient.downloadUpdate().catch(fail)
-    return Effect.sync(cleanup)
-  })
-}
+    }).pipe(Effect.andThen(Effect.never)),
+    dispose: () => app.off("will-quit", installOnQuit),
+  }
+})
 
 const installAndRestart = Effect.callback<void, Error>((resume) => {
   const cleanup = () => {

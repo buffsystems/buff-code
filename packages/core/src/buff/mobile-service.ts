@@ -16,6 +16,7 @@ import { peerLog } from "./mobile/log.js"
 import { inLanguage, phoneRefusal } from "./mobile/refusal.js"
 import { mobileApi, type Call, type Fetch, type MobileApi, type Terminals } from "./mobile/api.js"
 import { machineOf } from "./mobile/api-machine.js"
+import { filesDoorOf } from "./mobile/files-door.js"
 import { liveText } from "./mobile/live-text.js"
 import { lookupHome, type SignedIn } from "./mobile/home.js"
 import { goalNoticeOf, machineNotice, noticeKindOf, noticeTarget, type NoticeKind } from "./mobile/notify.js"
@@ -377,6 +378,8 @@ const make = Effect.gen(function* () {
           api = mobileApi(call, watches, {
             fetch: loopbackBytes(server.url, server.password),
             machine: machineOf(process.env, Global.Path.home),
+            // #1080: on a cloud machine the worker's files door is told by the environment.
+            door: filesDoorOf(process.env),
             writing: (messages) => live.apply(messages),
             // The same directory the plugin writes to (Global.Service honours OPENCODE_CONFIG_DIR).
             modelPrefs: () =>

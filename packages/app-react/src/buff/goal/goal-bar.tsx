@@ -2,7 +2,7 @@
 // reason of the last check and Task / Pause / Resume / Reset (Task — the whole goal, #1004). It is set with `/goal`. Ported from the
 // Solid window's buff/goal/goal-bar.tsx; the session composer mounts it for its session.
 
-import { Button, Dialog } from "@buff/ui/react"
+import { Button, Dialog, DialogBody } from "@buff/ui/react"
 import { BuffGoal } from "@opencode/schema/buff-goal"
 import { ChevronDown, FlaskConical } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -68,7 +68,9 @@ export function BuffGoalBar(props: { server: Server; directory: string; sessionI
       {goal.reason && <GoalReason key={goal.reason} text={t(goal.reason)} />}
       {reading && (
         <Dialog open onOpenChange={(open) => !open && setReading(false)} title={t("The goal's task")} size="lg" closeLabel={t("Close")}>
-          <Markdown text={goal.text} cacheKey={`goal:${props.sessionID}`} />
+          <DialogBody>
+            <Markdown text={goal.text} cacheKey={`goal:${props.sessionID}`} />
+          </DialogBody>
         </Dialog>
       )}
     </div>

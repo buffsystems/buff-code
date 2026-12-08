@@ -1,4 +1,4 @@
-import { Dialog } from "@buff/ui/react"
+import { Dialog, DialogBody } from "@buff/ui/react"
 import { createContext, use, useCallback } from "react"
 import { useDialog } from "../../../dialog/dialogs"
 import { useI18n } from "../../../i18n/provider"
@@ -25,7 +25,9 @@ export function usePreviewImage() {
           closeLabel={i18n.t("ui.common.close")}
           onOpenChange={(open) => !open && close()}
         >
-          <img src={src} alt={alt} className="max-h-[75vh] w-full object-contain" />
+          <DialogBody>
+            <img src={src} alt={alt} className="max-h-[75vh] w-full object-contain" />
+          </DialogBody>
         </Dialog>
       )),
     [dialog, i18n],
