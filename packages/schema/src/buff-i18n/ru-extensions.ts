@@ -328,6 +328,12 @@ export const extensions = {
   "my skill, this project only": "мой, только этот проект",
   attached: "подключён",
   "built-in skill": "встроенный",
+  "Word documents: read, create and edit with formatting kept, tracked changes and comments, check the file.":
+    "Документы Word: прочитать, создать и изменить с сохранением оформления, правки и комментарии, проверка файла.",
+  "Excel workbooks: read, create and edit, recalculate formulas and find errors, check the file.":
+    "Книги Excel: прочитать, создать и изменить, пересчитать формулы и найти ошибки, проверка файла.",
+  "PowerPoint decks: read, create and edit slides and templates, check the layout.":
+    "Презентации PowerPoint: прочитать, создать и изменить слайды и шаблоны, проверка вёрстки.",
   "turn off": "выключить",
   "turn on": "включить",
   "on my machine": "у меня",

@@ -13,7 +13,6 @@ import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { Mark } from "@opencode/ui/logo"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
-import { Menu } from "@opencode/ui/menu"
 import type { FileDiffInfo } from "@opencode/client/promise"
 
 import FileTree from "@/session/files/file-tree"
@@ -22,8 +21,6 @@ import { SessionContextUsage } from "@/session/timeline/session-context-usage"
 
 const reviewTabID = "session-side-panel-review-tab"
 const reviewTabPanelID = "session-side-panel-review-tabpanel"
-const browserTabID = "session-side-panel-browser-tab"
-const browserTabPanelID = "session-side-panel-browser-tabpanel"
 const fileBrowserTabPanelID = "session-side-panel-file-browser-tabpanel"
 import { SessionContextTab } from "@/session/files/session-context-tab"
 import { SortableTab } from "@/session/files/tab"
@@ -37,9 +34,7 @@ import { useSettings } from "@/settings/model"
 import { createFileTabListSync } from "@/session/files/file-tab-scroll"
 import {
   SESSION_OPEN_FILE_TAB,
-  isSessionBrowserTab,
   sideSessionOf,
-  sessionBrowserTab,
   createOpenSessionFileTab,
   createSessionTabs,
   shouldShowFileTree,
@@ -48,11 +43,9 @@ import {
 import { setSessionHandoff } from "@/session/handoff"
 import { useSessionLayout } from "@/session/session-layout"
 import { SessionFileBrowserTab, type SessionFileBrowserState } from "@/session/files/session-file-browser-tab"
-import { SessionBrowserPane } from "@/session/browser/pane"
 import { SideConversation } from "@/buff/side/side-conversation"
 import { useBuffText } from "@/buff/i18n"
 import { useData } from "@/runtime/server/current"
-import type { createSessionBrowser } from "@/session/browser/model"
 
 type ReviewDiff = FileDiffInfo
 type RenderDiff = FileDiffInfo
@@ -77,7 +70,6 @@ export function SessionSidePanel(props: {
   reviewPresent?: boolean
   size: Sizing
   stacked?: boolean
-  browser: ReturnType<typeof createSessionBrowser>
 }) {
   const layout = useLayout()
   const settings = useSettings()
@@ -180,7 +172,6 @@ export function SessionSidePanel(props: {
     review: reviewTab,
     hasReview: () => props.canReview,
     fileBrowser: () => true,
-    browser: props.browser.attached,
   })
   const contextOpen = tabState.contextOpen
   const openFileOpen = tabState.openFileOpen
@@ -237,13 +228,11 @@ export function SessionSidePanel(props: {
       active !== "review" &&
       active !== "context" &&
       active !== "empty" &&
-      !isSessionBrowserTab(active) &&
       // Buff (#464): побочный диалог — своя вкладка.
       !sideSessionOf(active)
     )
   })
   const openFileKeybind = createMemo(() => command.keybindParts("file.open"))
-  const openBrowserKeybind = createMemo(() => command.keybindParts("browser.open"))
   const closeTabKeybind = createMemo(() => command.keybindParts("file.close"))
   createEffect(() => {
     if (!file.ready()) return
@@ -398,28 +387,6 @@ export function SessionSidePanel(props: {
                                   />
                                 }
                               >
-                                <Match when={isSessionBrowserTab(tab)}>
-                                  <Show when={props.browser.tabs().find((item) => sessionBrowserTab(item.id) === tab)}>
-                                    {(item) => (
-                                      <SortableTab
-                                        tab={tab}
-                                        index={tabs().all().indexOf(tab)}
-                                        onTabClose={() => props.browser.close(item().id)}
-                                        id={`${browserTabID}-${item().id}`}
-                                        ariaControls={activeTab() === tab ? browserTabPanelID : undefined}
-                                      >
-                                        <div class="flex items-center gap-1.5">
-                                          <Icon name="globe" size="small" />
-                                          <span class="max-w-40 truncate">
-                                            {!item().url || item().url === "about:blank"
-                                              ? language.t("session.tab.browser")
-                                              : item().title || item().url}
-                                          </span>
-                                        </div>
-                                      </SortableTab>
-                                    )}
-                                  </Show>
-                                </Match>
                                 {/* Buff (#464): побочный диалог. */}
                                 <Match when={sideSessionOf(tab)}>
                                   {(side) => (
@@ -482,83 +449,26 @@ export function SessionSidePanel(props: {
                             )}
                           </For>
                           <div class="h-full shrink-0 sticky end-0 z-10 flex items-center justify-center bg-v2-background-bg-base">
-                            {/* With only files to add, the plus stays a one-click "Open file" button. */}
-                            <Show
-                              when={props.browser.available()}
-                              fallback={
-                                <Tooltip
-                                  value={
-                                    <>
-                                      {language.t("command.file.open")}
-                                      <Show when={openFileKeybind().length > 0}>
-                                        <Keybind keys={openFileKeybind()} variant="neutral" />
-                                      </Show>
-                                    </>
-                                  }
-                                  placement="bottom"
-                                  class="flex items-center"
-                                >
-                                  <IconButton
-                                    icon={<Icon name="plus" />}
-                                    variant="ghost-muted"
-                                    size="large"
-                                    onClick={() => openFileBrowser()}
-                                    aria-label={language.t("command.file.open")}
-                                  />
-                                </Tooltip>
+                            <Tooltip
+                              value={
+                                <>
+                                  {language.t("command.file.open")}
+                                  <Show when={openFileKeybind().length > 0}>
+                                    <Keybind keys={openFileKeybind()} variant="neutral" />
+                                  </Show>
+                                </>
                               }
+                              placement="bottom"
+                              class="flex items-center"
                             >
-                              <Tooltip
-                                value={language.t("session.tab.add")}
-                                placement="bottom"
-                                class="flex items-center"
-                              >
-                                <Menu appearance="standard" modal={false} placement="bottom-start" gutter={4}>
-                                  <Menu.Trigger
-                                    as={IconButton}
-                                    icon={<Icon name="plus" />}
-                                    variant="ghost-muted"
-                                    size="large"
-                                    aria-label={language.t("session.tab.add")}
-                                    // The tablist redirects focus entering it to the selected
-                                    // tab, which counts as focus-outside and closes the menu.
-                                    onPointerDown={(event: PointerEvent) => event.preventDefault()}
-                                  />
-                                  <Menu.Portal>
-                                    <Menu.Content>
-                                      <Menu.Item
-                                        class="!gap-6"
-                                        onSelect={openFileBrowser}
-                                        shortcut={
-                                          <Show when={openFileKeybind().length > 0}>
-                                            <Keybind keys={openFileKeybind()} variant="neutral" />
-                                          </Show>
-                                        }
-                                      >
-                                        <div class="flex items-center gap-2">
-                                          <Icon name="file-tree" size="small" />
-                                          <span>{language.t("command.file.open")}</span>
-                                        </div>
-                                      </Menu.Item>
-                                      <Menu.Item
-                                        class="!gap-6"
-                                        onSelect={props.browser.open}
-                                        shortcut={
-                                          <Show when={openBrowserKeybind().length > 0}>
-                                            <Keybind keys={openBrowserKeybind()} variant="neutral" />
-                                          </Show>
-                                        }
-                                      >
-                                        <div class="flex items-center gap-2">
-                                          <Icon name="globe" size="small" />
-                                          <span>{language.t("session.tab.browser")}</span>
-                                        </div>
-                                      </Menu.Item>
-                                    </Menu.Content>
-                                  </Menu.Portal>
-                                </Menu>
-                              </Tooltip>
-                            </Show>
+                              <IconButton
+                                icon={<Icon name="plus" />}
+                                variant="ghost-muted"
+                                size="large"
+                                onClick={() => openFileBrowser()}
+                                aria-label={language.t("command.file.open")}
+                              />
+                            </Tooltip>
                           </div>
                         </Tabs.List>
                         <div
@@ -616,25 +526,6 @@ export function SessionSidePanel(props: {
                             <SessionContextTab />
                           </div>
                         </Tabs.Content>
-                      </Show>
-
-                      <Show when={props.browser.opened()}>
-                        <div
-                          id={browserTabPanelID}
-                          role="tabpanel"
-                          aria-labelledby={
-                            props.browser.active() ? `${browserTabID}-${props.browser.active()?.id}` : undefined
-                          }
-                          data-slot="tabs-content"
-                          class="h-full min-h-0 overflow-hidden"
-                          classList={{ hidden: !isSessionBrowserTab(activeTab()) }}
-                          inert={!isSessionBrowserTab(activeTab()) || undefined}
-                        >
-                          <SessionBrowserPane
-                            browser={props.browser}
-                            visible={reviewOpen() && isSessionBrowserTab(activeTab())}
-                          />
-                        </div>
                       </Show>
 
                       <Show when={fileBrowserMounted()}>

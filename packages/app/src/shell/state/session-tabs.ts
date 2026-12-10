@@ -1,8 +1,7 @@
 export const SESSION_OPEN_FILE_TAB = "open-file"
-export const SESSION_BROWSER_TAB = "browser"
-export const sessionBrowserTab = (tabID: string) => `${SESSION_BROWSER_TAB}:${tabID}`
-export const isSessionBrowserTab = (tab: string | undefined) =>
-  !!tab && (tab === SESSION_BROWSER_TAB || tab.startsWith(`${SESSION_BROWSER_TAB}:`))
+// Buff (#1124): встроенный браузер убран; его вкладки могли остаться в сохранённой раскладке — их пропускаем.
+export const isRemovedBrowserTab = (tab: string | undefined) =>
+  !!tab && (tab === "browser" || tab.startsWith("browser:"))
 
 // Buff (#464): побочный диалог — вкладка правой панели со своей сессией.
 export const SESSION_SIDE_TAB = "side"

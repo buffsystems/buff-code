@@ -112,8 +112,6 @@
     "./react-reuse/terminal-key-event": "./src/session/terminal/terminal-key-event.ts",
     "./react-reuse/terminal-label": "./src/session/terminal/terminal-label.ts",
     "./react-reuse/terminal-title": "./src/session/terminal/title.ts",
-    "./react-reuse/browser-pane": "./src/runtime/platform/browser-pane.ts",
-    "./react-reuse/browser-connection": "./src/session/browser/connection.ts",
     "./react-reuse/session-context-format": "./src/session/files/session-context-format.ts",
     "./react-reuse/retry-turn": "./src/buff/retry-turn.ts",
     "./react-reuse/server-image": "./src/runtime/server/image.ts"
@@ -169,7 +167,6 @@
     "@kobalte/core": "catalog:",
     "@opencode/client": "workspace:*",
     "@opencode/schema": "workspace:*",
-    "@opencode/plugin-browser": "workspace:*",
     "@opencode/session-ui": "workspace:*",
     "@opencode/ui": "workspace:*",
     "@opencode/util": "workspace:*",

@@ -17,7 +17,7 @@ const RunId = Schema.String.annotate({ description: "Run ID from a result, a not
 export const tools = {
   guide: {
     name: "workflow_guide",
-    description: `Load the guide for writing workflows: when to use one, subagent topology, typed results, phases, verification, the facade the script is checked against. Call it before writing or revising a workflow script; workflow_create, workflow_amend, workflow_save and workflow_eval refuse a script until it has been read in this session. Running a saved workflow by name does not need it.`,
+    description: `Entry point for workflows: TypeScript scripts that orchestrate subagents with plain control flow and typed results. Call it first, before anything else about workflows, when the user explicitly asks for a workflow (сценарий / workflow): to write, revise or save one, to run a saved one by name, or to see how workflow runs are going. Otherwise delegate to a subagent or do the work yourself. It returns the guide (when to use one, subagent topology, typed results, phases, verification, the facade the script is checked against) and makes the rest of the workflow tools available in this chat — creating, amending, saving and trying out scripts, listing saved workflows and runs, resuming a run, answering a subagent's question. Until it is called those tools are not offered.`,
     input: Schema.Struct({}),
   },
   create: {

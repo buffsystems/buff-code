@@ -373,6 +373,16 @@ function normalizeCompaction(
     : undefined
   const buffer = prefer(legacyBuffer, nativeBuffer, ["compaction", "buffer"], diagnostics)
   if (buffer !== undefined) result.buffer = buffer
+  // Buff (#1127): the ceiling in percent of the window.
+  const percent = own(input.compaction, "percent")
+    ? decodeEncoded(
+        ConfigCompaction.Info.fields.percent,
+        input.compaction.percent,
+        ["compaction", "percent"],
+        diagnostics,
+      )
+    : undefined
+  if (percent !== undefined) result.percent = percent
   if (Object.keys(result).length || !Object.keys(input.compaction).length) encoded.compaction = result
 }
 

@@ -31,16 +31,11 @@ function server(active: string[] = []) {
     if (route === "/api/session/active") return { data: Object.fromEntries(active.map((id) => [id, {}])) }
     if (route === "/api/session/s1") return { data: { id: "s1", title: "Menu", projectID: "p1", location: { directory: SHOP } } }
     if (route === "/api/session/s1/fork") return { data: { id: "s9", title: "Menu" } }
-    if (route === "/api/experimental/session/s1/export")
-      return {
-        data: {
-          info: { title: "Menu", time: { created: 5 }, model: { id: "kimi", providerID: "own" } },
-          messages: [
-            { type: "user", text: "hello", time: { created: 6 } },
-            { type: "assistant", content: [{ type: "text", text: "hi" }], time: { created: 7 } },
-          ],
-        },
-      }
+    if (route === "/api/rpc/buff.export/file") {
+      const { input } = options?.body as { input: { format: string } }
+      const text = input.format === "md" ? "# Menu\n" : "%PDF-"
+      return { output: { name: `Menu.${input.format}`, mime: "text/x", data: Buffer.from(text).toString("base64") } }
+    }
     if (route === "/api/rpc/buff.search/page")
       return {
         output: {
@@ -130,25 +125,27 @@ describe("chat operations", () => {
     expect(last(calls, "/api/session/s9")?.body).toEqual({ title: "Branch: Menu" })
   })
 
-  test("export hands the chat over as a file's text; no model or provider in it", async () => {
-    const api = mobileApi(server().call, undefined, { machine })
+  test("export: the machine's service makes the file from the whole chat — Markdown as text, PDF as bytes", async () => {
+    const { calls, call } = server()
+    const api = mobileApi(call, undefined, { machine })
     expect(await api.run(record, "session.export", { session: "s1", format: "md", lang: "en" })).toEqual({
       ok: true,
       name: "Menu.md",
-      mime: "text/markdown",
-      text: "# Menu\n\n## You\n\nhello\n\n## Buff Code\n\nhi\n",
+      mime: "text/x",
+      text: "# Menu\n",
     })
-    const json = (await api.run(record, "session.export", { session: "s1", format: "json" })) as unknown as {
-      name: string
-      mime: string
-      text: string
-    }
-    expect(json.name).toBe("Menu.json")
-    expect(json.mime).toBe("application/json")
-    expect(JSON.parse(json.text).messages).toHaveLength(2)
-    expect(json.text).not.toMatch(/kimi|own/)
-    await expect(api.run(record, "session.export", { session: "s1", format: "pdf", lang: "en" })).rejects.toThrow(
-      "The format is md or json",
+    expect(last(calls, "/api/rpc/buff.export/file")?.body).toEqual({
+      input: { session: "s1", format: "md", work: false, lang: "en" },
+    })
+    expect(await api.run(record, "session.export", { session: "s1", format: "pdf", work: true })).toEqual({
+      ok: true,
+      name: "Menu.pdf",
+      mime: "text/x",
+      data: Buffer.from("%PDF-").toString("base64"),
+    })
+    expect(last(calls, "/api/rpc/buff.export/file")?.body).toEqual({ input: { session: "s1", format: "pdf", work: true } })
+    await expect(api.run(record, "session.export", { session: "s1", format: "docx", lang: "en" })).rejects.toThrow(
+      "The format is md, json or pdf",
     )
   })
 })

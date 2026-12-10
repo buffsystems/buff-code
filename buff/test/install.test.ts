@@ -4,7 +4,7 @@
 import { afterAll, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -32,12 +32,15 @@ function release(sums: (archive: string, sum: string) => string) {
   mkdirSync(files, { recursive: true })
   mkdirSync(stage, { recursive: true })
   writeFileSync(join(stage, "buff"), "#!/bin/sh\necho 9.9.9\n", { mode: 0o755 })
+  // Плагин обрезки контекста (#1127) едет в архиве каталогом рядом с бинарём.
+  mkdirSync(join(stage, "buff-plugins", "dcp"), { recursive: true })
+  writeFileSync(join(stage, "buff-plugins", "dcp", "server.js"), "export default {}\n")
   const lines: string[] = []
   for (const os of ["linux", "darwin"])
     for (const arch of ["x64", "arm64"])
       for (const suffix of ["", "-baseline", "-musl", "-baseline-musl"]) {
         const archive = `buff-${os}-${arch}${suffix}.tar.gz`
-        spawnSync("tar", ["-czf", join(files, archive), "-C", stage, "buff"])
+        spawnSync("tar", ["-czf", join(files, archive), "-C", stage, "buff", "buff-plugins"])
         lines.push(`${sums(archive, createHash("sha256").update(readFileSync(join(files, archive))).digest("hex"))}  ${archive}`)
       }
   writeFileSync(join(files, "SHA256SUMS"), lines.join("\n") + "\n")
@@ -113,6 +116,8 @@ test("скачивание с зеркала со сверкой суммы — 
   expect(ru.out).toContain(`Скачано: зеркало file://${mirror}`)
   expect(ru.out).toContain("Контрольная сумма сошлась.")
   expect(ru.out).toContain(`Готово: ${join(work, "ru-bin")}/buff`)
+  // Плагины сборки (#1127) ставятся рядом с бинарём — ядро ищет их там.
+  expect(existsSync(join(work, "ru-bin", "buff-plugins", "dcp", "server.js"))).toBe(true)
 })
 
 test("несошедшаяся сумма прерывает установку — на обоих языках", () => {

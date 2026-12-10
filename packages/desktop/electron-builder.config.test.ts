@@ -182,6 +182,8 @@ for (const channel of ["dev", "beta"] as const) {
     expect(config.files).toContain("!resources/buff-rg*")
     // Buff (#495): встроенный git — тоже вне архива, каталогом.
     expect(config.files).toContain("!resources/buff-git{,/**/*}")
+    // Buff (#1127): плагин обрезки контекста — тоже каталогом рядом с консолью.
+    expect(config.files).toContain("!resources/buff-plugins{,/**/*}")
     expect(config.extraResources).toEqual([
       {
         from: "resources/",
@@ -189,6 +191,7 @@ for (const channel of ["dev", "beta"] as const) {
         filter: ["buff", "buff.exe", "buff.version", "buff-rg", "buff-rg.exe"],
       },
       { from: "resources/buff-git", to: "buff-git", filter: ["**/*"] },
+      { from: "resources/buff-plugins", to: "buff-plugins", filter: ["**/*"] },
     ])
   })
 }

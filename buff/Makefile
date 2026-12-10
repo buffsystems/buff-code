@@ -43,8 +43,8 @@ shots:                      ## снимки терминального инте�
 	$(DOCKER_RUN) bash buff/shots/shoot.sh $(DIST) $(BINARY)
 
 # Сборка десктопа под чужую систему: цель задаётся OPENCODE_CLI_TARGET, потому что внутрь
-# пакета кладётся консольный бинарь именно для неё. Перед каждой целью старый бинарь убираем,
-# иначе в пакет уедет пара «свой + чужой» и он растолстеет вдвое.
+# пакета кладётся консольный бинарь именно для неё. Перед каждой целью старые бинари (консоль и
+# её ripgrep) убираем, иначе в пакет уедет пара «свой + чужой» и он растолстеет.
 # Подпись и нотаризация macOS (#764): ключи — переменными окружения по имени (значения в команду не
 # попадают); не заданы — ad-hoc подпись (packages/desktop/scripts/mac-sign.ts).
 MAC_SIGN_ENV := -e BUFF_MAC_SIGN_P12 -e BUFF_MAC_SIGN_PASSWORD -e BUFF_MAC_NOTARY_ISSUER -e BUFF_MAC_NOTARY_KEY_ID -e BUFF_MAC_NOTARY_KEY
@@ -52,7 +52,7 @@ MAC_SIGN_ENV := -e BUFF_MAC_SIGN_P12 -e BUFF_MAC_SIGN_PASSWORD -e BUFF_MAC_NOTAR
 DESKTOP_RUN = docker run --rm -v $(ROOT):/src -w /src/packages/desktop -e HOME=/tmp \
 	-e OPENCODE_CHANNEL=prod -e OPENCODE_VERSION=$(VERSION) -e OPENCODE_CLI_DIST=$(DIST) \
 	-e BUFF_BINARY=$(BINARY) -e WINEDEBUG=-all -e OPENCODE_CLI_TARGET=$(1) $(MAC_SIGN_ENV) $(IMAGE) \
-	bash -c 'rm -f resources/buff resources/buff.exe && bun run prebuild && $(2)'
+	bash -c 'rm -f resources/buff resources/buff.exe resources/buff-rg resources/buff-rg.exe && bun run prebuild && $(2)'
 
 EB := bunx electron-builder --config electron-builder.config.ts -c.extraMetadata.version=$(VERSION)
 
@@ -79,8 +79,8 @@ desktop-mac-x64: desktop-bundle ## десктоп под macOS на Intel (zip)
 
 desktop: desktop-linux desktop-win desktop-mac ## десктоп под все три системы
 
-test:                       ## сторожа: бренд (наши адреса, каталоги, срезанное чужое), переводы (#472) , язык установщика (#713) и заливка выпуска (#764)
-	docker run --rm -v $(ROOT):/src -w /src/buff -e HOME=/tmp $(IMAGE) bun test test/brand.test.ts test/i18n.test.ts test/install.test.ts test/publish.test.ts
+test:                       ## сторожа: бренд (наши адреса, каталоги, срезанное чужое), переводы (#472) , язык установщика (#713), заливка выпуска (#764) и убранные функции (#468, #1124)
+	docker run --rm -v $(ROOT):/src -w /src/buff -e HOME=/tmp $(IMAGE) bun test test/brand.test.ts test/i18n.test.ts test/install.test.ts test/publish.test.ts test/features.test.ts
 
 unit:                       ## тесты пакетов в окружении CI: make unit [PKG="core tui"] (без PKG — все)
 	IMAGE=$(IMAGE) bash $(ROOT)/buff/unit.sh $(PKG)

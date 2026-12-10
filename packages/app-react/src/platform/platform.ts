@@ -9,7 +9,6 @@ import type { Store } from "../core/store"
 // Solid app's Platform (packages/app/src/runtime/platform/platform.tsx) carries Solid accessors;
 // this is the same contract with plain values, growing with the screens that need each part.
 
-import type { BrowserPanePlatform } from "@opencode/app/react-reuse/browser-pane"
 
 export type PlatformStorage = {
   getItem(key: string): string | null | Promise<string | null>
@@ -56,8 +55,6 @@ export type Platform = {
   getDefaultServer?(): Promise<string | null>
   setDefaultServer?(url: string | null): Promise<void> | void
   updater?: Updater
-  /** The desktop's native browser pane; absent on the web. */
-  browserPane?: BrowserPanePlatform
   /** The desktop webview's zoom factor, for placing native views over the page. */
   webviewZoom?(): number
   openDirectoryPickerDialog?(options?: { title?: string; multiple?: boolean }): Promise<string | string[] | null>

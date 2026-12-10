@@ -231,6 +231,16 @@ it.effect("auto compaction estimates current content against the buffered prompt
     expect(compaction.required(capped(379_999, 1_000_000))).toBe(false)
     expect(compaction.required(capped(380_000, 1_000_000))).toBe(true)
 
+    // Buff (#1127): the backstop may be set as a share of the window; the nearer ceiling wins.
+    yield* compaction.transform((editor) => editor.configure({ percent: 60 }))
+    expect(compaction.required(input(59_999, contextLimited))).toBe(false)
+    expect(compaction.required(input(60_000, contextLimited))).toBe(true)
+    expect(compaction.required(capped(59_999, 100_000))).toBe(false)
+    expect(compaction.required(capped(60_000, 100_000))).toBe(true)
+    yield* compaction.transform((editor) => editor.configure({ percent: 100 }))
+    expect(compaction.required(input(79_999, contextLimited))).toBe(false)
+    expect(compaction.required(input(80_000, contextLimited))).toBe(true)
+
     const outputLimited = { context: 100_000, output: 30_000 }
     expect(compaction.required(input(69_999, outputLimited))).toBe(false)
     expect(compaction.required(input(70_000, outputLimited))).toBe(true)

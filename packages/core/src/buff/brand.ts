@@ -42,6 +42,8 @@ const RUNNER_CUT = new Set([
   "buff.turn",
   "buff.session-marks",
   "buff.search",
+  // #1122: выгрузка чата файлом — человек в интерфейсе.
+  "buff.export",
   "buff.git",
   "buff.snapshot-git",
   "buff.background",

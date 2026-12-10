@@ -51,6 +51,7 @@ import { Ellipsis, Folder, FolderOpen, Info, Plus, Trash2 } from "lucide-react"
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { serverKey, type Server } from "../../core/servers"
 import { useDialog } from "../../dialog/dialogs"
+import { ExportDialog } from "../../session/export/export-dialog"
 import { useSessionMarks } from "../../home/marks"
 import { useI18n } from "../../i18n/provider"
 import { useConnection, useServerData, useServers } from "../../react/core"
@@ -529,6 +530,14 @@ function SessionRow(props: {
               }
             >
               {i18n.buff.t("Rename")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-action="buff-sessions-export"
+              onSelect={() =>
+                dialog.show((close) => <ExportDialog server={props.server} sessionID={id} onClose={close} />)
+              }
+            >
+              {i18n.buff.t("Export…")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {props.marks.groups

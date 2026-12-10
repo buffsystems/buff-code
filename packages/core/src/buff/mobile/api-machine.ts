@@ -9,8 +9,8 @@ import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { markOf } from "../chat-import/build.js"
 import { data, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
 
-/** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973). */
-export const API_LEVEL = 4
+/** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973), 5 — `session.export` в PDF и с работой агента (#1122). */
+export const API_LEVEL = 5
 /** Папка проектов в доме машины. */
 export const PROJECTS_DIR = "projects"
 

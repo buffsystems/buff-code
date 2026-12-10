@@ -78,21 +78,21 @@ export function chatOps(kit: Kit): Ops {
       await kit.call("PATCH", `/api/session/${made.id}`, { body: { title } }).catch(() => undefined)
       return { session: { id: made.id } }
     },
+    // Выгрузка чата файлом (#969, #1122): собирает служба машины `buff.export` — вся переписка,
+    // без догрузки на клиенте. `work` — с работой агента; Markdown и JSON — текстом, PDF — байтами.
     "session.export": async (args) => {
       const format = BuffExport.FORMATS.find((known) => known === args.format)
-      if (!format) throw phoneRefusal("The format is md or json")
-      const transfer = data<BuffExport.Transfer>(
-        await kit.call("GET", `/api/experimental/session/${str(args, "session")}/export`),
-      )
-      const title = typeof transfer?.info?.title === "string" ? transfer.info.title : ""
-      return {
-        name: BuffExport.fileName(title, format),
-        mime: BuffExport.MIME[format],
-        text:
-          format === "md"
-            ? BuffExport.markdown(transfer, languageOf(args))
-            : JSON.stringify(BuffExport.json(transfer), null, 2),
-      }
+      if (!format) throw phoneRefusal("The format is md, json or pdf")
+      const home = await kit.home()
+      const file = await rpc<{ name: string; mime: string; data: string }>(kit, home.directory, "buff.export", "file", {
+        session: str(args, "session"),
+        format,
+        work: args.work === true,
+        ...(args.lang === "ru" || args.lang === "en" ? { lang: args.lang } : {}),
+      })
+      return format === "pdf"
+        ? { name: file.name, mime: file.mime, data: file.data }
+        : { name: file.name, mime: file.mime, text: Buffer.from(file.data, "base64").toString("utf8") }
     },
     // Поиск по тексту переписки, страницами (#1032): `limit` чатов (не больше предела машины),
     // `after` — курсор прошлой страницы, в ответе `next` (null — страница последняя). Слишком

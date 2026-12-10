@@ -11,4 +11,6 @@ export class Info extends Schema.Class<Info>("Config.Compaction")({
   auto: Schema.Boolean.pipe(optional),
   keep: Keep.pipe(optional),
   buffer: NonNegativeInt.pipe(optional),
+  // Buff (#1127): the share of the window, in percent, at which automatic compaction starts.
+  percent: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })).pipe(optional),
 }) {}

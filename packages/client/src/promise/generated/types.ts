@@ -2139,7 +2139,7 @@ export type ConfigEntry =
                 }
           }
         }
-        compaction?: { auto?: boolean; keep?: { tokens?: number }; buffer?: number }
+        compaction?: { auto?: boolean; keep?: { tokens?: number }; buffer?: number; percent?: number }
         skills?: Array<string>
         commands?: {
           [x: string]: {

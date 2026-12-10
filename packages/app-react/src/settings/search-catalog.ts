@@ -15,7 +15,7 @@ type Entry<Tab> = {
   description?: Label
   section?: Label
   subtab?: SettingsSubtab
-  available?: "desktop" | "browser" | "dev" | "mobile-dev"
+  available?: "desktop" | "dev" | "mobile-dev"
 }
 
 export const clientSettings: Entry<SettingsRootTab>[] = [
@@ -167,12 +167,6 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     section: "settings.general.section.sounds",
     description: "settings.general.sounds.errors.description",
     keywords: "sound audio errors",
-  },
-  {
-    tab: "experimental",
-    label: "settings.general.row.browserPane.title",
-    target: "settings-experimental-browser",
-    available: "browser",
   },
   {
     // Buff (#470): the tabs' layout moved to Appearance.

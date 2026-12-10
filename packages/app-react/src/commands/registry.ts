@@ -9,7 +9,7 @@ export const PALETTE_ID = "command.palette"
 // Buff (#1032): mod+k is the chat search's, as in the web client; the palette keeps mod+shift+p.
 export const DEFAULT_PALETTE_KEYBIND = "mod+shift+p"
 const SUGGESTED_PREFIX = "suggested."
-const EDITABLE_KEYBIND_IDS = new Set(["terminal.toggle", "terminal.new", "file.attach", "browser.reload"])
+const EDITABLE_KEYBIND_IDS = new Set(["terminal.toggle", "terminal.new", "file.attach"])
 
 export type CommandSource = "palette" | "keybind" | "slash"
 

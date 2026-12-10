@@ -90,7 +90,6 @@ export function SettingsSearch() {
       settingsSearchIndex({
         servers: snapshots,
         desktop: platform.platform === "desktop",
-        browser: false,
         dev: import.meta.env.VITE_OPENCODE_CHANNEL !== "prod",
         mobile,
         translate: i18n.t,

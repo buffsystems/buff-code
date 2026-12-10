@@ -12,6 +12,8 @@ import { Config } from "../../config.js"
 import { Watcher } from "../../filesystem/watcher.js"
 import { Location } from "../../location.js"
 import { PluginSourceDirectory } from "../../plugin/source-directory.js"
+import { Global } from "@opencode/util/global"
+import { BuffDcp } from "../../buff/dcp.js"
 
 export type Operation =
   | {
@@ -74,7 +76,13 @@ export const layer = Layer.effect(
     return Service.of({
       operations: Effect.fn("ConfigPluginSource.operations")(function* () {
         const entries = yield* config.entries()
-        const operations = yield* scan(fs, location, entries)
+        // Buff (#1127): плагин обрезки контекста из сборки подключается сам, со своими настройками.
+        const bundled = BuffDcp.current()
+        if (bundled)
+          yield* Effect.try(() => BuffDcp.ensureSettings(process.env.OPENCODE_CONFIG_DIR ?? Global.Path.config)).pipe(
+            Effect.catch((cause) => Effect.logWarning("context pruning settings were not written", { cause })),
+          )
+        const operations = yield* scan(fs, location, entries, bundled)
         yield* watchConfiguredSources(entries, operations)
         return operations
       }),
@@ -123,6 +131,7 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
   fs: FSUtil.Interface,
   location: Location.Interface,
   entries: readonly Entry[],
+  bundled?: string,
 ) {
   const discovered = yield* Effect.forEach(
     entries.filter((entry): entry is Directory => entry.type === "directory"),
@@ -156,7 +165,7 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
     }),
   ).pipe(Effect.map((operations) => operations.flatMap(Option.toArray)))
   // Explicit config is applied last so it can remove auto-discovered packages.
-  return yield* Effect.forEach([...discovered, ...resolved], (operation) =>
+  return yield* Effect.forEach(BuffDcp.withBundled<Operation>([...discovered, ...resolved], bundled), (operation) =>
     Effect.gen(function* () {
       if (operation.type === "remove" || !path.isAbsolute(operation.target)) return [operation]
       if (!(yield* fs.existsSafe(operation.target))) return [operation]

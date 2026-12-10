@@ -66,7 +66,7 @@ describe("machine.info", () => {
     const api = mobileApi(server().call, undefined, { machine })
     expect(await api.run(record, "machine.info", {})).toEqual({
       ok: true,
-      api: 4,
+      api: 5,
       cloud: true,
       home: { project: "home", directory: HOME },
       projectsRoot: `${HOME}/projects`,

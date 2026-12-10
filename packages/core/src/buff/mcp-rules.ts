@@ -2,6 +2,7 @@ export * as BuffMcpRules from "./mcp-rules.js"
 
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { Office } from "@opencode/office"
 import { Effect, Stream } from "effect"
 import type { Scope } from "effect"
 import { define } from "@opencode/plugin/effect/plugin"
@@ -49,6 +50,14 @@ export function origin(documents: readonly Document[], configDir: string, server
   if (relative === "") return "user"
   if (!relative.startsWith("..") && !path.isAbsolute(relative)) return "local"
   return "project"
+}
+
+/**
+ * Происхождение подключённого сервера. Встроенный сервер Office (#1118) ни в одном документе не
+ * записан — его поставляет сам Buff Code, как и управляемая конфигурация: «managed».
+ */
+export function servedOrigin(documents: readonly Document[], configDir: string, server: string): Origin | undefined {
+  return origin(documents, configDir, server) ?? (Office.isApp(server) ? "managed" : undefined)
 }
 
 export interface Served {
@@ -168,7 +177,7 @@ export const Plugin = define<Bus.Service | Config.Service | Mcp.Service | Global
       // In a fixed order: the same catalog in another order is no change and reloads no agent.
       const all = [...byServer]
         .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-        .map(([server, tools]) => ({ server, origin: origin(documents, global.config, server), tools: tools.toSorted() }))
+        .map(([server, tools]) => ({ server, origin: servedOrigin(documents, global.config, server), tools: tools.toSorted() }))
       // Предел оператора (R15-02, R16-02) — по всем серверам человека, в порядке их добавления.
       const order = BuffMcp.parseOrder(
         yield* Effect.promise(() => readFile(path.join(global.config, BuffMcp.ORDER_FILE), "utf8").catch(() => undefined)),

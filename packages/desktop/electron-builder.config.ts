@@ -74,6 +74,7 @@ const getBase = (appId: string): Configuration => ({
     "!resources/buff-wsl*",
     "!resources/buff-rg*",
     "!resources/buff-git{,/**/*}",
+    "!resources/buff-plugins{,/**/*}",
     // Log export imports Zip.js as ESM. Keep index.js and lib, including its inline worker.
     "!**/node_modules/@zip.js/zip.js/dist{,/**/*}",
     "!**/node_modules/@zip.js/zip.js/{index.cjs,index.min.js,index-fflate.js,deno.json,eslint.config.mjs}",
@@ -98,6 +99,8 @@ const getBase = (appId: string): Configuration => ({
     },
     // Buff (#495): встроенный git — снимкам сессии нужен git от 2.35, на Windows его может не быть вовсе.
     { from: "resources/buff-git", to: "buff-git", filter: ["**/*"] },
+    // Buff (#1127): плагин обрезки контекста — ядро ищет его рядом с консолью.
+    { from: "resources/buff-plugins", to: "buff-plugins", filter: ["**/*"] },
   ],
   afterPack: async (context) => {
     const cli = path.join(
@@ -118,6 +121,9 @@ const getBase = (appId: string): Configuration => ({
       )
       if (!(await stat(git).catch(() => undefined))?.size) throw new Error(`Bundled git is missing: ${git}`)
     }
+
+    const dcp = path.join(path.dirname(cli), "buff-plugins", "dcp", "server.js")
+    if (!(await stat(dcp).catch(() => undefined))?.size) throw new Error(`Bundled context pruning is missing: ${dcp}`)
 
     // Buff: macOS-пакет мы собираем на Linux, где electron-builder подпись пропускает.
     // С ключами из окружения (#764) — Developer ID с hardened runtime и нотаризация Apple

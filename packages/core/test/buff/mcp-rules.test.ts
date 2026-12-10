@@ -46,6 +46,11 @@ describe("origin: where a server is written", () => {
     expect(BuffMcpRules.origin(documents, CONFIG, "shared")).toBe("project")
     expect(BuffMcpRules.origin(documents, CONFIG, "buff")).toBeUndefined()
   })
+  test("the built-in Office servers come with Buff Code, like a managed config; a person's own server of that name is theirs", () => {
+    expect(BuffMcpRules.servedOrigin(documents, CONFIG, "excel")).toBe("managed")
+    expect(BuffMcpRules.servedOrigin(documents, CONFIG, "buff")).toBeUndefined()
+    expect(BuffMcpRules.servedOrigin([doc(["word"], `${CONFIG}/buffcode.jsonc`)], CONFIG, "word")).toBe("user")
+  })
   test("a folder next to the config folder is not inside it", () => {
     expect(BuffMcpRules.origin([doc(["x"], `${CONFIG}-old/buffcode.json`)], CONFIG, "x")).toBe("project")
   })

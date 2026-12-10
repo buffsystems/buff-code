@@ -108,8 +108,6 @@ export const dict = {
 
   "command.session.new": "New chat",
   "command.file.open": "Open file",
-  "command.browser.open": "Open browser",
-  "command.browser.reload": "Reload browser page",
   "command.tab.close": "Close tab",
   "command.tab.reopenClosed": "Reopen closed tab",
   "command.context.addSelection": "Add selection to context",
@@ -743,8 +741,6 @@ export const dict = {
   "session.tab.usage": "Usage",
   "session.view.select": "Chat view",
   "session.tab.review": "Review",
-  "session.tab.browser": "Browser",
-  "session.tab.add": "Add tab",
   "session.tab.context": "Context",
   "session.tab.unknown": "Unknown chat",
   "session.panel.reviewAndFiles": "Review and files",
@@ -901,15 +897,6 @@ export const dict = {
   "terminal.connectTicket.csrfError":
     "PTY connect ticket rejected by origin or CSRF checks. Check the server CORS config.",
   "terminal.connectTicket.statusError": "PTY connect ticket failed with {{status}}",
-
-  "session.browser.address": "Browser address",
-  "session.browser.replaced": "Browser control moved to another desktop window.",
-  "session.browser.suspended": "Browser suspended. Interact with this chat to reconnect.",
-  "session.browser.address.placeholder": "Enter URL",
-  "session.browser.empty.title": "Enter URL",
-  "session.browser.empty.description": 'Or prompt "Open in the app browser"',
-  "session.browser.failed.title": "URL can't be reached",
-  "session.browser.failed.description": "Check the URL and your connection, then try again.",
 
   "titlebar.update": "Update",
   "titlebar.tabs": "Tabs",
@@ -1187,8 +1174,6 @@ export const dict = {
   "settings.general.row.uiFont.description": "Customise the font used throughout the interface",
   "settings.general.row.showFileTree.title": "File tree",
   "settings.general.row.showFileTree.description": "Show the file tree panel in chats",
-  "settings.general.row.browserPane.title": "Browser",
-  "settings.general.row.browserPane.description": "Allow agents to open and control an in-app development browser.",
   "settings.general.row.showNavigation.title": "Navigation controls",
   "settings.general.row.showNavigation.description": "Show the back and forward buttons in the desktop title bar",
   "settings.general.row.showSearch.title": "Command palette",

@@ -22,6 +22,8 @@ import type { Server } from "../core/servers"
 import { useI18n } from "../i18n/provider"
 import { useServerData } from "../react/core"
 import { ContextMenu } from "../shell/menu/context-menu"
+import { useDialog } from "../dialog/dialogs"
+import { ExportDialog } from "../session/export/export-dialog"
 import { ProjectAvatar, SessionProgress } from "../shell/project-avatar"
 import { sessionActivity } from "../shell/tabs/activity"
 import { shallowEqual } from "../react/use-store"
@@ -315,6 +317,7 @@ function HomeSessionRow(props: {
   actions: HomeSessionActions
 }) {
   const i18n = useI18n()
+  const dialog = useDialog()
   const session = props.record.session
   const title = sessionLabel(session, i18n.buff.t)
   const showProject = props.showProjectName && !!props.record.projectName
@@ -362,6 +365,13 @@ function HomeSessionRow(props: {
         <>
           <DropdownMenuItem onSelect={() => setEditor({ draft: title, renaming: false })}>
             {i18n.t("common.rename")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() =>
+              dialog.show((close) => <ExportDialog server={props.server} sessionID={session.id} onClose={close} />)
+            }
+          >
+            {i18n.buff.t("Export…")}
           </DropdownMenuItem>
           {BuffFeatures.sessionTransfer && (
             <DropdownMenuItem onSelect={() => void props.actions.export(session)}>

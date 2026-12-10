@@ -109,6 +109,11 @@ async function copyCliToResources(pkg: string, dest: string) {
   const git = join(dirname(dest), "buff-git")
   await rm(git, { recursive: true, force: true })
   if (existsSync(join(pkg, "bin", "buff-git"))) await cp(join(pkg, "bin", "buff-git"), git, { recursive: true })
+  // Buff (#1127): плагины сборки (обрезка контекста) — каталогом рядом с консолью.
+  const plugins = join(dirname(dest), "buff-plugins")
+  await rm(plugins, { recursive: true, force: true })
+  if (existsSync(join(pkg, "bin", "buff-plugins")))
+    await cp(join(pkg, "bin", "buff-plugins"), plugins, { recursive: true })
   const manifest = (await Bun.file(join(pkg, "package.json")).json()) as { version?: string }
   if (!manifest.version) throw new Error(`Bundled CLI package has no version: ${pkg}`)
   await Bun.write(versionFile(dest), manifest.version)

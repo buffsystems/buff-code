@@ -2,7 +2,7 @@
 // createSessionTabs as one pure function of the stored tab list.
 
 import {
-  isSessionBrowserTab,
+  isRemovedBrowserTab,
   SESSION_OPEN_FILE_TAB,
   sideSessionOf,
   type SessionTabs,
@@ -17,7 +17,6 @@ export type SideTabsInput = {
   /** The session has changes to review. */
   hasReview: boolean
   fileBrowser: boolean
-  browser: boolean
 }
 
 export type SideTabs = {
@@ -40,16 +39,14 @@ export function deriveSideTabs(input: SideTabsInput): SideTabs {
   const seen = new Set<string>()
   const panelTabs = all.flatMap((tab) => {
     if (tab === "context") return []
-    if (isSessionBrowserTab(tab)) return input.browser ? [tab] : []
+    if (isRemovedBrowserTab(tab)) return []
     if (tab === SESSION_OPEN_FILE_TAB && !input.fileBrowser) return []
     const value = input.pathFromTab(tab) ? input.normalizeTab(tab) : tab
     if (seen.has(value)) return []
     seen.add(value)
     return [value]
   })
-  const openedTabs = panelTabs.filter(
-    (tab) => tab !== SESSION_OPEN_FILE_TAB && !isSessionBrowserTab(tab) && !sideSessionOf(tab),
-  )
+  const openedTabs = panelTabs.filter((tab) => tab !== SESSION_OPEN_FILE_TAB && !sideSessionOf(tab))
   const activeTab = selectActive({ ...input, active, contextOpen, openFileOpen, openedTabs })
   const activeFileTab = openedTabs.includes(activeTab) ? activeTab : undefined
   return {
@@ -69,7 +66,6 @@ function selectActive(
   const active = input.active
   if (active === "context") return active
   if (active === SESSION_OPEN_FILE_TAB && input.openFileOpen) return active
-  if (active && isSessionBrowserTab(active) && input.browser) return active
   if (active && sideSessionOf(active)) return active
   if (active === "review" && input.review) return active
   if (active && input.pathFromTab(active)) return input.normalizeTab(active)
@@ -84,23 +80,21 @@ function closable(input: SideTabsInput & { activeTab: string; openFileOpen: bool
   const active = input.activeTab
   if (active === "context") return active
   if (active === SESSION_OPEN_FILE_TAB && input.openFileOpen) return active
-  if (isSessionBrowserTab(active) && input.browser) return active
   if (sideSessionOf(active)) return active
   if (input.openedTabs.includes(active)) return active
 }
 
-/** The file browser shows for every tab that is not Review, Context, empty, a browser or a side chat. */
+/** The file browser shows for every tab that is not Review, Context, empty or a side chat. */
 export const fileBrowserVisible = (active: string) =>
   active !== "review" &&
   active !== "context" &&
   active !== "empty" &&
-  !isSessionBrowserTab(active) &&
   // Buff (#464): a side conversation is a tab of its own.
   !sideSessionOf(active)
 
 /**
  * Buff (#705): the file-tree toggle shows where there is a tree — Review and a file's tab. On
- * Context, a browser, a side chat or the «open a file» placeholder it toggled nothing seen.
+ * Context, a side chat or the «open a file» placeholder it toggled nothing seen.
  */
 export const fileTreeToggles = (active: string) =>
   active === "review" || (fileBrowserVisible(active) && active !== SESSION_OPEN_FILE_TAB)

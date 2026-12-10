@@ -17,7 +17,6 @@ function index(input: Partial<Parameters<typeof settingsSearchIndex>[0]> = {}) {
   return settingsSearchIndex({
     servers,
     desktop: false,
-    browser: false,
     dev: false,
     mobile: false,
     translate: (key) => strings[key],
@@ -52,10 +51,8 @@ describe("settings search index", () => {
   test("only advertises settings supported by this platform and channel", () => {
     const targets = (input: Parameters<typeof index>[0]) => index(input).map((item) => item.view.target)
     expect(targets({})).not.toContain("settings-pinch-zoom")
-    expect(targets({})).not.toContain("settings-experimental-browser")
     expect(targets({})).not.toContain("settings-show-project-icon")
     expect(targets({ desktop: true })).toContain("settings-pinch-zoom")
-    expect(targets({ browser: true })).toContain("settings-experimental-browser")
     expect(targets({ dev: true })).toContain("settings-show-project-icon")
     expect(targets({ dev: true })).not.toContain("settings-mobile-titlebar-bottom")
     expect(targets({ dev: true, mobile: true })).toContain("settings-mobile-titlebar-bottom")

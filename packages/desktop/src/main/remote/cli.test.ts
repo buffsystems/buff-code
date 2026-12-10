@@ -57,9 +57,7 @@ posix(
       )
     expect((yield* run(RemoteCli.discoverScript())).trim()).toBe(managed)
     expect((yield* run(RemoteCli.discoverScript({ fromPath: true }))).trim()).toBe(external)
-    expect(RemoteCli.parseVersion(yield* run(RemoteCli.versionScript(RemoteCli.quote(managed))))).toBe(
-      "2.0.11-buff.25",
-    )
+    expect(RemoteCli.parseVersion(yield* run(RemoteCli.versionScript(RemoteCli.quote(managed))))).toBe("2.0.11-buff.25")
     yield* fs.remove(managed)
     expect((yield* run(RemoteCli.discoverScript())).trim()).toBe("")
     expect(RemoteCli.parseVersion(yield* run(RemoteCli.versionScript(RemoteCli.quote(managed))))).toBeNull()
@@ -107,15 +105,19 @@ posix(
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "remote-install-" })
     const release = path.join(dir, "release")
     yield* fs.makeDirectory(path.join(release, "buff-git/bin"), { recursive: true })
+    yield* fs.makeDirectory(path.join(release, "buff-plugins/dcp"), { recursive: true })
     yield* fs.writeFileString(path.join(release, "buff"), "#!/bin/sh\nprintf 'buff v2.0.11-buff.25\\n'\n", {
       mode: 0o755,
     })
     yield* fs.writeFileString(path.join(release, "buff-rg"), "#!/bin/sh\n", { mode: 0o755 })
     yield* fs.writeFileString(path.join(release, "buff-git/bin/git"), "#!/bin/sh\n", { mode: 0o755 })
+    yield* fs.writeFileString(path.join(release, "buff-plugins/dcp/server.js"), "export default {}\n")
     const archive = path.join(dir, "buff-linux-x64-baseline.tar.gz")
     expect(
       yield* spawner.exitCode(
-        ChildProcess.make("tar", ["-czf", archive, "-C", release, "buff", "buff-rg", "buff-git"], { extendEnv: true }),
+        ChildProcess.make("tar", ["-czf", archive, "-C", release, "buff", "buff-rg", "buff-git", "buff-plugins"], {
+          extendEnv: true,
+        }),
       ),
     ).toBe(0)
     const digest = createHash("sha256")
@@ -147,7 +149,13 @@ posix(
     }
     expect(yield* run({ version: "2.0.11-buff.25", source: download })).toBe(0)
     expect(yield* fs.readFileString(path.join(home, ".buff/bin/buff"))).toContain("2.0.11-buff.25")
-    expect((yield* fs.readDirectory(path.join(home, ".buff/bin"))).toSorted()).toEqual(["buff", "buff-git", "buff-rg"])
+    expect((yield* fs.readDirectory(path.join(home, ".buff/bin"))).toSorted()).toEqual([
+      "buff",
+      "buff-git",
+      "buff-plugins",
+      "buff-rg",
+    ])
+    expect(yield* fs.exists(path.join(home, ".buff/bin/buff-plugins/dcp/server.js"))).toBe(true)
     expect(yield* fs.exists(path.join(home, ".buff/bin/buff-git/bin/git"))).toBe(true)
 
     sums = `${"0".repeat(64)}  buff-linux-x64-baseline.tar.gz\n`
@@ -157,7 +165,11 @@ posix(
     expect(yield* fs.exists(path.join(home, ".buff/desktop-ssh/2.0.11-buff.25/buff"))).toBe(false)
 
     expect(
-      yield* run({ version: "2.0.11-buff.25", directory: ".buff/desktop-ssh/2.0.11-buff.25", source: { type: "archive" } }),
+      yield* run({
+        version: "2.0.11-buff.25",
+        directory: ".buff/desktop-ssh/2.0.11-buff.25",
+        source: { type: "archive" },
+      }),
     ).toBe(0)
     expect(yield* fs.readFileString(path.join(home, ".buff/desktop-ssh/2.0.11-buff.25/buff"))).toContain("2.0.11")
     expect(yield* run({ version: "2.0.11-buff.26", source: { type: "archive" } })).not.toBe(0)

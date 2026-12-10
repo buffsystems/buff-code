@@ -507,4 +507,10 @@ export const session = {
   "Helper is working": "помощник работает",
   "Helper is done": "помощник закончил",
   "Helper failed": "у помощника не получилось",
+  // выгрузка чата файлом (#1122)
+  "Export…": "Экспорт…",
+  Format: "Формат",
+  "With the agent's work": "С работой агента",
+  "Thinking, tool calls and commands": "Рассуждения, вызовы инструментов и команды",
+  "Could not export the chat.": "Не удалось экспортировать чат.",
 } as const

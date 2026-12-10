@@ -71,10 +71,10 @@ test("one settings model per window storage: a change in Settings reaches every 
   const shown = windowSettings(host)
   expect(windowSettings(host)).toBe(shown)
   await shown.ready
-  const seen: boolean[] = []
-  windowSettings(host).store.subscribe(() => seen.push(windowSettings(host).store.get().general.experimentalBrowser))
-  shown.general({ experimentalBrowser: true })
-  expect(seen).toEqual([true])
+  const seen: string[] = []
+  windowSettings(host).store.subscribe(() => seen.push(windowSettings(host).store.get().general.followUpBehavior))
+  shown.general({ followUpBehavior: "steer" })
+  expect(seen).toEqual(["steer"])
   expect(windowSettings(() => memoryStorage())).not.toBe(shown)
 })
 

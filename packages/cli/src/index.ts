@@ -22,6 +22,18 @@ if (process.env.OPENCODE_SSH_ASKPASS_PORT) {
   process.exit(await Effect.runPromise(askpass.pipe(Effect.provide(NodeServices.layer))))
 }
 
+// Buff (#1118): Buff Code, запущенный как MCP-сервер Word/Excel/PowerPoint, — только он, без CLI.
+if (process.env.BUFF_OFFICE_APP !== undefined) {
+  const { Office } = await import("@opencode/office")
+  const app = process.env.BUFF_OFFICE_APP
+  if (!Office.isApp(app)) {
+    process.stderr.write(`Unknown Office app: ${app}\n`)
+    process.exit(2)
+  }
+  await Office.serve(app)
+  process.exit(0)
+}
+
 const Handlers = Runtime.handlers(Commands, {
   $: () => import("./commands/handlers/default"),
   upgrade: () => import("./commands/handlers/upgrade"),

@@ -19,6 +19,7 @@ import { WorkflowActors } from "./workflow/actors.js"
 import { WorkflowCompile } from "./workflow/compile.js"
 import { WorkflowEngine } from "./workflow/engine.js"
 import { WorkflowExecute } from "./workflow/execute.js"
+import { WorkflowLazy } from "./workflow/lazy.js"
 import { WorkflowLibrary } from "./workflow/library.js"
 import { WorkflowObserve } from "./workflow/observe.js"
 import { WorkflowRuns } from "./workflow/runs.js"
@@ -43,13 +44,18 @@ const make = Effect.gen(function* () {
   const runs = WorkflowRuns.make(storage(kv, "buff.workflow"))
   const promise = <A>(effect: Effect.Effect<A>) => Effect.runPromise(effect)
   const results = WorkflowActors.results()
+  const lazy = WorkflowLazy.make(() => promise(runs.runs()))
+  const port = WorkflowSessionPort.make(sessions)
   let rg: string | undefined
   let sequence = 0
   const script = (id: string) =>
     promise(kv.get(`buff.workflow.script:${id}`)).then((value) => (typeof value === "string" ? value : undefined))
   const engine = WorkflowEngine.make({
     store: {
-      putRun: (run) => promise(runs.putRun(run)),
+      putRun: (run) => {
+        lazy.root(run.session)
+        return promise(runs.putRun(run))
+      },
       getRun: (id) => promise(runs.getRun(id)),
       putScript: (id, script) => promise(kv.set(`buff.workflow.script:${id}`, script)),
       getScript: script,
@@ -64,7 +70,14 @@ const make = Effect.gen(function* () {
       items: (run) => promise(runs.detail(run)).then((detail) => detail?.items ?? []),
       artifacts: (run) => promise(runs.detail(run)).then((detail) => detail?.artifacts ?? []),
     },
-    sessions: WorkflowSessionPort.make(sessions),
+    sessions: {
+      ...port,
+      create: async (input) => {
+        const session = await port.create(input)
+        lazy.actor(session)
+        return session
+      },
+    },
     observe: (directory) => {
       const observe = (rgPath: string) => WorkflowObserve.make({ cwd: directory, rg: rgPath })
       return {
@@ -80,7 +93,7 @@ const make = Effect.gen(function* () {
     id: () => `wf_${String(Date.now()).padStart(13, "0")}${String(++sequence).padStart(4, "0")}`,
   })
   /** Сессии, где модель прочла руководство: без него скрипты не принимаются (как навык в ZCode). */
-  const guided = new Set<string>()
+  const guided = lazy.guided
   /** Черновики скриптов — файлы службы: модель правит их и исправляет прогон по пути. */
   const drafts = path.join(global.data, "workflow-drafts")
   const draft = async (text: string) => {
@@ -128,6 +141,7 @@ const make = Effect.gen(function* () {
     engine,
     results,
     guided,
+    lazy,
     script,
     drafts,
     source,

@@ -245,11 +245,6 @@ test("пользователь не читает «OpenCode» как имя на
       reason: "встроенные навыки апстрима о нём самом — в Buff Code вырезаны (UPSTREAM_CUT, #445)",
     },
     {
-      path: /^packages\/(desktop\/src\/main\/browser\/network\.ts|plugin-browser\/src\/proxy\.ts)$/,
-      text: /realm="?OpenCode Browser Proxy|^OpenCode Browser Proxy$/,
-      reason: "realm внутреннего прокси браузера: окно отвечает на него само, человек его не видит",
-    },
-    {
       path: /^packages\/cli\/src\/commands\/handlers\/uninstall\.ts$/,
       text: /^# opencode$/,
       reason: "метка, которую установщик апстрима оставил в профиле оболочки, — по ней её убирают",

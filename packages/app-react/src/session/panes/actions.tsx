@@ -11,12 +11,10 @@ import { PALETTE_ID } from "../../commands/registry"
 import { useI18n } from "../../i18n/provider"
 import { useSideController } from "./controller"
 import { registerSideActions } from "./side-actions"
-import { useBrowserCommands } from "./browser/model"
 import { useTerminalCommands } from "./terminal/commands"
 
 export function PanelActions() {
   useTerminalCommands()
-  useBrowserCommands()
   const side = useSideCommands()
   // The panels move in the click's own task, as in the Solid window: nothing paints in between.
   return <ReviewToggle opened={side.view.review} onToggle={() => flushSync(side.view.toggleReview)} />

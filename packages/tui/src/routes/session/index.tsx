@@ -1,7 +1,7 @@
 import { BuffCompaction } from "@opencode/schema/buff-compaction"
 import { EMPTY_ANSWER, isEmptyAnswer, TURN_FAILED } from "@opencode/schema/buff-turn-failure"
 import { consoleTurnFailure, failedBeforeAnswer } from "../../feature-plugins/buff/turn-failure"
-import { BuffFeatures } from "@opencode/schema/buff-features"
+import { BuffExport } from "@opencode/schema/buff-export"
 import {
   batch,
   createEffect,
@@ -121,7 +121,6 @@ import { contextSwitchText } from "../../util/session"
 import { findMessageBoundary, messageNavigationSlack } from "./message-navigation"
 import { stringWidth } from "../../util/string-width"
 import { useArgs } from "../../context/args"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
 import { useSessionTabs } from "../../context/session-tabs"
 import { createSingleFlight } from "../../util/single-flight"
 import type { SessionInbox } from "@opencode/schema/session-inbox"
@@ -157,7 +156,7 @@ export function Session(props: {
 }) {
   const setEpilogue = useEpilogue()
   const clipboard = useClipboard()
-  const writeExport = async (file: string, content: string) => {
+  const writeExport = async (file: string, content: string | Uint8Array) => {
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, content)
   }
@@ -256,6 +255,7 @@ export function Session(props: {
   const scrollAcceleration = createMemo(() => getScrollAcceleration(config))
   const toast = useToast()
   const client = useClient()
+  const exportRpc = client.api.rpc(BuffExport.Rpc)
   const autoApproved = new Set<string>()
   createEffect(() => {
     if (local.permission.mode !== "autoaccept") return
@@ -1121,8 +1121,9 @@ export function Session(props: {
         try {
           const sessionData = session()
           if (!sessionData) return
-          const transcript = formatSessionTranscript(sessionData, messages(), true)
-          await clipboard.write(transcript)
+          // Buff (#1122): the whole chat from the machine's service, with the agent's work.
+          const file = await exportRpc.file({ session: sessionData.id, format: "md", work: true })
+          await clipboard.write(Buffer.from(file.data, "base64").toString("utf8"))
           toast.show({ message: t("Chat transcript copied to clipboard!"), variant: "success" })
         } catch {
           toast.show({ message: t("Failed to copy chat transcript"), variant: "error" })
@@ -1133,7 +1134,6 @@ export function Session(props: {
     {
       title: t("Export chat transcript"),
       id: "session.export",
-      enabled: BuffFeatures.sessionTransfer,
       group: t("Chat"),
       slash: {
         name: "export",
@@ -1143,31 +1143,37 @@ export function Session(props: {
           const sessionData = session()
           if (!sessionData) return
 
-          const options = await DialogExportOptions.show(dialog, true)
+          const options = await DialogExportOptions.show(dialog)
 
           if (options === null) return
 
-          const content =
-            options.format === "markdown"
-              ? formatSessionTranscript(sessionData, messages(), options.thinking, options.tools)
-              : JSON.stringify(
-                  await client.api.session.export({ sessionID: sessionData.id, sanitize: options.sanitize }),
-                  null,
-                  2,
-                ) + EOL
+          // Buff (#1122): Markdown and PDF from the machine's service — the whole chat, not only
+          // the pages loaded here; JSON stays the transfer format.
+          const file =
+            options.format === "json"
+              ? {
+                  name: `session-${crypto.randomUUID()}.json`,
+                  bytes: Buffer.from(
+                    JSON.stringify(
+                      await client.api.session.export({ sessionID: sessionData.id, sanitize: options.sanitize }),
+                      null,
+                      2,
+                    ) + EOL,
+                  ),
+                }
+              : await exportRpc
+                  .file({ session: sessionData.id, format: options.format === "pdf" ? "pdf" : "md", work: options.work })
+                  .then((made) => ({ name: made.name, bytes: Buffer.from(made.data, "base64") }))
 
           if (options.action === "copy") {
-            await clipboard.write(content)
+            await clipboard.write(file.bytes.toString("utf8"))
             dialog.clear()
             toast.show({ message: t("Copied to clipboard"), variant: "success" })
             return
           }
 
-          const filepath = path.join(
-            tmpdir(),
-            `session-${crypto.randomUUID()}.${options.format === "markdown" ? "md" : "json"}`,
-          )
-          await writeExport(filepath, content)
+          const filepath = path.join(tmpdir(), "buff-export", file.name)
+          await writeExport(filepath, file.bytes)
           await DialogExportResult.show(dialog, filepath)
         } catch {
           toast.show({ message: t("Failed to export chat"), variant: "error" })
@@ -3776,32 +3782,6 @@ function recordValue(value: unknown): Record<string, unknown> | undefined {
   return isRecord(value) ? value : undefined
 }
 
-function formatSessionTranscript(session: SessionInfo, messages: SessionMessageInfo[], thinking: boolean, tools = true) {
-  const body = messages.flatMap((message) => {
-    if (message.type === "user") return [`## User\n\n${message.text}`]
-    if (message.type === "shell")
-      return [`## Shell\n\n\`\`\`\n$ ${message.command}\n${message.output?.output ?? ""}\n\`\`\``]
-    if (message.type !== "assistant") return []
-    const content = message.content.flatMap((item) => {
-      if (item.type === "text") return [item.text]
-      if (item.type === "reasoning") return thinking ? [`_Thinking:_\n\n${item.text}`] : []
-      if (!tools) return []
-      const input = typeof item.state.input === "string" ? item.state.input : JSON.stringify(item.state.input, null, 2)
-      const output =
-        item.state.status === "error"
-          ? item.state.error.message
-          : item.state.status === "streaming"
-            ? ""
-            : toolDisplayContent(item.state)
-                .flatMap((entry) => (entry.type === "text" ? [entry.text] : [entry.name ?? entry.uri]))
-                .join("\n")
-      return [`**Tool: ${item.name}**\n\n**Input:**\n\`\`\`json\n${input}\n\`\`\`\n\n${output}`]
-    })
-    if (content.length === 0) return []
-    return [`## Assistant\n\n${content.join("\n\n")}`]
-  })
-  return `# ${withTimestampedFallback(session)}\n\n**Chat ID:** ${session.id}\n**Created:** ${new Date(session.time.created).toLocaleString()}\n**Updated:** ${new Date(session.time.updated).toLocaleString()}\n\n---\n\n${body.join("\n\n---\n\n")}\n`
-}
 
 export function parseApplyPatchFiles(value: unknown) {
   if (!Array.isArray(value)) return []

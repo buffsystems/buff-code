@@ -117,6 +117,7 @@ chmod 755 "$stage/buff"
 ${verifyScript('"$stage/buff"', version)}
 if [ -f "$stage/buff-rg" ]; then mv -f "$stage/buff-rg" "$destination/buff-rg"; fi
 if [ -d "$stage/buff-git" ]; then rm -rf "$destination/buff-git"; mv "$stage/buff-git" "$destination/buff-git"; fi
+if [ -d "$stage/buff-plugins" ]; then rm -rf "$destination/buff-plugins"; mv "$stage/buff-plugins" "$destination/buff-plugins"; fi
 mv -f "$stage/buff" "$destination/buff"
 ${input.linkPath ? linkPathScript : ""}`
 }

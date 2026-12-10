@@ -14,6 +14,7 @@ import { Skill } from "../skill.js"
 import { BuffConfigFiles } from "./config-files.js"
 import { BuffDisabled } from "./disabled.js"
 import { BuffLocale } from "./locale.js"
+import { BuffOffice } from "./office.js"
 import { BuffSkillConfig } from "./skill-config.js"
 
 /**
@@ -138,10 +139,13 @@ export const register = Effect.fn("BuffSkill.register")(function* (ctx: Context,
       // Плагины чатов (#595) — тоже навыки для модели, но у человека для них свой экран.
       if (entries.has(id) || BuffChatPlugin.isPluginSkill(id)) continue
       const scope = originOf(String(skill.path))
+      // Встроенным навыкам Office — описание для человека на его языке (#1118).
+      const office = scope === "builtin" ? BuffOffice.summary(id) : undefined
+      const description = office ? BuffLocale.t(office) : skill.description
       entries.set(id, {
         id,
         name: String(skill.name),
-        ...(skill.description ? { description: skill.description } : {}),
+        ...(description ? { description } : {}),
         scope,
         ...(scope === "builtin" ? {} : { path: String(skill.path) }),
         enabled: !disabled.has(id),

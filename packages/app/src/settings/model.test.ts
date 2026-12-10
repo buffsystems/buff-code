@@ -78,7 +78,6 @@ describe("settings schema", () => {
         terminalPlacement: "side",
         // Buff (#805): сообщение во время работы агента ждёт конца хода.
         followUpBehavior: "queue",
-        experimentalBrowser: false,
       },
       sessionSummary: { projectExpanded: true, serverExpanded: true },
       appearance: {
@@ -144,10 +143,11 @@ describe("settings schema", () => {
     expect(decode(encode(settings))).toEqual(settings)
   })
 
-  test("browser attachment is opt-in and preserves an explicit choice", () => {
-    expect(decode({}).general.experimentalBrowser).toBe(false)
-    expect(decode({ general: { experimentalBrowser: true } }).general.experimentalBrowser).toBe(true)
-    expect(decode({ general: { experimentalBrowser: false } }).general.experimentalBrowser).toBe(false)
+  // Buff (#1124): встроенный браузер убран; его переключатель в сохранённых настройках не мешает.
+  test("a stored switch of the removed built-in browser is ignored", () => {
+    const stored = decode({ general: { experimentalBrowser: true, followUpBehavior: "queue" } })
+    expect(stored.general.followUpBehavior).toBe("queue")
+    expect("experimentalBrowser" in stored.general).toBe(false)
   })
 
   test.each([undefined, null, false, 7, "invalid", []].map((invalid) => [invalid]))(

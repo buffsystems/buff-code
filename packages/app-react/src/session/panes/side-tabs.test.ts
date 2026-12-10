@@ -10,7 +10,6 @@ const input = (tabs: SideTabsInput["tabs"], patch: Partial<SideTabsInput> = {}):
   review: true,
   hasReview: true,
   fileBrowser: true,
-  browser: false,
   ...patch,
 })
 
@@ -39,9 +38,11 @@ describe("deriveSideTabs", () => {
     expect(tabs.activeFileTab).toBeUndefined()
   })
 
-  test("browser tabs show only while a browser is attached", () => {
-    expect(deriveSideTabs(input({ all: ["browser:1"] })).panelTabs).toEqual([])
-    expect(deriveSideTabs(input({ all: ["browser:1"] }, { browser: true })).panelTabs).toEqual(["browser:1"])
+  // Buff (#1124): the built-in browser is gone; its tabs left in a saved layout are not shown.
+  test("tabs of the removed built-in browser are dropped from a saved layout", () => {
+    expect(deriveSideTabs(input({ all: ["browser", "browser:1", "file://a.ts"], active: "browser:1" })).panelTabs).toEqual([
+      "file://a.ts",
+    ])
   })
 
   test("review is selected only where it can show", () => {
@@ -50,10 +51,9 @@ describe("deriveSideTabs", () => {
   })
 })
 
-test("the file browser hides behind review, context, browsers and side conversations", () => {
+test("the file browser hides behind review, context and side conversations", () => {
   expect(fileBrowserVisible("review")).toBe(false)
   expect(fileBrowserVisible("context")).toBe(false)
-  expect(fileBrowserVisible("browser:1")).toBe(false)
   expect(fileBrowserVisible("side:ses_1")).toBe(false)
   expect(fileBrowserVisible("open-file")).toBe(true)
   expect(fileBrowserVisible("file://a.ts")).toBe(true)

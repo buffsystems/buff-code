@@ -1,7 +1,6 @@
 // Buff (#561): the desktop host of the React window — the same IPC bridge the Solid renderer uses,
 // shaped as the React window's Platform.
 
-import type { BrowserPanePlatform } from "@opencode/app/react-reuse/browser-pane"
 import { createDraftStore } from "@opencode/app/react-reuse/drafts"
 import { createStore, type Platform, type Updater, type UpdaterState, type WindowChrome } from "@opencode/app-react"
 import { createNamespaceStorage, type NamespaceStorage } from "@opencode/app/react-reuse/namespace-storage"
@@ -35,7 +34,6 @@ export function createDesktopPlatform(
     sshServers: api.sshServers,
     openDirectoryPickerDialog: (options) =>
       api.openDirectoryPicker({ multiple: options?.multiple ?? false, title: options?.title }),
-    browserPane: createBrowserPane(api),
     openPath: files.openPath,
     revealPath: files.revealPath,
     writeClipboardText: files.writeClipboardText,
@@ -98,39 +96,6 @@ function createDesktopUpdater(api: ElectronAPI): Updater {
     state,
     check: () => api.updater.check(),
     install: () => api.updater.install(),
-  }
-}
-
-// The native browser pane over IPC, as the Solid renderer binds it: one binding per registration.
-function createBrowserPane(api: ElectronAPI): BrowserPanePlatform {
-  return {
-    register(target, onEvent) {
-      const bindingID = crypto.randomUUID()
-      const state = { closed: false }
-      const dispose = api.browserPane.onEvent((value) => {
-        if (!state.closed && value.bindingID === bindingID) onEvent(value.event)
-      })
-      const ready = api.browserPane.request({ type: "register", bindingID, target })
-      // Failures reach the owner through the closed-state event; keep the bare promise handled.
-      void ready.catch(() => undefined)
-      return {
-        setLayout(layout) {
-          if (state.closed) return
-          void ready
-            .then(() =>
-              api.browserPane.send({ type: "layout", bindingID, ...(layout === undefined ? {} : { layout }) }),
-            )
-            .catch(() => undefined)
-        },
-        command: (command) => ready.then(() => api.browserPane.request({ type: "command", bindingID, command })),
-        close() {
-          if (state.closed) return
-          state.closed = true
-          dispose()
-          void ready.then(() => api.browserPane.request({ type: "close", bindingID })).catch(() => undefined)
-        },
-      }
-    },
   }
 }
 

@@ -2,7 +2,7 @@
 // SessionSidePanel on desktop. The tab bar carries the review sidebar's toggle, the tabs (sorted by
 // dragging, closed by their button or a middle click) and the "Open file" button.
 
-import { SESSION_OPEN_FILE_TAB, isSessionBrowserTab, sideSessionOf } from "@opencode/app/react-reuse/session-tabs"
+import { SESSION_OPEN_FILE_TAB, sideSessionOf } from "@opencode/app/react-reuse/session-tabs"
 import { createFileTabListSync } from "@opencode/app/react-reuse/file-tab-scroll"
 import { reviewDiffKinds } from "@opencode/app/react-reuse/review-diff-kinds"
 import { getFilename } from "@opencode/util/path"
@@ -14,7 +14,6 @@ import { useCommands } from "../../commands/provider"
 import { useI18n } from "../../i18n/provider"
 import { useStore } from "../../react/use-store"
 import { filterFocus, useSideController, type SideController } from "./controller"
-import { AddTabMenu, BrowserTabPanel, BrowserTabTrigger, browserTabOf } from "./browser/side"
 import { ContextTab } from "./context-tab"
 import { FileIcon } from "./file-icon"
 import { FileBrowser } from "./files/browser"
@@ -159,21 +158,6 @@ function TabBar(props: { side: SideController; review: ReviewModel; openIn: Open
           </PaneTab>
         )}
         {derived.panelTabs.map((tab) => {
-          if (isSessionBrowserTab(tab)) {
-            const item = browserTabOf(side.browser, tab)
-            if (!item) return null
-            return (
-              <BrowserTabTrigger
-                key={tab}
-                browser={side.browser}
-                tab={item}
-                index={all.indexOf(tab)}
-                selected={active === tab}
-                onSelect={() => side.activate(tab)}
-                closeHint={<CloseHint />}
-              />
-            )
-          }
           const sideSession = sideSessionOf(tab)
           if (sideSession)
             return (
@@ -234,9 +218,6 @@ function TabBar(props: { side: SideController; review: ReviewModel; openIn: Open
           )
         })}
         <div className="sticky end-0 z-10 flex h-full shrink-0 items-center justify-center">
-          {side.browser.available ? (
-            <AddTabMenu browser={side.browser} onOpenFile={side.openFileBrowser} />
-          ) : (
           <Tooltip
             side="bottom"
             content={
@@ -249,7 +230,6 @@ function TabBar(props: { side: SideController; review: ReviewModel; openIn: Open
           >
             <IconButton icon={Plus} size="md" aria-label={openLabel} onClick={side.openFileBrowser} />
           </Tooltip>
-          )}
         </div>
       </PaneTabList>
       <div
@@ -380,7 +360,6 @@ function Panels(props: { side: SideController; review: ReviewModel; title: strin
         </div>
       )}
       {sideSession && <SideConversationPanel side={side} session={sideSession} />}
-      <BrowserTabPanel browser={side.browser} activeTab={active} panelOpen={side.view.review} />
       {browserMounted && files && session.sessionKey && (
         <div
           id={FILE_BROWSER_PANEL_ID}

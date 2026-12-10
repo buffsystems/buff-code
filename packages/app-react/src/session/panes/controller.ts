@@ -8,7 +8,6 @@ import { createStore } from "../../core/store"
 import { useStore } from "../../react/use-store"
 import { useSessionView } from "../context"
 import { tabsOf } from "./layout"
-import { useSessionBrowser } from "./browser/model"
 import { usePaneSession } from "./session"
 import { deriveSideTabs } from "./side-tabs"
 
@@ -20,7 +19,6 @@ export const filterFocus = createStore(0)
 export function useSideController() {
   const session = usePaneSession()
   const view = useSessionView()
-  const browser = useSessionBrowser()
   const { files, sessionKey, window } = session
   const stored = useStore(window.layout.layout, (state) => (sessionKey ? tabsOf(state, sessionKey) : EMPTY))
   const preview = useStore(window.layout.preview, (state) => (sessionKey ? state[sessionKey] : undefined))
@@ -34,7 +32,6 @@ export function useSideController() {
     review: true,
     hasReview: true,
     fileBrowser: true,
-    browser: browser.attached,
   })
 
   const load = (tab: string) => {
@@ -68,7 +65,6 @@ export function useSideController() {
   return {
     session,
     view,
-    browser,
     stored,
     preview,
     derived,

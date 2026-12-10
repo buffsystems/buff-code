@@ -24,7 +24,9 @@ for dir in "$DIST"/cli-*; do
   [ -f "$(dirname "$bin")/$rg" ] || { echo "нет $rg для $target"; exit 1; }
   # Встроенный git (#495) — у Linux и Windows; на macOS его нет (git от Apple).
   git=(); [ -d "$(dirname "$bin")/buff-git" ] && git=(buff-git)
-  tar -czf "$OUT/$BINARY-$target.tar.gz" -C "$(dirname "$bin")" "$(basename "$bin")" "$rg" "${git[@]}"
+  # Плагин обрезки контекста (#1127) — у каждой цели: без него чаты идут без обрезки истории.
+  [ -f "$(dirname "$bin")/buff-plugins/dcp/server.js" ] || { echo "нет buff-plugins/dcp для $target"; exit 1; }
+  tar -czf "$OUT/$BINARY-$target.tar.gz" -C "$(dirname "$bin")" "$(basename "$bin")" "$rg" "${git[@]}" buff-plugins
   echo "  $BINARY-$target.tar.gz"
 done
 

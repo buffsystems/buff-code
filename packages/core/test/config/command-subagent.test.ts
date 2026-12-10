@@ -53,7 +53,10 @@ const it = testEffect(
 
 // Buff (#446): команду проекта со вставкой `!` ядро выполняет только подтверждённой. Здесь
 // проверяются субагенты, не доверие, — проверку выключает переключатель, как у человека (#457).
-beforeAll(() =>
+// Значение общее на процесс и остаётся за тем, кто открыл его первым: файл тестов, шедший раньше,
+// оставлял переключатель включённым, и команда отвергалась (#1127). Сначала забываем чужое.
+beforeAll(() => {
+  BuffTrust.forget(BuffTrust.ASK_FIRST)
   Effect.runSync(
     Effect.scoped(
       BuffShared.open<boolean>({
@@ -64,8 +67,8 @@ beforeAll(() =>
         changed: Effect.void,
       }),
     ),
-  ),
-)
+  )
+})
 afterAll(() => BuffTrust.forget(BuffTrust.ASK_FIRST))
 
 const parentModel = Model.Ref.make({ id: Model.ID.make("parent"), providerID: Provider.ID.make("test") })

@@ -93,6 +93,8 @@ export type Settings = {
   auto: boolean
   buffer: number
   tokens: number
+  /** Buff (#1127): share of the window, in percent, at which automatic compaction starts; 100 — no such ceiling. */
+  percent: number
 }
 
 export type NativeInput = {
@@ -406,12 +408,13 @@ export const layer = Layer.effect(
 
     const state = State.create<Settings & { readonly native: NativeStrategy[] }, Editor>({
       name: "session-compaction",
-      initial: () => ({ auto: true, buffer: DEFAULT_BUFFER, tokens: DEFAULT_KEEP_TOKENS, native: [] }),
+      initial: () => ({ auto: true, buffer: DEFAULT_BUFFER, tokens: DEFAULT_KEEP_TOKENS, percent: 100, native: [] }),
       editor: (editor) => ({
         configure: (settings) => {
           if (settings.auto !== undefined) editor.auto = settings.auto
           if (settings.buffer !== undefined) editor.buffer = settings.buffer
           if (settings.tokens !== undefined) editor.tokens = settings.tokens
+          if (settings.percent !== undefined) editor.percent = settings.percent
         },
         native: (strategy) => {
           editor.native.push(strategy)
@@ -766,6 +769,7 @@ export const layer = Layer.effect(
       const promptCeiling = Math.min(
         limit.input === undefined ? Number.POSITIVE_INFINITY : limit.input - config.buffer,
         context - Math.max(output, config.buffer),
+        config.percent >= 100 ? Number.POSITIVE_INFINITY : Math.floor((context * config.percent) / 100),
       )
       return estimateTokens(input) >= promptCeiling
     }

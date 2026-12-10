@@ -117,11 +117,13 @@ export const phone = {
   "A wrong request to the link: {code}": "Неверный запрос к ссылке: {code}",
   // веб-клиент (#969): действия с чатом и выгрузка
   "The chat is working — wait for it to finish or stop it": "Чат работает — дождитесь конца или остановите его",
-  "The format is md or json": "Формат — md или json",
+  "The format is md, json or pdf": "Формат — md, json или pdf",
   "Branch: {title}": "Ветка: {title}",
   Chat: "Чат",
   You: "Вы",
   "File: {name}": "Файл: {name}",
+  // выгрузка с работой агента (#1122)
+  "Tool: {name}": "Инструмент: {name}",
   // веб-клиент (#969): проекты облачной машины
   "Available in Buff with an account only": "Доступно только в Buff с аккаунтом",
   "Chats outside projects are not a project to change": "Чаты вне проектов — не проект, его нельзя изменить",

@@ -1,0 +1,14 @@
+{
+  "name": "buff-dcp-build",
+  "private": true,
+  "description": "Buff Code (#1127): pinned sources of the context-pruning plugin that packages/cli/script/dcp.ts bundles next to the binary.",
+  "dependencies": {
+    "@tarquinen/opencode-dcp": "3.2.2"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.1",
+    "seroval": "^1.6.8",
+    "seroval-plugins": "^1.6.8",
+    "toml": "^5.0.1"
+  }
+}

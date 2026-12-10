@@ -47,11 +47,6 @@ export const api: ElectronAPI = {
     forget: (id) => invoke("SshForget", { id }),
     openConfig: () => invoke("SshOpenConfig"),
   },
-  browserPane: {
-    request: (request) => invoke("BrowserPane", { request }),
-    send: (request) => send("BrowserPane", { request }),
-    onEvent: (callback) => listen("BrowserPaneEvent", (value) => callback(value)),
-  },
   wslServers: {
     getState: () => invoke("WslGetState").then(mutable),
     subscribe: (cb) => {

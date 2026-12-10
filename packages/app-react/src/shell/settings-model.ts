@@ -36,7 +36,6 @@ const settingsSchema = Persistence.struct({
     mobileDiffWrap: Schema.Boolean,
     terminalPlacement: Schema.Literals(["side", "bottom"]),
     followUpBehavior: Schema.Literals(["queue", "steer"]),
-    experimentalBrowser: Schema.Boolean,
   }),
   sessionSummary: Persistence.struct({ projectExpanded: Schema.Boolean, serverExpanded: Schema.Boolean }),
   appearance: Persistence.struct({
@@ -181,7 +180,6 @@ export const DEFAULT_SETTINGS: Settings = {
     mobileDiffWrap: true,
     terminalPlacement: "side",
     followUpBehavior: "queue",
-    experimentalBrowser: false,
   },
   sessionSummary: { projectExpanded: true, serverExpanded: true },
   // «developer» is what the window has always shown: an install that never chose keeps it.

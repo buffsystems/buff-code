@@ -31,5 +31,6 @@ resources/buff-dev*
 resources/buff-wsl*
 resources/buff-rg*
 resources/buff-git/
+resources/buff-plugins/
 resources/icons
 resources/*.metainfo.xml

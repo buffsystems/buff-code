@@ -73,6 +73,16 @@ export const register = Effect.fn(function* (
       )
       .pipe(Effect.orDie)
   const tools = BuffWorkflowTools.tools
+
+  // Ленивая загрузка (#1126): до руководства чат видит только вход, см. `workflow/lazy.ts`.
+  yield* ctx.session.hook("context", (event) =>
+    Effect.promise(() => service.lazy.hidden(event.sessionID)).pipe(
+      Effect.map((hidden) => {
+        for (const name of hidden) delete event.tools[name]
+      }),
+    ),
+  )
+
   const orchestrate = WorkflowPolicy.ORCHESTRATE
 
   yield* add(tools.guide, orchestrate, (_, context) =>

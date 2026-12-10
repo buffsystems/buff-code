@@ -87,7 +87,6 @@ import { WebSearchTool } from "../tool/plugin/websearch.js"
 import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
-import BrowserPlugin from "@opencode/plugin-browser"
 import { CommandPlugin } from "./command.js"
 import { NativeCompactionPlugin } from "./compaction.js"
 import { IdentityPlugin } from "./identity.js"
@@ -100,6 +99,7 @@ import { BuffGitSeen } from "../buff/gitseen.js"
 import { BuffMcpPlugin } from "../buff/mcp.js"
 import { BuffProviderPlugin } from "../buff/provider.js"
 import { BuffSkillPlugin } from "../buff/skill.js"
+import { BuffOffice } from "../buff/office.js"
 import { BuffCustomPlugin } from "../buff/custom.js"
 import { BuffModelPrefsPlugin } from "../buff/model-prefs.js"
 import { BuffMemoryPlugin } from "../buff/memory.js"
@@ -110,6 +110,7 @@ import { BuffSessionMarksPlugin } from "../buff/session-marks.js"
 import { BuffChatConnectionsPlugin } from "../buff/chat-connections.js"
 import { BuffLocale } from "../buff/locale.js"
 import { BuffSearchPlugin } from "../buff/search.js"
+import { BuffExportPlugin } from "../buff/export.js"
 import { BuffArtifactsPlugin } from "../buff/artifacts.js"
 import { BuffBackgroundStop } from "../buff/background.js"
 import { BuffTrust } from "../buff/trust.js"
@@ -130,6 +131,7 @@ import { BuffSetupPlugin } from "../buff/setup.js"
 import { BuffLanguage } from "../buff/language.js"
 import { BuffSetupFormPlugin } from "../buff/setup-form.js"
 import { BuffConnectionPlugin } from "../buff/connection.js"
+import { BuffModeTools } from "../buff/mode-tools.js"
 import { BuffChatPluginStore } from "../buff/chat-plugin.js"
 import { BuffMcpRules } from "../buff/mcp-rules.js"
 import { BuffSecret } from "../buff/secret.js"
@@ -287,7 +289,6 @@ export type InternalPlugin = Plugin<Requirements | Scope.Scope>
 const pre = [
   ToolInputRepairPlugin.Plugin,
   ConfigWorktreePlugin.Plugin,
-  BrowserPlugin,
   ConfigMcpPlugin.Plugin,
   McpCodeModeExclusionPlugin.Plugin,
   WellKnownPlugin.Plugin,
@@ -305,6 +306,8 @@ const pre = [
   BuffWorkContext.Plugin,
   BuffGitSeen.Plugin,
   BuffMcpPlugin.Plugin,
+  // Buff (#1118): Word, Excel, PowerPoint — встроенные навыки и их MCP-серверы.
+  BuffOffice.Plugin,
   BuffProviderPlugin.Plugin,
   ...WebSearchPlugins,
   // Buff (#1006): поиск облачной машины — SearXNG установки; без адреса не регистрируется.
@@ -362,6 +365,8 @@ const post = [
   // Buff (#472): язык — один на окно, консоль и ядро.
   BuffLocale.Plugin,
   BuffSearchPlugin.Plugin,
+  // Buff (#1122): выгрузка чата файлом — Markdown, JSON, PDF.
+  BuffExportPlugin.Plugin,
   // Buff (#969): «Результаты» — файлы, отданные агентом, из переписки.
   BuffArtifactsPlugin.Plugin,
   BuffGitPlugin.Plugin,
@@ -382,6 +387,8 @@ const post = [
   BuffSetupPlugin.Plugin,
   BuffSetupFormPlugin.Plugin,
   BuffConnectionPlugin.Plugin,
+  // Buff (#1125): инструменты одного режима модель видит только в нём.
+  BuffModeTools.Plugin,
   // Buff (#595): плагины чатов — список, отрисовщики, инструкции включённых в системном промпте.
   BuffChatPluginStore.Plugin,
   // Buff (#969): последним — правила `mcp:<откуда>` разворачиваются после всех правил агентов.

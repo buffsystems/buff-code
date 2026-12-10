@@ -27,6 +27,7 @@ import {
 import { Cause, Effect, Exit, Schema } from "effect"
 import { ConfigMCP } from "@opencode/schema/config/mcp"
 import type { Session } from "@opencode/schema/session"
+import { BuffOffice } from "../buff/office.js"
 import { BuffConnectionScript } from "../buff/connection-script.js"
 import { McpStdio } from "./stdio.js"
 
@@ -199,13 +200,16 @@ export const connect = Effect.fnUntraced(function* (
       // Buff (#765): команда `buff` — сам бинарник Buff Code в режиме bun: так запускаются
       // скриптовые подключения без Node и зависимостей; `opencode` — как у апстрима.
       const self = command === "opencode" || command === BuffConnectionScript.SELF
+      // Buff (#1118): `buff-office <приложение>` — сам Buff Code как MCP-сервер Word/Excel/PowerPoint.
+      const office = command === BuffOffice.SELF ? BuffOffice.spawnOf(args) : undefined
       const transport = yield* McpStdio.make({
         server,
-        command: command === BuffConnectionScript.SELF ? process.execPath : command,
-        args,
+        command: office?.command ?? (command === BuffConnectionScript.SELF ? process.execPath : command),
+        args: office?.args ?? args,
         cwd: config.cwd ? path.resolve(directory, config.cwd) : directory,
         environment: {
           ...(self ? { BUN_BE_BUN: "1" } : {}),
+          ...office?.environment,
           ...config.environment,
         },
       })

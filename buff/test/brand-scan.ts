@@ -24,7 +24,6 @@ export const PRODUCT = [
   "protocol/src",
   "schema/src",
   "util/src",
-  "plugin-browser/src",
 ]
 
 /** Словари переводов апстрима: имя в них подставляет brandDictionary при загрузке (#398). */
