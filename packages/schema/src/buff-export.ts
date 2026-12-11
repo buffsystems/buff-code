@@ -155,15 +155,25 @@ function assistantPieces(parts: readonly Part[], options: Options): Piece[] {
       return options.work && text(part.text).trim() ? [{ kind: "thinking", text: text(part.text) }] : []
     if (part.type !== "tool") return []
     const sent = BuffSendFile.sentOf(part.state?.metadata)
-    if (sent)
-      return [
-        {
-          kind: "file",
-          name: sent.name,
-          ...(isPicture(sent.mime) ? { picture: { mime: sent.mime, path: sent.file } } : {}),
-        },
-      ]
-    return options.work ? toolPiece(part) : []
+    if (sent) return [filePiece(sent)]
+    // Инструмент, вызванный внутри другого вызова (#1128): отданный им файл записан у вложенного вызова.
+    return [...(options.work ? toolPiece(part) : []), ...nestedSent(part.state?.metadata).map(filePiece)]
+  })
+}
+
+function filePiece(sent: BuffSendFile.Sent): Piece {
+  return {
+    kind: "file",
+    name: sent.name,
+    ...(isPicture(sent.mime) ? { picture: { mime: sent.mime, path: sent.file } } : {}),
+  }
+}
+
+function nestedSent(metadata: unknown): BuffSendFile.Sent[] {
+  const calls = (metadata as { toolCalls?: unknown } | undefined)?.toolCalls
+  return (Array.isArray(calls) ? calls : []).flatMap((call) => {
+    const sent = BuffSendFile.sentOf(call)
+    return sent ? [sent] : []
   })
 }
 

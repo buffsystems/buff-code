@@ -148,6 +148,47 @@ describe("pieces (#1122)", () => {
     ])
   })
 
+  // #1128: a tool loaded on demand runs inside another call (`execute`); the file it hands over is
+  // recorded on the nested call — the chat shows its card, the export left the picture out.
+  test("a file handed over by a nested call is in the export, with or without the work", () => {
+    const nested = {
+      messages: [
+        {
+          type: "assistant",
+          content: [
+            {
+              type: "tool",
+              name: "execute",
+              state: {
+                status: "completed",
+                input: { code: "draw()" },
+                metadata: {
+                  toolCalls: [
+                    { tool: "read", status: "completed" },
+                    {
+                      tool: "draw.draw_image",
+                      status: "completed",
+                      sent: { file: "/home/me/chat/circle.png", name: "circle.png", mime: "image/png", bytes: 4 },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    } as BuffExport.Transfer
+    const file: BuffExport.Piece = {
+      kind: "file",
+      name: "circle.png",
+      picture: { mime: "image/png", path: "/home/me/chat/circle.png" },
+    }
+    expect(BuffExport.pieces(nested, {}).filter((piece) => piece.kind === "file")).toEqual([file])
+    const work = BuffExport.pieces(nested, { work: true })
+    expect(work.filter((piece) => piece.kind === "file")).toEqual([file])
+    expect(work.some((piece) => piece.kind === "tool" && piece.name === "execute")).toBe(true)
+  })
+
   test("with the agent's work: thinking, finished tool calls with input, output and error, the person's commands", () => {
     const shown = BuffExport.pieces(work, { work: true })
     expect(shown.filter((piece) => piece.kind !== "who" && piece.kind !== "text" && piece.kind !== "file")).toEqual([
