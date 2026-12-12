@@ -1,0 +1,32 @@
+/* «Пригласить друга» (#976): подарок рядом с расходом и раздел в настройках. */
+.buff-invite-row,
+.buff-invite-gift {
+  gap: 6px;
+}
+
+.buff-invite-badge {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-weight: 500;
+  color: var(--text-strong);
+  background: var(--v2-background-bg-layer-02, var(--surface-base));
+}
+
+.buff-invite-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.buff-invite-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.buff-invite-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}

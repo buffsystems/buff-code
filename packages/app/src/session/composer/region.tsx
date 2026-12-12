@@ -30,6 +30,7 @@ import { resolveSessionComposerSelection } from "./selection"
 import { createSessionRequestModel } from "../requests/model"
 import { BuffBalanceChip, BuffFundsStrip } from "@/buff/billing"
 import { BuffUsageChip } from "@/buff/subscription"
+import { BuffInviteChip } from "@/buff/invites"
 import { BuffNoModelStrip } from "@/buff/no-model"
 import { BuffSnapshotGitStrip } from "@/buff/snapshot-git"
 import { BackgroundWorkSummary, type BackgroundTask } from "@/session/summary/background"
@@ -320,6 +321,7 @@ export function ActiveSessionComposerRegion(props: {
               <span class="ms-auto">
                 <BuffBalanceChip />
                 <BuffUsageChip />
+                <BuffInviteChip />
               </span>
             </div>
           </div>

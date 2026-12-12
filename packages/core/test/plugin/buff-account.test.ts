@@ -3,6 +3,7 @@ import { describe, expect } from "bun:test"
 import { createHash, createPrivateKey, createPublicKey, verify } from "node:crypto"
 import { Effect } from "effect"
 import { BuffLocale as BuffLocaleSchema } from "@opencode/schema/buff-locale"
+import { BuffInvite } from "@opencode/schema/buff-invite"
 import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
@@ -737,6 +738,31 @@ describe("BuffAccount (#966)", () => {
         expect((yield* rpc.get()).warnPct).toBeUndefined()
         hints = { warn_pct: 80, poll_seconds: 60 }
         expect(yield* rpc.get()).toMatchObject({ warnPct: 80, pollSeconds: 60 })
+      }),
+    )
+  })
+
+  it.live("invite a friend (#976): the person's section and actions go with their own token", () => {
+    const made = site({
+      invite_info: () => ({ ok: true, on: true, discount_rub: 500, code: "K7QM-2XPA", link: "https://x/i/K7QM-2XPA" }),
+      invite_name: (body) => ({ ok: true, result: body.name === "Иван Петров" ? "saved" : "bad", name: body.name }),
+      invite_send: () => ({ ok: true, result: "repeat", date: "2026-12-01" }),
+      invite_code_enter: () => ({ ok: true, result: "own" }),
+    })
+    return withSite(
+      made,
+      Effect.gen(function* () {
+        yield* addPlugin()
+        const rpc = (yield* Rpc.Service).client(BuffInvite.Rpc)
+        expect(yield* rpc.info().pipe(Effect.flip)).toMatchObject({ type: "signed_out" })
+        yield* signedIn("dev_6")
+        expect(yield* rpc.info()).toMatchObject({ on: true, discountRub: 500, code: "K7QM-2XPA" })
+        expect(made.of("invite_info")).toMatchObject([{ token: "acc-1" }])
+        expect(yield* rpc.name({ name: "Иван Петров" })).toEqual({ saved: true, name: "Иван Петров" })
+        expect((yield* rpc.name({ name: "ООО Ромашка" })).saved).toBe(false)
+        expect(yield* rpc.send({ email: "anna@ya.ru" })).toEqual({ result: "repeat", date: "2026-12-01" })
+        expect(made.of("invite_send")).toMatchObject([{ email: "anna@ya.ru", token: "acc-1" }])
+        expect(yield* rpc.code({ code: "AAAA-BBBB" })).toEqual({ result: "own", name: null })
       }),
     )
   })

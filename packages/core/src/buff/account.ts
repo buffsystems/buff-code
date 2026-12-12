@@ -6,6 +6,7 @@ import type { Schema } from "effect"
 import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { StorageDomain } from "@opencode/plugin/effect/storage"
+import { BuffInvite } from "@opencode/schema/buff-invite"
 import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { Credential } from "../credential.js"
 import { Integration } from "../integration.js"
@@ -573,6 +574,52 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
       )
       return BuffSubscription.usage(reply, label(me.credential) ?? null)
     })
+    // «Пригласить друга» (#976): те же команды службы, что у сайта и телефона, со входом человека.
+    const invite = (op: string, fields: Reply) =>
+      Effect.gen(function* () {
+        const failure = (cause: unknown): Failure =>
+          cause instanceof Gone
+            ? { kind: "signed_out", message: cause.message }
+            : { kind: "unreachable", message: said(cause) }
+        const me = yield* signedIn.pipe(Effect.mapError(failure))
+        if (!me)
+          return yield* Effect.fail<Failure>({
+            kind: "signed_out",
+            message: BuffLocale.t("Not signed in to the Buff account."),
+          })
+        return yield* dropRevoked(me, ask(me.host, op, { ...fields, token: me.credential.access })).pipe(
+          Effect.mapError(failure),
+        )
+      })
+    yield* ctx.rpc
+      .register(BuffInvite.Rpc, {
+        info: (_input, call) =>
+          invite("invite_info", {}).pipe(
+            Effect.map(BuffInvite.info),
+            Effect.mapError((f) => call.error(f.kind, f.message, {})),
+          ),
+        renew: (_input, call) =>
+          invite("invite_link_renew", {}).pipe(
+            Effect.map(BuffInvite.info),
+            Effect.mapError((f) => call.error(f.kind, f.message, {})),
+          ),
+        name: (input, call) =>
+          invite("invite_name", { name: input.name }).pipe(
+            Effect.map((r) => ({ saved: r.result === "saved", name: str(r.name) ?? null })),
+            Effect.mapError((f) => call.error(f.kind, f.message, {})),
+          ),
+        send: (input, call) =>
+          invite("invite_send", { email: input.email }).pipe(
+            Effect.map(BuffInvite.sent),
+            Effect.mapError((f) => call.error(f.kind, f.message, {})),
+          ),
+        code: (input, call) =>
+          invite("invite_code_enter", { code: input.code }).pipe(
+            Effect.map(BuffInvite.entered),
+            Effect.mapError((f) => call.error(f.kind, f.message, {})),
+          ),
+      })
+      .pipe(Effect.orDie)
     yield* ctx.rpc
       .register(BuffSubscription.Rpc, {
         get: (_input, call) => usage.pipe(Effect.mapError((f) => call.error(f.kind, f.message, {}))),

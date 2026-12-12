@@ -17,6 +17,7 @@ import { phone } from "./ru-phone.js"
 import { chatImport } from "./ru-import.js"
 import { share } from "./ru-share.js"
 import { subscription } from "./ru-subscription.js"
+import { invite } from "./ru-invite.js"
 import { session } from "./ru-session.js"
 import { sessions } from "./ru-sessions.js"
 import { workflows } from "./ru-workflows.js"
@@ -42,6 +43,7 @@ export const AREAS: Readonly<Record<string, Catalog>> = {
   phone,
   share,
   subscription,
+  invite,
   desktop,
   chatImport,
 }

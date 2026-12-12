@@ -13,6 +13,7 @@ import { SettingsList } from "@/settings/list"
 import { useSettingsDirectory } from "@/settings/server-scope"
 import { BuffBillingSection } from "@/buff/billing"
 import { BuffSubscriptionSection } from "@/buff/subscription"
+import { BuffInviteSection } from "@/buff/invite-section"
 import {
   accountSignedIn,
   accountSignInOffered,
@@ -219,6 +220,8 @@ export const SettingsProviders: Component<{
         <BuffBillingSection directory={directory()} />
         {/* Buff (#966): подписка личного аккаунта — тариф и лимиты. */}
         <BuffSubscriptionSection directory={directory()} account={accountSignedIn(integrations.list())} />
+        {/* Buff (#976): «Пригласить друга». */}
+        <BuffInviteSection directory={directory()} account={accountSignedIn(integrations.list())} />
         <Show when={accountSignInOffered(integrations.list())}>
           <div class="settings-section" data-component="buff-account-sign-in-section">
             <Button size="normal" variant="neutral" icon="plus" data-action="buff-account-sign-in" onClick={() => connect(BUFF_ACCOUNT)}>
