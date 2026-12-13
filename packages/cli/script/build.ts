@@ -15,6 +15,7 @@ import { resolveOpencodePty } from "./opencode-pty"
 import { bundleRipgrep } from "./ripgrep"
 import { bundleGit } from "./git"
 import { bundleDcp } from "./dcp"
+import { windowsTools, windowsToolsDefine } from "./windows-tools"
 
 const dir = path.resolve(import.meta.dirname, "..")
 const binary = brand.binary
@@ -126,6 +127,8 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
   const target = targetName(item)
   const name = target.replace(binary, "cli")
   const executablePath = await compileExecutable(item)
+  // Buff (#1135): инструменты командной строки для Windows — архивы выпуска, их суммы вшиваются.
+  const tools = item.os === "win32" ? await windowsTools(item.arch, outdir) : undefined
   console.log(`building ${name}`)
   const result = await Bun.build({
     entrypoints: ["./src/index.ts"],
@@ -164,6 +167,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       BUFF_BINARY: `'${brand.binary}'`,
       BUFF_UPDATE_API: `'${brand.updateApi}'`,
       BUFF_INSTALL_SCRIPT: `'${brand.installScript}'`,
+      BUFF_WINDOWS_TOOLS: tools ? windowsToolsDefine(brand.site, Script.version, tools) : "undefined",
       OPENCODE_CHANNEL: `'${Script.channel}'`,
       OPENCODE_ARTIFACT: `'cli'`,
       OPENCODE_LIBC: item.os === "linux" ? `'${item.abi ?? "glibc"}'` : "undefined",

@@ -21,6 +21,7 @@ import { invite } from "./ru-invite.js"
 import { session } from "./ru-session.js"
 import { sessions } from "./ru-sessions.js"
 import { workflows } from "./ru-workflows.js"
+import { windowsTools } from "./ru-windows-tools.js"
 
 /** Русский каталог Buff (#472) по областям; ключ — английская строка из кода. */
 export const AREAS: Readonly<Record<string, Catalog>> = {
@@ -46,6 +47,7 @@ export const AREAS: Readonly<Record<string, Catalog>> = {
   invite,
   desktop,
   chatImport,
+  windowsTools,
 }
 
 export const RU: Catalog = Object.assign({}, ...Object.values(AREAS))

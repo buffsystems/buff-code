@@ -3,7 +3,7 @@
 FROM oven/bun:1.4.2-debian
 
 RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-install-recommends \
-      git curl ca-certificates unzip zip xz-utils python3 make g++ ripgrep openssh-client xauth \
+      git curl ca-certificates unzip zip xz-utils bzip2 zstd python3 make g++ ripgrep openssh-client xauth \
       xvfb xterm imagemagick fonts-dejavu-core fonts-noto-color-emoji \
       rpm fakeroot librsvg2-bin openbox xdotool x11-xserver-utils \
       libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libgtk-3-0 libgbm1 \
@@ -12,6 +12,7 @@ RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-in
       wine wine32 \
     && rm -rf /var/lib/apt/lists/*
 
+# bzip2 и zstd — архивы инструментов для Windows (#1135): выпуск Git for Windows в tar.bz2, наши — tar.zst.
 # ripgrep — для тестов поиска ядра; в выпуск едет свой, вложенный сборкой (packages/cli/script/ripgrep.ts).
 # openssh-client — тесты SSH-подключений десктопа (продукт берёт системный ssh); xauth — для xvfb-run.
 # Node — настоящий, а не заглушка Bun: тесты загрузчика плагинов идут под Node (module.registerHooks).

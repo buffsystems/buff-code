@@ -9,6 +9,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { State } from "../state.js"
 import { which } from "../util/which.js"
+import { WindowsToolsCurrent } from "../buff/windows-tools/current.js"
 
 const META: Record<string, { deny?: boolean; login?: boolean; ps?: boolean }> = {
   bash: { login: true },
@@ -64,10 +65,14 @@ function full(file: string, options?: Options, bin?: string) {
   if (process.platform !== "win32") return file
   const shell = FSUtil.windowsPath(file)
   if (path.win32.dirname(shell) !== ".") {
-    if (shell.startsWith("/") && name(shell) === "bash") return gitbash(options, bin) || shell
+    if (shell.startsWith("/") && name(shell) === "bash")
+      return gitbash(options, bin) || WindowsToolsCurrent.ours() || shell
     return shell
   }
-  if (name(shell) === "bash") return gitbash(options, bin) || findExecutable(shell, bin) || shell
+  // Buff (#1135): «bash» в настройках — Git Bash человека, иначе наш, и лишь потом что найдётся
+  // по PATH (на чистой Windows это bash.exe WSL).
+  if (name(shell) === "bash")
+    return gitbash(options, bin) || WindowsToolsCurrent.ours() || findExecutable(shell, bin) || shell
   return findExecutable(shell, bin) || shell
 }
 
@@ -99,6 +104,7 @@ function win(options?: Options, bin?: string) {
         findExecutable("pwsh", bin),
         findExecutable("powershell", bin),
         gitbash(options, bin),
+        WindowsToolsCurrent.ours(),
         process.env.COMSPEC || "cmd.exe",
       ]
         .filter((item): item is string => Boolean(item))
@@ -179,6 +185,10 @@ let defaultCompatible: { bin?: string; value: string } | undefined
 export function resolve(input: ResolveInput, configShell?: string, options?: Options, bin?: string) {
   const filter = input.priority === "compat" ? { compatible: true } : undefined
   if (configShell) return select(configShell, options, filter, bin)
+  // Buff (#1135): команды модели на Windows — в bash, Git Bash человека или наш, а не в PowerShell.
+  // Терминал человека и его хуки (priority «config») остаются при прежнем выборе.
+  const bash = input.priority === "compat" ? WindowsToolsCurrent.bash() : undefined
+  if (bash && stat(bash)?.isFile()) return bash
   if (options?.gitbash) return select(process.env.SHELL, options, filter, bin)
   const cached = input.priority === "compat" ? defaultCompatible : defaultConfigured
   if (cached && cached.bin === bin) return cached.value

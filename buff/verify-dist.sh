@@ -23,6 +23,14 @@ for t in "${EXPECTED_TARGETS[@]}"; do
   if grep -q 'var __dirname = "' "$dcp/server.js"; then echo "В плагине обрезки контекста остался каталог машины сборки: $t"; fail=1; continue; fi
   printf '%-28s %10s байт  %s\n' "$t" "$(stat -c%s "$bin")" "$(sha256sum "$bin" | cut -c1-16)"
 done
+# Инструменты командной строки для Windows (#1135): три части на архитектуру, рядом с целями.
+for arch in x64 arm64; do
+  for part in git python utils; do
+    f="$DIST/windows-tools/buff-windows-tools-$arch-$part.tar.zst"
+    if [ ! -s "$f" ]; then echo "НЕТ инструментов для Windows: $f"; fail=1; continue; fi
+    printf '%-28s %10s байт  %s\n' "windows-tools $arch $part" "$(stat -c%s "$f")" "$(sha256sum "$f" | cut -c1-16)"
+  done
+done
 native="$DIST/cli-linux-x64/bin/$BINARY"
 if [ -x "$native" ]; then
   got="$("$native" --version 2>&1 | tr -d '\r')"

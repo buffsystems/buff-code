@@ -1,0 +1,1 @@
+The shell is bash from Git for Windows, not PowerShell: write POSIX shell commands and use the usual unix utilities (grep, sed, awk, find, xargs, curl, tar and others). Write Windows paths as /c/Users/name/file or C:/Users/name/file and quote paths that contain spaces. Programs available to commands: {tools}.

@@ -30,6 +30,13 @@ for dir in "$DIST"/cli-*; do
   echo "  $BINARY-$target.tar.gz"
 done
 
+echo "== инструменты для Windows =="
+# Консоль и окно на Windows скачивают их сами при первом запуске (#1135): в установщик не кладутся.
+for f in "$DIST"/windows-tools/buff-windows-tools-*.tar.zst; do
+  [ -f "$f" ] || { echo "нет инструментов для Windows в $DIST/windows-tools"; exit 1; }
+  cp "$f" "$OUT/"; echo "  $(basename "$f")"
+done
+
 echo "== десктоп =="
 for f in "$DESKTOP"/*.AppImage "$DESKTOP"/*.deb "$DESKTOP"/*.rpm "$DESKTOP"/*.exe "$DESKTOP"/*.zip "$DESKTOP"/*.blockmap "$DESKTOP"/latest*.yml; do
   [ -f "$f" ] || continue

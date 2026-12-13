@@ -12,6 +12,7 @@ import { useServer } from "../../react/core"
 import { AddServerMenu } from "../../servers/add-server"
 import { openServerDialog } from "../../servers/dialogs"
 import { useServerActions } from "../../servers/registry/actions"
+import { BuffWindowsToolsRow } from "../../buff/windows-tools/settings-row"
 import { LiveServerHealth, ServerRowMenu } from "../../servers/registry/row"
 import { SshServerSettings } from "../../servers/ssh/settings"
 import { WslServerSettings } from "../../servers/wsl/settings"
@@ -123,6 +124,7 @@ function ServerShell(props: { conn: ServerConnection }) {
           options={options.map((option) => ({ value: option.id, label: label(option) }))}
           onChange={(id) => select(options.find((option) => option.id === id)?.value ?? "")}
         />
+        <BuffWindowsToolsRow server={server} />
       </SettingsList>
     </SettingsSection>
   )

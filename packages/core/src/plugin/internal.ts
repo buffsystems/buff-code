@@ -126,6 +126,8 @@ import { BuffSharePlugin } from "../buff/share.js"
 import { BuffShareService } from "../buff/share-service.js"
 import { BuffChatImportService } from "../buff/chat-import-service.js"
 import { BuffChatImportPlugin } from "../buff/chat-import.js"
+import { BuffWindowsToolsService } from "../buff/windows-tools-service.js"
+import { BuffWindowsToolsPlugin } from "../buff/windows-tools.js"
 import { BuffSidePlugin } from "../buff/side.js"
 import { BuffSetupPlugin } from "../buff/setup.js"
 import { BuffLanguage } from "../buff/language.js"
@@ -169,6 +171,8 @@ const services = [
   BuffShareService.Service,
   // Buff (#973): импорт переписок — служба процесса.
   BuffChatImportService.Service,
+  // Buff (#1135): инструменты для команд в Windows — служба процесса.
+  BuffWindowsToolsService.Service,
   Agent.Service,
   AppProcess.Service,
   Provider.Service,
@@ -232,6 +236,7 @@ export const requirements = LayerNode.group([
   BuffMobileService.node,
   BuffShareService.node,
   BuffChatImportService.node,
+  BuffWindowsToolsService.node,
   Agent.node,
   AppProcess.node,
   Provider.node,
@@ -383,6 +388,8 @@ const post = [
   BuffSharePlugin.Plugin,
   // Buff (#973): импорт переписок из других ИИ-сервисов.
   BuffChatImportPlugin.Plugin,
+  // Buff (#1135): инструменты для команд в Windows — установка в фоне и её состояние.
+  BuffWindowsToolsPlugin.Plugin,
   BuffSidePlugin.Plugin,
   BuffSetupPlugin.Plugin,
   BuffSetupFormPlugin.Plugin,

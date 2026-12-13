@@ -20,6 +20,7 @@ import { ShellSelect } from "../../shell/select.js"
 import { ShellResult } from "../../shell/result.js"
 import { BuffBackground } from "@opencode/schema/buff-background"
 import { BuffRunnerMode } from "../../buff/runner.js"
+import { WindowsToolsPrompt } from "../../buff/windows-tools/prompt.js"
 
 export const name = "shell"
 export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
@@ -308,7 +309,11 @@ export const Plugin = {
       Effect.gen(function* () {
         const tool = event.tools[name]
         if (!tool) return
-        tool.description = description(runner, ShellSelect.name(yield* compatibleShell))
+        const shellName = ShellSelect.name(yield* compatibleShell)
+        // Buff (#1135): на Windows — какая это оболочка и какие программы есть у команд.
+        tool.description = [description(runner, shellName), WindowsToolsPrompt.note(shellName)]
+          .filter(Boolean)
+          .join(" ")
       })
     yield* ctx.session.hook("context", hook)
     yield* ctx.session.hook("compaction", hook)

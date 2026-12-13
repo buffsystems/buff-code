@@ -34,6 +34,7 @@ import BuffGoal from "../feature-plugins/buff/goal"
 import BuffSide from "../feature-plugins/buff/side"
 import BuffSetupMode from "../feature-plugins/buff/setup"
 import BuffQueries from "../feature-plugins/buff/queries"
+import BuffWindowsTools from "../feature-plugins/buff/windows-tools"
 
 export const builtins = [
   HomeFooter,
@@ -73,6 +74,8 @@ export const builtins = [
   BuffSetupMode,
   // Buff: карта запросов — «Перейти к запросу», /queries (#465).
   BuffQueries,
+  // Buff: инструменты для команд в Windows — уведомления о загрузке (#1135).
+  BuffWindowsTools,
   PromptFooter,
   PromptBtw,
   SidebarContext,

@@ -32,6 +32,7 @@ import { BuffGitChip } from "../../buff/git/chip"
 import { BuffGoalBar } from "../../buff/goal/goal-bar"
 import { BuffNoModelStrip } from "../../buff/no-model/strip"
 import { BuffSnapshotGitStrip } from "../../buff/snapshot-git/strip"
+import { BuffWindowsToolsStrip } from "../../buff/windows-tools/strip"
 import { BuffTrustStrip } from "../../buff/trust/strip"
 import { RevertedStrip } from "./buff/reverted"
 import { TodoBar } from "./buff/todo"
@@ -223,6 +224,7 @@ function ActiveComposer(props: { directory: string }) {
           <BuffNoModelStrip {...scope} />
           <BuffFundsStrip {...scope} />
           <BuffSnapshotGitStrip {...scope} />
+          <BuffWindowsToolsStrip server={scope.server} />
           <RevertedStrip scope={scope} onRedo={() => void revert.redo()} />
         </div>
         <Composer
