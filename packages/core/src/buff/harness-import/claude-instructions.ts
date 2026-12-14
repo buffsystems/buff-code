@@ -8,34 +8,56 @@ import path from "node:path"
 import { itemKey } from "@opencode/schema/buff-harness-import"
 import { InstructionFiles } from "../../instructions/files.js"
 import { InstructionImports } from "../../instructions/imports.js"
-import * as Git from "./git.js"
 import type { Entry, Env } from "./model.js"
 import { text } from "./read.js"
 
-const SKIP = new Set([".git", "node_modules"])
+/**
+ * Не папки проекта, а скачанное и собранное: зависимости, кэши, окружения. В них тысячи папок, а их
+ * CLAUDE.md — чужих пакетов, не человека. Виртуальное окружение Python узнаётся по pyvenv.cfg.
+ */
+const SKIP = new Set([
+  ".git",
+  "node_modules",
+  "bower_components",
+  "__pycache__",
+  "site-packages",
+  ".tox",
+  ".nox",
+  ".mypy_cache",
+  ".pytest_cache",
+  ".ruff_cache",
+  ".gradle",
+  ".next",
+  ".nuxt",
+  ".turbo",
+  ".cache",
+  ".terraform",
+  "Pods",
+  "DerivedData",
+  "vendor",
+])
+const isEnv = (dir: string) =>
+  lstat(path.join(dir, "pyvenv.cfg")).then(
+    () => true,
+    () => false,
+  )
 const ONE_LEVEL = new Set(InstructionFiles.NAMES.filter((name) => !name.includes(path.sep)))
 
-/** Файлы инструкций по диску — вне репозитория. */
+/** Файлы инструкций проекта по диску; ссылки на папки не открываются — петли нет. */
 async function walk(root: string, rel: string, out: string[]): Promise<void> {
   for (const item of await readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])) {
     const at = rel ? path.join(rel, item.name) : item.name
-    // Рабочие деревья Claude Code — копии проекта, не его папки; вложенный репозиторий — свой проект.
+    // Рабочие деревья Claude Code — копии проекта, не его папки.
     if (item.isDirectory() && !SKIP.has(item.name) && at !== path.join(".claude", "worktrees")) {
-      if (!(await lstat(path.join(root, at, ".git")).catch(() => undefined))) await walk(root, at, out)
-    }
-    else if (item.isFile() && ONE_LEVEL.has(item.name)) out.push(at)
+      if (!(await isEnv(path.join(root, at)))) await walk(root, at, out)
+    } else if (item.isFile() && ONE_LEVEL.has(item.name)) out.push(at)
   }
 }
 
 /** Все файлы инструкций проекта, абсолютными путями. */
 async function instructionFiles(root: string): Promise<ReadonlySet<string>> {
-  const listed = await Git.files(root)
   const rels: string[] = []
-  if (listed)
-    rels.push(
-      ...listed.filter((rel) => ONE_LEVEL.has(path.posix.basename(rel)) && !rel.startsWith(".claude/worktrees/")),
-    )
-  else await walk(root, "", rels)
+  await walk(root, "", rels)
   return new Set(rels.map((rel) => path.join(root, rel)))
 }
 

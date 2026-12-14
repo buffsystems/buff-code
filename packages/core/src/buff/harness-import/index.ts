@@ -1,6 +1,6 @@
 export * as HarnessImport from "./index.js"
 
-export { homes, baseName, samePath, shortPath, sanitize, projectDirCandidates } from "./homes.js"
+export { homes, baseName, folderID, samePath, shortPath, sanitize, projectDirCandidates } from "./homes.js"
 export { canonicalOf } from "./read.js"
 export { claudeChats, codexChats } from "./chat-list.js"
 export { convertChat, ChatUnreadable, type ChatRef, type ConvertChat, type ConvertInput } from "./chat-seam.js"

@@ -1,18 +1,16 @@
 // Buff (#1138): остальное из .claude/ проекта — в .buffcode/ с той же структурой: папки с их
 // файлами, права файлов, ссылки внутри проекта. Своё у Buff Code (команды, агенты, навыки, правила,
-// инструкции, память агентов) и личное Claude Code (рабочие деревья) здесь не показываются; настройки
-// Claude Code и ссылки за пределы проекта показываются «не переносится» с причиной; игнорируемое
-// git проекта — не показывается и не попадает в репозиторий. Что уже есть в .buffcode/ — «уже есть».
+// инструкции, память агентов) и личное Claude Code (рабочие деревья) здесь не показываются; ссылки
+// за пределы проекта показываются «не переносится» с причиной. Остальное, настройки тоже, — как
+// лежит на диске, будь проект в git или нет. Что уже есть в .buffcode/ — «уже есть».
 import { chmod, lstat, mkdir, readFile, readdir, readlink, realpath, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { itemKey } from "@opencode/schema/buff-harness-import"
-import * as Git from "./git.js"
 import type { Entry, Env } from "./model.js"
 
 const KIND = "claudeFiles"
 /** Переносится иначе или личное Claude Code (рабочие деревья, замок его запланированных задач). */
 const ELSEWHERE = new Set(["commands", "agents", "skills", "rules", "CLAUDE.md", "worktrees", "scheduled_tasks.lock"])
-const SETTINGS = new Set(["settings.json", "settings.local.json"])
 
 type Found = { rel: string; link: boolean }
 
@@ -49,29 +47,13 @@ export async function claudeFileEntries(env: Env, root: string, own: string): Pr
   const out: Entry[] = []
   for (const name of (await readdir(base).catch(() => [] as string[])).sort()) {
     const detail = `.claude/${name}`
-    if (SETTINGS.has(name)) {
-      const reason = env.t("hooks, permissions and model are Buff Code’s own")
-      out.push({
-        key: itemKey(KIND, { source: "claude", name }),
-        name,
-        source: "claude",
-        detail,
-        state: "excluded",
-        reason,
-      })
-      continue
-    }
     if (ELSEWHERE.has(name) || name.startsWith("agent-memory")) continue
     const info = await lstat(path.join(base, name)).catch(() => undefined)
     const found: Found[] = []
     if (info?.isDirectory()) await walk(path.join(base, name), name, found)
     else if (info) found.push({ rel: name, link: info.isSymbolicLink() })
-    const hidden = await Git.ignored(
-      root,
-      found.map((item) => `.claude/${item.rel}`),
-    )
-    const kept = found.filter((item) => !hidden.has(`.claude/${item.rel}`))
-    if (!kept.length) continue
+    if (!found.length) continue
+    const kept = found
     if (!info?.isDirectory()) {
       const one = await leaf(env, { root, real, own, found: kept[0]! })
       out.push({ key: itemKey(KIND, { source: "claude", name }), name, source: "claude", detail, ...one })

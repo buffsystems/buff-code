@@ -1,7 +1,7 @@
 // #1138: перенос на настоящем движке — ответ один на машину и на проект (общий у рабочих деревьев),
 // события «ответ дан» и ход чатов, чаты в базе с меткой источника, повтор без дублей.
 import { describe, expect } from "bun:test"
-import { copyFile } from "node:fs/promises"
+import { copyFile, mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Effect } from "effect"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -132,6 +132,33 @@ describe("служба переноса (#1138)", () => {
           projectID: fromTree.projectID,
           answer: "declined",
         })
+
+        // Папка не в git — такой же проект: своё предложение и свой ответ, по её пути.
+        const [a, b] = ["notes-a", "notes-b"].map((name) => path.join(h.home, "work", name))
+        yield* Effect.promise(async () => {
+          for (const dir of [a, b]) {
+            await mkdir(path.join(dir, ".claude", "workflows"), { recursive: true })
+            await writeFile(path.join(dir, ".claude", "workflows", "deploy.md"), "# Deploy\n")
+            await writeFile(path.join(dir, ".claude", "settings.json"), "{}\n")
+          }
+        })
+        const fromA = yield* Effect.promise(() => service.scan({ scope: "project", directory: a }))
+        expect(fromA).toMatchObject({ scope: "project", project: "notes-a", answer: "unanswered", offer: true })
+        expect(fromA.groups.find((group) => group.kind === "claudeFiles")!.items.map((item) => item.name)).toEqual([
+          "settings.json",
+          "workflows",
+        ])
+        yield* Effect.promise(() => service.decline({ scope: "project", directory: a }))
+        expect(yield* Effect.promise(() => service.state({ scope: "project", directory: a }))).toBe("declined")
+        expect(changes).toContainEqual({
+          type: "answered",
+          scope: "project",
+          projectID: fromA.projectID,
+          answer: "declined",
+        })
+        const fromB = yield* Effect.promise(() => service.scan({ scope: "project", directory: b }))
+        expect(fromB).toMatchObject({ project: "notes-b", answer: "unanswered", offer: true })
+        expect(fromB.projectID).not.toBe(fromA.projectID)
       }),
   )
 })

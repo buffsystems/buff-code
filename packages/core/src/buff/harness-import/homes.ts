@@ -69,5 +69,9 @@ export function samePath(a: string, b: string): boolean {
   return path.posix.normalize(a).replace(/\/$/, "") === path.posix.normalize(b).replace(/\/$/, "")
 }
 
+/** Answers of a folder outside git are kept by its real path (Windows: without case). */
+export const folderID = (real: string): string =>
+  `folder:${isWindowsPath(real) ? path.win32.normalize(real).toLowerCase() : path.posix.normalize(real)}`
+
 /** Последняя часть пути — имя проекта для человека. */
 export const baseName = (value: string): string => pathsOf(value).basename(value) || value

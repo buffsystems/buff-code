@@ -1,5 +1,6 @@
 export * as BuffHarnessImportService from "./harness-import-service.js"
 
+import { realpath } from "node:fs/promises"
 import path from "node:path"
 import { Context, Effect, Layer } from "effect"
 import type { BuffHarnessImport } from "@opencode/schema/buff-harness-import"
@@ -57,8 +58,21 @@ const make = Effect.gen(function* () {
   const answers = async () => HarnessImport.answers(await run_(kv.get(ANSWERS)))
   const project = async (directory: string | undefined) => {
     if (!directory) return undefined
-    const resolved = await run_(projects.resolve(AbsolutePath.make(path.resolve(directory))))
-    if (resolved.id === Project.ID.global || HarnessImport.samePath(resolved.directory, global.home)) return undefined
+    const at = path.resolve(directory)
+    if (HarnessImport.samePath(at, global.home)) return undefined
+    const resolved = await run_(projects.resolve(AbsolutePath.make(at)))
+    // A folder outside git (or inside a repo of the home itself) is a project of its own: its answer
+    // is kept by its path, its files go to its .buffcode/.
+    if (resolved.id === Project.ID.global || HarnessImport.samePath(resolved.directory, global.home)) {
+      const real = (await realpath(at).catch(() => undefined)) ?? at
+      return {
+        id: HarnessImport.folderID(real),
+        name: HarnessImport.baseName(real),
+        directory: at,
+        canonical: real,
+        folder: true,
+      }
+    }
     const named = (await run_(projects.list())).find((p) => p.id === resolved.id)?.name
     return {
       id: resolved.id as string,

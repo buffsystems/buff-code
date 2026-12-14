@@ -285,6 +285,24 @@ describe("проект (#1138)", () => {
     canonical: path.join(h.home, "work", "shop-api"),
   })
 
+  test("папка без личных настроек проекта (не в git): её личные серверы — в её .buffcode/, своё имя важнее", async () => {
+    await using h = await home("machine")
+    const folder = { ...open(h), id: "folder:x", folder: true }
+    const scanned = await HarnessImport.scanProject(h.env(), folder)
+    const offer = HarnessImport.offerOf(scanned, "unanswered")
+    expect(offer.offer).toBe(true)
+    const kinds = offer.groups.map((group) => group.kind)
+    expect(kinds).not.toContain("personalMcp")
+    const mcp = offer.groups.find((group) => group.kind === "mcp")!.items
+    expect(mcp.map((item) => item.name)).toEqual(["postgres", "stripe", "github", "bench", "sentry", "grafana"])
+    expect(mcp.find((item) => item.name === "sentry")!.detail).toBe(
+      "yours, from ~/.claude.json: this folder has no personal project settings, so the tokens stay in its .buffcode/",
+    )
+    await HarnessImport.apply(deps(h), scanned, new Set(everything(offer)))
+    const repo = BuffMcpFile.servers(await readFile(path.join(folder.directory, ".buffcode", "buffcode.json"), "utf8"))
+    expect(Object.keys(repo).sort()).toEqual(["bench", "github", "grafana", "postgres", "sentry", "stripe"])
+  })
+
   test("в репозиторий — .buffcode/; личные серверы — в личную папку проекта, не в репозиторий; память — в память проекта", async () => {
     await using h = await home("machine")
     const before = await checksums(h.home)
@@ -293,7 +311,7 @@ describe("проект (#1138)", () => {
     expect(offer.groups.map((group) => [group.kind, group.items.map((item) => item.name)])).toEqual([
       ["mcp", ["postgres", "stripe", "github", "bench"]],
       ["commands", ["/migrate", "api-reviewer", "bench"]],
-      // Вне репозитория git ничего не игнорирует — личные заметки тоже видны.
+      // Git для переноса ничего не значит: личные заметки и настройки тоже видны.
       ["claudeFiles", ["notes.private.md", "scripts", "settings.json", "settings.local.json", "workflows"]],
       ["claudeInstructions", ["CLAUDE.md", "services/billing/CLAUDE.md"]],
       ["memory", ["MEMORY.md", "api-reviewer", "scratch"]],
@@ -304,7 +322,7 @@ describe("проект (#1138)", () => {
     expect(result.groups.map((group) => [group.kind, group.moved, group.already])).toEqual([
       ["mcp", 4, 0],
       ["commands", 3, 0],
-      ["claudeFiles", 4, 0],
+      ["claudeFiles", 6, 0],
       ["claudeInstructions", 2, 0],
       ["memory", 3, 0],
       ["personalMcp", 2, 0],

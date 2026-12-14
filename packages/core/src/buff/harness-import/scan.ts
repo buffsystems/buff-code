@@ -44,6 +44,8 @@ export interface OpenProject {
   name: string
   directory: string
   canonical: string
+  /** A folder Buff Code keeps no personal project settings for: its own servers go to its .buffcode/. */
+  folder?: boolean
 }
 
 /** Каталоги памяти Claude Code в `~/.claude/projects` и рабочий каталог, записанный в их чатах. */
@@ -358,9 +360,16 @@ export async function scanProject(env: Env, project: OpenProject): Promise<Scann
 
   // Личные серверы проекта у Claude Code — в ~/.claude.json под путём проекта (или его рабочего дерева).
   const claudeJson = await json(homes.claudeJson, t)
-  const personal = await mcpEntries(env, "personalMcp", {
+  const personal = await mcpEntries(env, project.folder ? "mcp" : "personalMcp", {
     source: "claude",
     origin: homes.claudeJson,
+    ...(project.folder
+      ? {
+          detail: t(
+            "yours, from ~/.claude.json: this folder has no personal project settings, so the tokens stay in its .buffcode/",
+          ),
+        }
+      : {}),
     servers: claudeServers(claudeJson, (value) => {
       if (!record(value.projects)) return undefined
       const merged: Record<string, unknown> = {}
@@ -369,8 +378,11 @@ export async function scanProject(env: Env, project: OpenProject): Promise<Scann
           Object.assign(merged, info.mcpServers)
       return merged
     }),
-    file: await userConfigFile(personalDir(buff.config, project.id)),
+    file: project.folder ? projectFile : await userConfigFile(personalDir(buff.config, project.id)),
   })
+  // Without personal settings its own servers join the folder's: the same name — its own wins, as in Claude Code.
+  const own_ = new Set(project.folder ? personal.map((item) => item.name) : [])
+  const servers = [...mcp.filter((item) => !own_.has(item.name)), ...(project.folder ? personal : [])]
 
   const memory: Entry[] = []
   const projectsRoot = path.join(homes.claude, "projects")
@@ -420,7 +432,7 @@ export async function scanProject(env: Env, project: OpenProject): Promise<Scann
     scope: "project",
     project: { id: project.id, name: project.name, directory: root },
     groups: [
-      ...group("mcp", mcp),
+      ...group("mcp", servers),
       ...group("commands", commands),
       ...group("claudeFiles", files),
       ...group("claudeInstructions", instructions.hidden),
@@ -428,7 +440,7 @@ export async function scanProject(env: Env, project: OpenProject): Promise<Scann
         "memory",
         uniqueNames(memory).map((item) => ({ ...item, key: itemKey("memory", item) })),
       ),
-      ...group("personalMcp", personal),
+      ...group("personalMcp", project.folder ? [] : personal),
       ...group("works", [...instructions.works, ...works]),
     ],
   }

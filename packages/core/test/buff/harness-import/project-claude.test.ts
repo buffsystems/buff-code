@@ -11,7 +11,7 @@ import { checksums, home, type Home } from "./fixture"
 
 const git = (dir: string, ...args: string[]) => Bun.spawnSync(["git", "-C", dir, ...args])
 
-/** Проект в git: игнорируемое им не переносится. */
+/** Проект в git — для переноса это ничего не меняет: игнорируемое им тоже переносится. */
 function open(h: Home, name = "shop-api"): HarnessImport.OpenProject {
   const directory = path.join(h.home, "work", name)
   git(directory, "init", "-q")
@@ -43,11 +43,10 @@ async function links(root: string, h: Home) {
   await symlink("../../README.md", path.join(root, ".claude", "workflows", "readme.md"))
 }
 
-const SETTINGS = "hooks, permissions and model are Buff Code’s own"
 const OUTSIDE = "the link points outside the project"
 
 describe("другие файлы из .claude (#1138)", () => {
-  test("по папкам и файлам; настройки и ссылка наружу — «не переносится» с причиной; игнорируемое и своё — не показываются", async () => {
+  test("по папкам и файлам, настройки и игнорируемое git тоже; ссылка наружу — «не переносится» с причиной; своё — не показывается", async () => {
     await using h = await home("machine")
     const project = open(h)
     await links(project.directory, h)
@@ -64,13 +63,14 @@ describe("другие файлы из .claude (#1138)", () => {
       "works",
     ])
     expect(view(group(offer, "claudeFiles"))).toEqual([
+      { name: "notes.private.md", detail: ".claude/notes.private.md" },
       {
         name: "scripts",
         detail: ".claude/scripts",
         children: [{ name: "check.sh" }, { name: "shared.sh", state: "excluded", reason: OUTSIDE }],
       },
-      { name: "settings.json", detail: ".claude/settings.json", state: "excluded", reason: SETTINGS },
-      { name: "settings.local.json", detail: ".claude/settings.local.json", state: "excluded", reason: SETTINGS },
+      { name: "settings.json", detail: ".claude/settings.json" },
+      { name: "settings.local.json", detail: ".claude/settings.local.json" },
       {
         name: "workflows",
         detail: ".claude/workflows",
@@ -91,13 +91,9 @@ describe("другие файлы из .claude (#1138)", () => {
     const result = await HarnessImport.apply(deps(h), scanned, picked)
     expect(result.groups.find((item) => item.kind === "claudeFiles")).toEqual({
       kind: "claudeFiles",
-      moved: 4,
+      moved: 7,
       already: 0,
-      skipped: [
-        { name: "shared.sh", reason: OUTSIDE },
-        { name: "settings.json", reason: SETTINGS },
-        { name: "settings.local.json", reason: SETTINGS },
-      ],
+      skipped: [{ name: "shared.sh", reason: OUTSIDE }],
     })
     const own = path.join(root, ".buffcode")
     const mode = async (file: string) => (await stat(file)).mode & 0o777
@@ -110,12 +106,16 @@ describe("другие файлы из .claude (#1138)", () => {
     )
     expect(await readFile(path.join(own, "workflows", "deploy.md"), "utf8")).toBe(
       "# Deploy\n\nRun `.buffcode/scripts/check.sh` first, then follow .buffcode/workflows/release/notes.md.\n" +
-        "My own helper stays at ~/.claude/scripts/mine.sh; .claude/settings.json is not ours to move.\n",
+        "My own helper stays at ~/.claude/scripts/mine.sh; .buffcode/settings.json is not ours to move.\n",
     )
     expect(await readFile(path.join(own, "commands", "migrate.md"), "utf8")).toContain(
       "Check the schema first with .buffcode/scripts/check.sh.",
     )
-    expect(await lstat(path.join(own, "notes.private.md")).catch(() => undefined)).toBeUndefined()
+    // Игнорируемое git и настройки — тоже: что человек настроил, то и переносится.
+    expect(await lstat(path.join(own, "notes.private.md")).catch(() => undefined)).toBeDefined()
+    expect(await readFile(path.join(own, "settings.json"), "utf8")).toBe(
+      await readFile(path.join(root, ".claude", "settings.json"), "utf8"),
+    )
     expect(await lstat(path.join(own, "worktrees")).catch(() => undefined)).toBeUndefined()
     // Источник — как был: новое только в .buffcode/.
     const after = await checksums(h.home)
@@ -123,12 +123,12 @@ describe("другие файлы из .claude (#1138)", () => {
     expect(changed.every((file) => file.startsWith("work/shop-api/.buffcode/"))).toBe(true)
 
     const again = await HarnessImport.scanProject(h.env(), project)
-    expect(view(group(HarnessImport.offerOf(again, "unanswered"), "claudeFiles"))[3]).toMatchObject({
+    expect(view(group(HarnessImport.offerOf(again, "unanswered"), "claudeFiles"))[4]).toMatchObject({
       name: "workflows",
       state: "exists",
     })
     const repeat = await HarnessImport.apply(deps(h), again, picked)
-    expect(repeat.groups.find((item) => item.kind === "claudeFiles")).toMatchObject({ moved: 0, already: 4 })
+    expect(repeat.groups.find((item) => item.kind === "claudeFiles")).toMatchObject({ moved: 0, already: 7 })
   })
 
   test("ссылка правится только на перенесённое; файл, что уже есть в .buffcode/, не перезаписывается", async () => {
@@ -139,7 +139,7 @@ describe("другие файлы из .claude (#1138)", () => {
     await writeFile(path.join(root, ".buffcode", "workflows", "release", "notes.md"), "ours\n")
     const scanned = await HarnessImport.scanProject(h.env(), project)
     const offer = HarnessImport.offerOf(scanned, "unanswered")
-    expect(view(group(offer, "claudeFiles"))[3]).toEqual({
+    expect(view(group(offer, "claudeFiles"))[4]).toEqual({
       name: "workflows",
       detail: ".claude/workflows",
       children: [{ name: "deploy.md" }, { name: "release/notes.md", state: "exists" }],
@@ -226,7 +226,23 @@ describe("инструкции Claude Code рядом с AGENTS.md (#1138)", () 
     ])
   })
 
-  test("папка не в git: вложенный репозиторий — свой проект, его инструкции не предлагаются и не трогаются", async () => {
+  test("зависимости, кэши и окружения не обходятся: их CLAUDE.md — чужих пакетов", async () => {
+    await using h = await home("machine")
+    const root = path.join(h.home, "work", "tools")
+    const put = async (rel: string) => {
+      await mkdir(path.join(root, rel), { recursive: true })
+      await writeFile(path.join(root, rel, "CLAUDE.md"), "x\n")
+    }
+    await mkdir(root, { recursive: true })
+    await writeFile(path.join(root, "AGENTS.md"), "tools agents\n")
+    for (const rel of ["node_modules/pkg", "env/lib/pkg", "__pycache__", "vendor/lib", "src"]) await put(rel)
+    await writeFile(path.join(root, "env", "pyvenv.cfg"), "home = /usr/bin\n")
+    const project = { id: "folder:" + root, name: "tools", directory: root, canonical: root, folder: true }
+    const offer = HarnessImport.offerOf(await HarnessImport.scanProject(h.env(), project), "unanswered")
+    expect(view(group(offer, "claudeInstructions"))).toEqual([{ name: "src/CLAUDE.md", detail: "src/.buff/AGENTS.md" }])
+  })
+
+  test("папка не в git с вложенным репозиторием: инструкции предлагаются по всей папке", async () => {
     await using h = await home("machine")
     const root = path.join(h.home, "work", "workspace")
     const nested = path.join(root, "service")
@@ -237,10 +253,11 @@ describe("инструкции Claude Code рядом с AGENTS.md (#1138)", () 
     await writeFile(path.join(root, "notes", "CLAUDE.md"), "notes rules\n")
     await writeFile(path.join(nested, "AGENTS.md"), "service agents\n")
     await writeFile(path.join(nested, "CLAUDE.md"), "service rules\n")
-    const project = { id: "prj1", name: "workspace", directory: root, canonical: root }
+    const project = { id: "folder:" + root, name: "workspace", directory: root, canonical: root, folder: true }
     const offer = HarnessImport.offerOf(await HarnessImport.scanProject(h.env(), project), "unanswered")
     expect(view(group(offer, "claudeInstructions"))).toEqual([
       { name: "notes/CLAUDE.md", detail: "notes/.buff/AGENTS.md" },
+      { name: "service/CLAUDE.md", detail: "service/.buff/AGENTS.md" },
     ])
   })
 })

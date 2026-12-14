@@ -178,10 +178,7 @@ export function projectOffer(): HarnessOffer {
               }),
             ],
           }),
-          claude("settings.json", ".claude/settings.json", {
-            state: "excluded",
-            reason: w("хуки, разрешения и модель у Buff Code свои", "hooks, permissions and model are Buff Code’s own"),
-          }),
+          claude("settings.json", ".claude/settings.json"),
           claude("workflows", ".claude/workflows", {
             children: [claude("deploy.md"), claude("release/notes.md")],
           }),

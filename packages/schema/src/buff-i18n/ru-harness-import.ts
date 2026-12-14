@@ -50,7 +50,6 @@ export const harnessImport = {
   "AGENTS.md hides them from Buff Code —": "Из-за AGENTS.md Buff Code их не читает —",
   "an import in its own .buff/AGENTS.md brings them in;": "подключим импортом в его .buff/AGENTS.md;",
   "AGENTS.md and CLAUDE.md stay as they are": "AGENTS.md и CLAUDE.md не меняются",
-  "hooks, permissions and model are Buff Code’s own": "хуки, разрешения и модель у Buff Code свои",
   "the link points outside the project": "ссылка ведёт за пределы проекта",
   "read when work reaches this folder": "читается, когда работа доходит до этой папки",
   "Bringing over Claude Code and Codex chats": "Переносим чаты из Claude Code и Codex",
@@ -108,4 +107,6 @@ export const harnessImport = {
   "the chat could not be read": "чат не прочитан",
   "The transfer was interrupted: run it again to bring over the rest":
     "Перенос прервался: запустите его снова, чтобы перенести остальное",
+  "yours, from ~/.claude.json: this folder has no personal project settings, so the tokens stay in its .buffcode/":
+    "ваш, из ~/.claude.json: у этой папки нет личных настроек проекта, поэтому токены останутся в её .buffcode/",
 }
