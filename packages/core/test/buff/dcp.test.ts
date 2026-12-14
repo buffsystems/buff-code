@@ -45,24 +45,38 @@ describe("the bundled context-pruning plugin", () => {
 })
 
 describe("the built-in summarising compaction", () => {
-  test("stays the backstop at 60% of the window while the plugin is shipped", () => {
-    expect(BuffDcp.backstopPercent("/opt/buff/buff-plugins/dcp")).toBe(60)
+  test("stays the backstop at 90% of the window while the plugin is shipped", () => {
+    expect(BuffDcp.backstopPercent("/opt/buff/buff-plugins/dcp")).toBe(90)
     expect(BuffDcp.backstopPercent(undefined)).toBeUndefined()
   })
 })
 
 describe("the default settings of the plugin", () => {
-  test("prune between 20% and 50% of the model's window, silently and without asking", () => {
+  test("prune between 60% and 75% of the model's window, silently and without asking", () => {
     const settings = JSON.parse(BuffDcp.defaultSettings())
     expect(settings.enabled).toBe(true)
     expect(settings.autoUpdate).toBe(false)
     expect(settings.pruneNotification).toBe("off")
-    expect(settings.compress).toMatchObject({ permission: "allow", minContextLimit: "20%", maxContextLimit: "50%" })
+    expect(settings.compress).toMatchObject({ permission: "allow", minContextLimit: "60%", maxContextLimit: "75%" })
   })
 
   // Команды плагина (/dcp, /dcp-compress) и их вывод — только на английском; в списке команд их нет.
   test("keep the plugin's own slash commands out of the command list", () => {
     expect(JSON.parse(BuffDcp.defaultSettings()).commands).toEqual({ enabled: false })
+  })
+
+  // #1142: пороги 20–50% оказались слишком низкими. Файл, который мы же и записали прежними
+  // значениями по умолчанию, получает новые; файл с правками человека остаётся как есть.
+  test("a file holding our earlier defaults is brought to the current ones", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "buff-dcp-"))
+    const file = path.join(directory, BuffDcp.SETTINGS_FILE)
+    for (const earlier of BuffDcp.EARLIER_DEFAULTS) {
+      writeFileSync(file, earlier)
+      expect(BuffDcp.ensureSettings(directory)).toBe(true)
+      expect(readFileSync(file, "utf8")).toBe(BuffDcp.defaultSettings())
+    }
+    expect(BuffDcp.EARLIER_DEFAULTS[0]).toContain('"minContextLimit": "20%"')
+    expect(BuffDcp.ensureSettings(directory)).toBe(false)
   })
 
   test("are written once; a file the person already has is left alone", () => {

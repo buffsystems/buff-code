@@ -24,6 +24,7 @@ const result = await Bun.build({
     "#pty",
     "#persistent-pty-binary",
     "#fff",
+    "#oxipng-wasm",
     "#photon-wasm",
     "#shell-parser-wasm",
     "#process-lock-ffi",

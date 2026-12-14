@@ -1,6 +1,7 @@
 // A permission request above the composer (#584), ported from the Solid permission dock: what
 // the tool wants to do, Buff's "allow always" scope and the diff of an edit, and a reason for
-// denying that goes to the model while the turn continues.
+// denying that goes to the model while the turn continues. Only a button decides (#1142): Enter in
+// the note field used to deny, and a person answering the request in words got a denial.
 
 import { Badge, Button, Input } from "@buff/ui/react"
 import { BuffAutomation } from "@opencode/schema/buff-automation"
@@ -53,13 +54,13 @@ export function PermissionDock(props: {
         <>
           <div />
           <div data-slot="permission-footer-actions" className="dock-prompt__actions">
-            <Button variant="ghost" onClick={reject} disabled={props.responding}>
-              {i18n.t("ui.permission.deny")}
+            <Button variant="ghost" data-action="buff-permission-deny" onClick={reject} disabled={props.responding}>
+              {feedback.trim() ? i18n.buff.t(BuffPermissionMode.REJECT_WITH_NOTE) : i18n.t("ui.permission.deny")}
             </Button>
             <Button variant="outline" onClick={() => props.onDecide("always")} disabled={props.responding || !alwaysNote} title={alwaysNote}>
               {i18n.t("ui.permission.allowAlways")}
             </Button>
-            <Button variant="primary" onClick={() => props.onDecide("once")} disabled={props.responding}>
+            <Button variant="primary" data-action="buff-permission-once" onClick={() => props.onDecide("once")} disabled={props.responding}>
               {i18n.t("ui.permission.allowOnce")}
             </Button>
           </div>
@@ -86,13 +87,10 @@ export function PermissionDock(props: {
       )}
       <Input
         data-action="buff-permission-feedback"
-        placeholder={i18n.buff.t(BuffPermissionMode.REJECT_PLACEHOLDER)}
+        placeholder={i18n.buff.t(BuffPermissionMode.REJECT_NOTE_PLACEHOLDER)}
         value={feedback}
         disabled={props.responding}
         onChange={(event) => setFeedback(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && feedback.trim()) props.onDecide("reject", feedback.trim())
-        }}
       />
     </DockPrompt>
   )

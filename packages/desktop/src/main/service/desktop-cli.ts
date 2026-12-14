@@ -12,6 +12,7 @@ import { getStore } from "../storage/store"
 import { parseCliVersion } from "./cli-version"
 import { BuffRipgrepStage } from "../buff/ripgrep"
 import { BuffGitStage } from "../buff/git"
+import { BuffPluginsStage } from "../buff/plugins"
 
 const execFileAsync = promisify(execFile)
 
@@ -166,9 +167,15 @@ const installCli = Effect.fn("DesktopCli.install")(function* (source: string, ve
   const git = Effect.tryPromise(() => BuffGitStage.stage(source, directory)).pipe(
     Effect.catch((error) => Effect.logWarning("bundled git not staged", { error: String(error) })),
   )
+  // Buff (#1142): плагины сборки — ядро ищет плагин обрезки контекста рядом с консолью. Не
+  // разложились — служба стартует, чат обойдётся штатным сжатием.
+  const plugins = Effect.tryPromise(() => BuffPluginsStage.stage(source, directory)).pipe(
+    Effect.catch((error) => Effect.logWarning("bundled plugins not staged", { error: String(error) })),
+  )
   if (existsSync(destination)) {
     yield* ripgrep
     yield* git
+    yield* plugins
     yield* Effect.logInfo("v2 CLI staged executable reused", { path: destination, version })
     return destination
   }
@@ -182,6 +189,7 @@ const installCli = Effect.fn("DesktopCli.install")(function* (source: string, ve
     .pipe(Effect.catch((error) => fs.remove(temp, { force: true }).pipe(Effect.andThen(Effect.fail(error)))))
   yield* ripgrep
   yield* git
+  yield* plugins
   yield* Effect.logInfo("v2 CLI executable staged", { source, path: destination, version })
   return destination
 })

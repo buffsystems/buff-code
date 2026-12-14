@@ -46,6 +46,20 @@ curl -fsSL https://github.com/buffsystems/buff-code/releases/latest/download/ins
 
 The script takes the console from this repository's [releases](https://github.com/buffsystems/buff-code/releases) and checks its checksum; if GitHub is unreachable it falls back to the mirror [buff.systems/en/downloads](https://buff.systems/en/downloads) (`BUFF_SOURCE=mirror` goes to the mirror directly).
 
+On Windows the app installs with one command. In PowerShell:
+
+```powershell
+curl.exe -fL -o "$env:TEMP\buff-code-setup.exe" https://github.com/buffsystems/buff-code/releases/latest/download/buff-code-desktop-win-x64.exe; & "$env:TEMP\buff-code-setup.exe"
+```
+
+In Command Prompt (cmd.exe):
+
+```bat
+curl.exe -fL -o "%TEMP%\buff-code-setup.exe" https://github.com/buffsystems/buff-code/releases/latest/download/buff-code-desktop-win-x64.exe && "%TEMP%\buff-code-setup.exe"
+```
+
+The `buff` console on Windows installs with the command above, run in Git Bash.
+
 The app for Linux, macOS and Windows is in the releases too. The `SHA256SUMS` list is signed with cosign, and the public key [`cosign.pub`](cosign.pub) is in the repository: `cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig SHA256SUMS`. On first start Buff Code asks for your company connector's address and a code from the dashboard — or offers to connect your own model. Details: [Install](https://buff.systems/en/docs/buff-code/install) and [Sign-in](https://buff.systems/en/docs/buff-code/sign-in).
 
 ## What it does

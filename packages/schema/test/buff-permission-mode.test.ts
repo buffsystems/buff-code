@@ -57,6 +57,10 @@ describe("words", () => {
   test("the source words are English", () => {
     expect(Mode.short("edit")).toBe("Edit on its own")
     expect(ru(Mode.REJECT_PLACEHOLDER)).toBe("Что сделать вместо этого — уйдёт модели, ход продолжится")
+    expect(ru(Mode.REJECT_NOTE_PLACEHOLDER)).toBe(
+      "Запретить с пояснением: что сделать вместо этого — уйдёт модели, ход продолжится",
+    )
+    expect(ru(Mode.REJECT_WITH_NOTE)).toBe("Запретить с пояснением")
     expect(ru(Mode.SUBAGENT)).toBe("от субагента")
   })
 

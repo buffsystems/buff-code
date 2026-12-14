@@ -79,7 +79,7 @@ export function SessionPermissionDock(props: {
               onClick={() => props.onDecide("reject", feedback().trim() || undefined)}
               disabled={props.responding}
             >
-              {language.t("ui.permission.deny")}
+              {feedback().trim() ? buffText.t(BuffPermissionMode.REJECT_WITH_NOTE) : language.t("ui.permission.deny")}
             </Button>
             <Button
               variant="neutral"
@@ -146,13 +146,10 @@ export function SessionPermissionDock(props: {
         <input
           class="buff-permission-feedback"
           data-action="buff-permission-feedback"
-          placeholder={buffText.t(BuffPermissionMode.REJECT_PLACEHOLDER)}
+          placeholder={buffText.t(BuffPermissionMode.REJECT_NOTE_PLACEHOLDER)}
           value={feedback()}
           disabled={props.responding}
           onInput={(event) => setFeedback(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && feedback().trim()) props.onDecide("reject", feedback().trim())
-          }}
         />
       </div>
     </DockPrompt>

@@ -42,10 +42,12 @@ export const CHANGES = [
   // считал проценты порогов от него. В момент запроса список уже настоящий — окно берётся оттуда.
   // Своё окно чата (#836), если оно уже окна модели, — потолок и для плагина: от него считает
   // встроенное сжатие, и без этого оно срабатывало раньше любого порога плагина.
+  // Окно модели — то, что она принимает на вход (#1142): у модели с окном 400 тыс. и входом
+  // 272 тыс. пороги в процентах от 400 тыс. лежали бы выше предела входа.
   {
     what: "the model's window is read at request time and narrowed to the chat's own, so thresholds in percent follow the window in use",
     from: "state.modelContextLimit = limits.get(`${event.model.providerID}/${event.model.id}`);",
-    to: "state.modelContextLimit = chatWindow((await ctx.model.list()).data.find((model) => model.id === event.model.id && String(model.providerID) === String(event.model.providerID))?.limit?.context ?? limits.get(`${event.model.providerID}/${event.model.id}`), session2.limit?.context);",
+    to: "state.modelContextLimit = chatWindow(inputWindow((await ctx.model.list()).data.find((model) => model.id === event.model.id && String(model.providerID) === String(event.model.providerID))?.limit) ?? limits.get(`${event.model.providerID}/${event.model.id}`), session2.limit?.context);",
   },
   // Текстом плагин считал только результат из одного куска. Команда оболочки отдаёт два (вывод и
   // код выхода): её сообщения оставались без меток и подсказок, а сжатие и обрезка их не трогали.
@@ -77,13 +79,19 @@ export function chatWindow(model: number | undefined, chat: number | undefined):
   return Math.min(model, chat)
 }
 
+/** Окно, которое модель принимает на вход: её вход, если он уже окна. Вписывается в сборку. */
+export function inputWindow(limit: { context?: number; input?: number } | undefined): number | undefined {
+  if (!limit?.context) return undefined
+  return limit.input && limit.input > 0 ? Math.min(limit.context, limit.input) : limit.context
+}
+
 export function adapt(source: string): string {
   const adapted = CHANGES.reduce((text, change) => {
     const found = text.split(change.from).length - 1
     if (found !== 1) throw new Error(`dcp: замена «${change.what}» найдена ${found} раз, а нужна ровно одна`)
     return text.replace(change.from, () => change.to)
   }, source)
-  return `${adapted}\n${plainText.toString()}\n${chatWindow.toString()}\n`
+  return `${adapted}\n${plainText.toString()}\n${chatWindow.toString()}\n${inputWindow.toString()}\n`
 }
 
 export function notice(version: string): string {
@@ -137,7 +145,7 @@ async function build() {
   // Готовая сборка годится, пока не менялись замены: каталог назван по их отпечатку.
   const output = path.join(
     directory,
-    `out-${Bun.hash(JSON.stringify(CHANGES) + plainText.toString() + chatWindow.toString()).toString(16)}`,
+    `out-${Bun.hash(JSON.stringify(CHANGES) + plainText.toString() + chatWindow.toString() + inputWindow.toString()).toString(16)}`,
   )
   if (await Bun.file(path.join(output, "NOTICE.md")).exists()) return output
   await rm(output, { recursive: true, force: true })

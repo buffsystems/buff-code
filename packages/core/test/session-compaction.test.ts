@@ -237,6 +237,11 @@ it.effect("auto compaction estimates current content against the buffered prompt
     expect(compaction.required(input(60_000, contextLimited))).toBe(true)
     expect(compaction.required(capped(59_999, 100_000))).toBe(false)
     expect(compaction.required(capped(60_000, 100_000))).toBe(true)
+    // Buff (#1142): the share is taken of the window the model accepts as input, not of its whole
+    // context — otherwise 90% of 400k lies above an input limit of 272k and never comes first.
+    yield* compaction.transform((editor) => editor.configure({ percent: 90 }))
+    expect(compaction.required(input(244_799, inputLimited))).toBe(false)
+    expect(compaction.required(input(244_800, inputLimited))).toBe(true)
     yield* compaction.transform((editor) => editor.configure({ percent: 100 }))
     expect(compaction.required(input(79_999, contextLimited))).toBe(false)
     expect(compaction.required(input(80_000, contextLimited))).toBe(true)
@@ -307,6 +312,27 @@ it.effect("auto compaction estimates current content against the buffered prompt
       time: { created: 0, completed: 0 },
     })
     expect(compaction.required({ ...grown, messages: [checkpoint] })).toBe(false)
+
+    // Buff (#1142): pictures over the request's budget ask for compaction — a picture already in
+    // the chat is never dropped or rewritten to make room.
+    const pictures = (count: number) =>
+      Schema.decodeUnknownSync(SessionMessage.User)({
+        id: SessionMessage.ID.create(),
+        type: "user",
+        text: "",
+        files: Array.from({ length: count }, () => ({
+          mime: "image/png",
+          data: "a".repeat(3 * 1024 * 1024),
+          source: { type: "inline" },
+        })),
+        time: { created: 0 },
+      })
+    const small = input(1_000, contextLimited)
+    const answered = small.messages[0]
+    expect(compaction.required({ ...small, messages: [answered, pictures(1)] })).toBe(false)
+    expect(compaction.required({ ...small, messages: [pictures(1), answered, pictures(1)] })).toBe(true)
+    // Pictures the model has not seen yet would be lost to the summary and read again without end.
+    expect(compaction.required({ ...small, messages: [answered, pictures(2)] })).toBe(false)
   }),
 )
 

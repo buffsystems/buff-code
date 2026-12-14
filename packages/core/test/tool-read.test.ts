@@ -429,10 +429,12 @@ describe("ReadTool", () => {
   it.effect("accepts PNG candidates at the exact base64 limit and skips them one byte below", () =>
     Effect.gen(function* () {
       const photon = yield* Effect.promise(() => import("@silvia-odwyer/photon-node"))
+      // Varied pixels (#1142): a blank strip optimises to the smallest PNG there is, and then no
+      // smaller candidate exists one byte below the limit.
       const source = new photon.PhotonImage(
-        Uint8Array.from({ length: 16 * 4 }, () => 255),
-        16,
-        1,
+        Uint8Array.from({ length: 64 * 8 * 4 }, (_, index) => (index % 4 === 3 ? 255 : (index * 37) % 251)),
+        64,
+        8,
       )
       const content = {
         uri: "file:///wide.png",
@@ -443,15 +445,11 @@ describe("ReadTool", () => {
       source.free()
       const image = yield* Image.Service
 
-      for (const [maxWidth, padding] of [
-        [4, "=="],
-        [5, "="],
-        [6, ""],
-      ] as const) {
-        yield* image.transform((editor) => editor.configure({ maxWidth, maxBase64Bytes: 1_024 }))
+      for (const maxWidth of [16, 20, 24]) {
+        yield* image.transform((editor) => editor.configure({ maxWidth, maxBase64Bytes: 4_096 }))
         const candidate = yield* image.normalize("wide.png", content)
         expect(candidate.mime).toBe("image/png")
-        expect(candidate.content.match(/=*$/)?.[0]).toBe(padding)
+        expect(candidate.content.length % 4).toBe(0)
 
         yield* image.transform((editor) => editor.configure({ maxBase64Bytes: candidate.content.length }))
         expect(yield* image.normalize("wide.png", content)).toEqual(candidate)

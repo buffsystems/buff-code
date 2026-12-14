@@ -104,4 +104,10 @@ export function fromSubagent(
 }
 
 export const REJECT_PLACEHOLDER = "What to do instead — goes to the model, the turn continues"
+/**
+ * The note field of a permission request in a window (#1142). It belongs to denying: a person who
+ * read it as a place to answer typed «Allow» there and got a denial carrying that text.
+ */
+export const REJECT_NOTE_PLACEHOLDER = "To deny with a note: what to do instead — goes to the model, the turn continues"
+export const REJECT_WITH_NOTE = "Deny with the note"
 export const SUBAGENT = "from a subagent"

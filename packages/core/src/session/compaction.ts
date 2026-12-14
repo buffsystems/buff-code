@@ -164,6 +164,8 @@ export type Outcome =
 export interface Interface extends State.Transformable<Editor> {
   readonly enabled: () => boolean
   readonly required: (input: RequiredInput) => boolean
+  /** Buff (#1142): what asks for compaction — the window filling up, or pictures over the request's budget. */
+  readonly requiredBy: (input: RequiredInput) => "window" | "pictures" | undefined
   readonly compact: (input: AutoInput) => Effect.Effect<Outcome>
   readonly compactManual: (input: ManualInput) => Effect.Effect<Outcome>
 }
@@ -175,6 +177,22 @@ const hasInputUsage = (message: SessionMessage.Info) =>
   !message.error &&
   message.tokens !== undefined &&
   message.tokens.input + message.tokens.cache.read + message.tokens.cache.write > 0
+
+/**
+ * Buff (#1142): the pictures of the history no longer fit one request. Compaction then makes room,
+ * so no picture already in the chat is taken out or rewritten. Pictures the model has not seen yet
+ * (read after its last answer) would be lost to the summary and read again; when they alone are
+ * over the budget, compaction cannot help and the request guard decides.
+ */
+const picturesOverBudget = (input: RequiredInput, budget: number) => {
+  const bytes = (messages: readonly SessionMessage.Info[]) =>
+    SessionModelRequest.imageBytes(
+      SessionModelRequest.unsupportedParts(toLLMMessages(messages, input.resolved.ref), input.resolved.capabilities),
+    )
+  if (bytes(input.messages) <= budget) return false
+  const answered = input.messages.findLastIndex(hasInputUsage)
+  return answered >= 0 && bytes(input.messages.slice(answered)) <= budget
+}
 
 export const estimateTokens = (input: RequiredInput) => {
   const index = input.messages.findLastIndex(hasInputUsage)
@@ -285,7 +303,25 @@ export const serializeToolContent = (content: SessionMessage.ToolStateCompleted[
     )
     .join("\n")
 
-const serializeRecentMessage = (message: SessionMessage.Info) => {
+type Shorten = (value: string) => string
+
+/**
+ * Buff (#1142): the retained tail keeps the newest tool results whole while they fit the tail
+ * allowance, and cuts only the older ones. A tail whose every result is cut makes the model read
+ * the same files again right after compaction.
+ */
+const wholeWhileFits = (allowance: number): Shorten => {
+  let left = allowance
+  return (value) => {
+    if (value.length <= TOOL_OUTPUT_MAX_CHARS) return value
+    const size = Token.estimate(value)
+    if (size > left) return truncateToolOutput(value)
+    left -= size
+    return value
+  }
+}
+
+const serializeRecentMessage = (message: SessionMessage.Info, shorten: Shorten = truncateToolOutput) => {
   // Checkpoints and instruction updates are handled outside the serialized tail.
   if (message.type === "compaction" || message.type === "system") return ""
   if (message.type === "user") {
@@ -303,20 +339,24 @@ const serializeRecentMessage = (message: SessionMessage.Info) => {
   if (message.type === "location-switched")
     return `[User]: The working directory has been changed to ${message.location.directory}.`
   if (message.type === "assistant") {
+    // Newest part first, so the allowance goes to the latest results; the text keeps its order.
     return message.content
-      .flatMap((part) => {
+      .toReversed()
+      .map((part) => {
         if (part.type === "text") return [`[Assistant]: ${part.text}`]
         if (part.type === "reasoning") return part.text ? [`[Assistant reasoning]: ${part.text}`] : []
         const input = typeof part.state.input === "string" ? part.state.input : JSON.stringify(part.state.input)
         if (part.state.status === "completed")
           return [
             `[Assistant tool call]: ${part.name}(${input})`,
-            `[Tool result]: ${truncateToolOutput(serializeToolContent(part.state.content))}`,
+            `[Tool result]: ${shorten(serializeToolContent(part.state.content))}`,
           ]
         if (part.state.status === "error")
           return [`[Assistant tool call]: ${part.name}(${input})`, `[Tool error]: ${part.state.error.message}`]
         return [`[Assistant tool call]: ${part.name}(${input})`]
       })
+      .toReversed()
+      .flat()
       .join("\n")
   }
   if (message.type === "synthetic") return `[Synthetic context]: ${message.text}`
@@ -324,16 +364,23 @@ const serializeRecentMessage = (message: SessionMessage.Info) => {
   if (message.type === "shell")
     return message.metadata?.background === true
       ? ""
-      : `[Shell]: ${message.command}\n${truncateToolOutput(message.output?.output ?? "")}`
+      : `[Shell]: ${message.command}\n${shorten(message.output?.output ?? "")}`
   return ""
 }
 
-const splitHistory = (messages: readonly SessionMessage.Info[], keepTokens: number) => {
+export const splitHistory = (messages: readonly SessionMessage.Info[], keepTokens: number) => {
   const tailStart = findTailStart(messages, keepTokens)
   if (tailStart === undefined) return
+  const shorten = wholeWhileFits(keepTokens)
   return {
     messages: messages.slice(0, tailStart),
-    recent: messages.slice(tailStart).map(serializeRecentMessage).filter(Boolean).join("\n\n"),
+    recent: messages
+      .slice(tailStart)
+      .toReversed()
+      .map((message) => serializeRecentMessage(message, shorten))
+      .toReversed()
+      .filter(Boolean)
+      .join("\n\n"),
   }
 }
 
@@ -753,30 +800,35 @@ export const layer = Layer.effect(
       if (input.context.model.compaction?.type !== "native") return yield* execute(request)
       return yield* executeProvider(request)
     })
-    const required = (input: RequiredInput) => {
+    const required = (input: RequiredInput) => requiredBy(input) !== undefined
+    const requiredBy = (input: RequiredInput) => {
       const config = state.get()
-      if (!config.auto) return false
+      if (!config.auto) return undefined
       // Run the completed checkpoint before considering another automatic compaction.
       const last = input.messages.at(-1)
-      if (last?.type === "compaction" && last.status === "completed") return false
+      if (last?.type === "compaction" && last.status === "completed") return undefined
       // Native usage describes the compaction operation, not the replacement's size. Wait for
       // a primary response to anchor the new window, including after restart or new admission.
       if (
         input.messages.findLastIndex(hasInputUsage) < input.messages.findLastIndex(SessionProviderContext.isCheckpoint)
       )
-        return false
+        return undefined
+      if (picturesOverBudget(input, Effect.runSync(image.requestBudget))) return "pictures" as const
       const limit = input.resolved.limit
       // The session's own cap (#835) narrows the window below the model's, never above it.
       const cap = input.context.session.limit?.context
       const context = cap && cap > 0 && limit.context > 0 ? Math.min(limit.context, cap) : limit.context
-      if (context <= 0) return false
+      if (context <= 0) return undefined
       const output = Math.min(limit.output, OUTPUT_TOKEN_MAX)
       const promptCeiling = Math.min(
         limit.input === undefined ? Number.POSITIVE_INFINITY : limit.input - config.buffer,
         context - Math.max(output, config.buffer),
-        config.percent >= 100 ? Number.POSITIVE_INFINITY : Math.floor((context * config.percent) / 100),
+        // Buff (#1142): a share of the window the model accepts as input, when that is narrower.
+        config.percent >= 100
+          ? Number.POSITIVE_INFINITY
+          : Math.floor((Math.min(context, limit.input ?? context) * config.percent) / 100),
       )
-      return estimateTokens(input) >= promptCeiling
+      return estimateTokens(input) >= promptCeiling ? ("window" as const) : undefined
     }
     const compactManual = Effect.fn("SessionCompaction.compactManual")(function* (input: ManualInput) {
       if (findTailStart(input.messages, state.get().tokens) === undefined)
@@ -814,6 +866,7 @@ export const layer = Layer.effect(
       reload: state.reload,
       enabled: () => state.get().auto,
       required,
+      requiredBy,
       compact,
       compactManual,
     })

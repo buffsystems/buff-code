@@ -1,11 +1,12 @@
 export * as SessionRunnerLLM from "./llm.js"
 
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
-import { Message } from "@opencode/ai"
+import { Message, ToolChoice } from "@opencode/ai"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
+import { BuffDcpForced } from "../../buff/dcp-forced.js"
 import { LocationLifecycle } from "../../location-lifecycle.js"
 import { InstructionState } from "../instruction-state.js"
 import { SessionCompaction } from "../compaction.js"
@@ -211,6 +212,8 @@ const layer = Layer.effect(
       let initial: SessionContext.Loaded | undefined = first
       let recoverOverflow = true
       let recoverContinuation = true
+      // Buff (#1142): the request that made the model compress failed — the summary takes over.
+      let compressionFailed = false
       while (true) {
         // Reuse boundary preparation once; retries refresh context without delivering more input.
         const loaded = initial ?? (yield* prepareContext(sessionID).pipe(Effect.flatMap(context.load)))
@@ -219,7 +222,19 @@ const layer = Layer.effect(
           context: loaded,
           prepare: context.request.compaction,
         }
-        if (compaction.required({ messages: loaded.messages, resolved: loaded.model, context: loaded })) {
+        const overflowing = compaction.requiredBy({ messages: loaded.messages, resolved: loaded.model, context: loaded })
+        // Buff (#1142): a filled window is first compressed by the pruning plugin, through the model;
+        // pictures over the request's budget are not something it can shrink.
+        const backstop =
+          overflowing === undefined
+            ? undefined
+            : overflowing === "pictures" || compressionFailed
+              ? "summarise"
+              : BuffDcpForced.decide(
+                  loaded.messages,
+                  loaded.tools.definitions.map((tool) => tool.name),
+                )
+        if (backstop === "summarise") {
           const result = yield* compaction.compact(compactionInput)
           if (result.status !== "completed") return yield* new StepFailedError({ error: result.error })
           if (result.recoveredOverflow) recoverOverflow = false
@@ -227,6 +242,7 @@ const layer = Layer.effect(
           continue
         }
         const stepLimitReached = loaded.agent.info.steps !== undefined && step >= loaded.agent.info.steps
+        const compress = backstop === "compress" && !stepLimitReached
         const transcript = SessionModelRequest.baseTranscript({
           agent: loaded.agent.info,
           model: loaded.model,
@@ -246,11 +262,11 @@ const layer = Layer.effect(
             ? [...transcript.messages, Message.assistant(MAX_STEPS_PROMPT)]
             : transcript.messages,
           // Keep tool definitions on the final Step to preserve the provider's cached prefix.
-          toolChoice: stepLimitReached ? "none" : undefined,
+          toolChoice: stepLimitReached ? "none" : compress ? ToolChoice.named(BuffDcpForced.TOOL) : undefined,
           omitMedia: BuffAttachment.omittedMedia(loaded.messages),
           webSocket: "session",
         })
-        const outcome = yield* steps.attempt({
+        const attempted = yield* steps.attempt({
           isLocationClosed: lifecycle.isClosed,
           sessionID,
           assistantMessageID,
@@ -274,7 +290,18 @@ const layer = Layer.effect(
                   .pipe(Effect.map((result) => result.status === "completed"))
               : Effect.succeed(false),
           ),
-        })
+        }).pipe(
+          // A provider may refuse a named tool (with thinking on, for one): not the turn's failure.
+          Effect.catchTag("Session.StepFailedError", (error) =>
+            compress ? Effect.succeed(undefined) : Effect.fail(error),
+          ),
+        )
+        if (attempted === undefined) {
+          compressionFailed = true
+          assistantMessageID = SessionMessage.ID.create()
+          continue
+        }
+        const outcome = attempted
         const completed = yield* SessionStep.Outcome.$match(outcome, {
           Completed: (outcome) => Effect.succeed(outcome.needsContinuation),
           Retry: (outcome) =>

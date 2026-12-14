@@ -233,25 +233,36 @@ export const unsupportedParts = (
  * the history, so their sum grows past what a provider accepts in one body. The newest pictures keep
  * their place; from the first one that no longer fits, every older picture gives way to a note.
  */
+const isImage = (mime: string) => mime.toLowerCase().startsWith("image/")
+
+/** The base64 size of every picture of a request, in the order of the messages. */
+const imageSizes = (messages: LLMRequest["messages"]) => {
+  const size = (data: string | Uint8Array) =>
+    typeof data === "string" ? Buffer.byteLength(data) : Math.ceil(data.byteLength / 3) * 4
+  return messages.flatMap((message) =>
+    message.content.flatMap((part) => {
+      if (part.type === "media") return isImage(part.mediaType) ? [size(part.data)] : []
+      if (part.type !== "tool-result" || part.result.type !== "content") return []
+      return part.result.value.flatMap((item: Content) =>
+        item.type === "file" && isImage(item.mime) ? [size(item.uri)] : [],
+      )
+    }),
+  )
+}
+
+/**
+ * Buff (#1142): what the pictures of a request weigh. Compaction compares it with the budget and
+ * runs before `boundImages` would have to take a picture out of the history.
+ */
+export const imageBytes = (messages: LLMRequest["messages"]) =>
+  imageSizes(messages).reduce((sum, bytes) => sum + bytes, 0)
+
 export const boundImages = (
   messages: LLMRequest["messages"],
   budget: number = Image.DEFAULT_MAX_REQUEST_BASE64_BYTES,
 ) => {
-  const isImage = (mime: string) => mime.toLowerCase().startsWith("image/")
-  const size = (data: string | Uint8Array) =>
-    typeof data === "string" ? Buffer.byteLength(data) : Math.ceil(data.byteLength / 3) * 4
   // Newest first: the walk below visits parts in the same order, so sizes need no keys.
-  const sizes = messages
-    .flatMap((message) =>
-      message.content.flatMap((part) => {
-        if (part.type === "media") return isImage(part.mediaType) ? [size(part.data)] : []
-        if (part.type !== "tool-result" || part.result.type !== "content") return []
-        return part.result.value.flatMap((item: Content) =>
-          item.type === "file" && isImage(item.mime) ? [size(item.uri)] : [],
-        )
-      }),
-    )
-    .toReversed()
+  const sizes = imageSizes(messages).toReversed()
   if (sizes.reduce((sum, bytes) => sum + bytes, 0) <= budget) return messages
 
   let kept = 0

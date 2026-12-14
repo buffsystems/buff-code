@@ -109,6 +109,9 @@ export const session = {
   "«Always» remembers for this project: {what}.": "«Всегда» запомнит для этого проекта: {what}.",
   "What to do instead — goes to the model, the turn continues":
     "Что сделать вместо этого — уйдёт модели, ход продолжится",
+  "To deny with a note: what to do instead — goes to the model, the turn continues":
+    "Запретить с пояснением: что сделать вместо этого — уйдёт модели, ход продолжится",
+  "Deny with the note": "Запретить с пояснением",
   "from a subagent": "от субагента",
   "Type: {type}": "Тип: {type}",
   "Response code: {status}": "Код ответа: {status}",

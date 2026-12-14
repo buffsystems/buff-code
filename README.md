@@ -46,6 +46,20 @@ curl -fsSL https://github.com/buffsystems/buff-code/releases/latest/download/ins
 
 Скрипт берёт консоль из [выпусков](https://github.com/buffsystems/buff-code/releases) этого репозитория и сверяет контрольную сумму; если GitHub недоступен — переходит на зеркало [buff.systems/downloads](https://buff.systems/downloads) (`BUFF_SOURCE=mirror` — сразу на зеркало).
 
+На Windows приложение ставится одной командой. В PowerShell:
+
+```powershell
+curl.exe -fL -o "$env:TEMP\buff-code-setup.exe" https://github.com/buffsystems/buff-code/releases/latest/download/buff-code-desktop-win-x64.exe; & "$env:TEMP\buff-code-setup.exe"
+```
+
+В командной строке (cmd.exe):
+
+```bat
+curl.exe -fL -o "%TEMP%\buff-code-setup.exe" https://github.com/buffsystems/buff-code/releases/latest/download/buff-code-desktop-win-x64.exe && "%TEMP%\buff-code-setup.exe"
+```
+
+Консоль `buff` на Windows ставится той же командой, что выше, из Git Bash.
+
 Приложение для Linux, macOS и Windows — там же, в выпусках. Список сумм `SHA256SUMS` подписан cosign, открытый ключ [`cosign.pub`](cosign.pub) лежит в репозитории: `cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig SHA256SUMS`. При первом запуске Buff Code спросит адрес коннектора вашей компании и код из кабинета — или предложит подключить свою модель. Подробно — [Установка](https://buff.systems/docs/buff-code/install) и [Вход](https://buff.systems/docs/buff-code/sign-in).
 
 ## Что умеет

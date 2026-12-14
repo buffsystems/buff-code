@@ -1,4 +1,4 @@
-import { describe, expect } from "bun:test"
+import { afterAll, beforeAll, describe, expect } from "bun:test"
 import { Cause, Effect, Exit, Fiber, Layer } from "effect"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -13,6 +13,17 @@ import { imagePassthrough } from "./lib/image"
 import { permissionLayer } from "./lib/permission"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { toolIdentity, executeTool, registerToolPlugin, toolDefinitions } from "./lib/tool"
+
+// The mark is checked in Russian; the language comes from the shell, so the test names it itself
+// (#1142: under an English shell the test failed).
+const shellLanguage = process.env.LANGUAGE
+beforeAll(() => {
+  process.env.LANGUAGE = "ru"
+})
+afterAll(() => {
+  if (shellLanguage === undefined) delete process.env.LANGUAGE
+  else process.env.LANGUAGE = shellLanguage
+})
 
 const sessionID = Session.ID.make("ses_question_tool_test")
 const assertions: Permission.AssertInput[] = []

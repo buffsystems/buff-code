@@ -4,6 +4,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { FileSystem } from "../filesystem.js"
 import { DecodeError, ResizerUnavailableError, SizeError, type Limits } from "../image.js"
+import * as PngOptimize from "./png-optimize.js"
 
 const JPEG_QUALITIES = [80, 85, 70, 55, 40]
 
@@ -30,12 +31,14 @@ export const make = Effect.gen(function* () {
           catch: () => new ResizerUnavailableError(),
         }),
   )
+  const loadOptimizer = yield* Effect.cached(Effect.promise(PngOptimize.load))
   return Effect.fn("Image.Photon.normalize")(function* (
     resource: string,
     content: FileSystem.Content & { readonly encoding: "base64" },
     limits: Readonly<Limits>,
   ) {
     const photon = yield* loadPhoton
+    const optimizePng = yield* loadOptimizer
     const decoded = yield* Effect.try({
       try: () => photon.PhotonImage.new_from_byteslice(Buffer.from(content.content, "base64")),
       catch: () => new DecodeError({ resource }),
@@ -74,19 +77,22 @@ export const make = Effect.gen(function* () {
         const resized = photon.resize(decoded, size.width, size.height, photon.SamplingFilter.Lanczos3)
         try {
           const encoders: Array<readonly [mime: string, encode: () => Uint8Array]> = [
-            ["image/png", () => resized.get_bytes()],
+            ["image/png", () => optimizePng(resized.get_bytes())],
             ...JPEG_QUALITIES.map((quality) => ["image/jpeg", () => resized.get_bytes_jpeg(quality)] as const),
           ]
           for (const [mime, encode] of encoders) {
             const candidate = encode()
             // Base64 uses four bytes per three input bytes, including padding.
-            if (Math.ceil(candidate.length / 3) * 4 <= limits.maxBase64Bytes)
-              return {
-                ...content,
-                content: Buffer.from(candidate).toString("base64"),
-                encoding: "base64" as const,
-                mime,
-              }
+            const size = Math.ceil(candidate.length / 3) * 4
+            if (size > limits.maxBase64Bytes) continue
+            // Ours came out no lighter than the person's file (#1142): theirs goes in as it is.
+            if (size >= bytes && bytes <= limits.maxBase64Bytes) return content
+            return {
+              ...content,
+              content: Buffer.from(candidate).toString("base64"),
+              encoding: "base64" as const,
+              mime,
+            }
           }
         } finally {
           resized.free()

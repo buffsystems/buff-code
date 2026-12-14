@@ -1,6 +1,6 @@
 export * as BuffDcp from "./dcp.js"
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "path"
 
 /**
@@ -45,11 +45,18 @@ export function withBundled<Operation extends { readonly type: string; readonly 
 }
 
 /**
- * Настройки по умолчанию — политика облачной машины (#248): плагин поджимает историю между 20% и
- * 50% окна модели, молча и без вопросов; встроенное сжатие остаётся страховкой выше. Проценты
- * плагин считает от окна той модели, которой идёт чат.
+ * Настройки по умолчанию (#1142): плагин поджимает историю между 60% и 75% окна модели, молча и
+ * без вопросов; выше 90% сжатие принудительное. Прежние 20–50% (#248) начинали сжимать, когда
+ * окно ещё почти пустое. Проценты плагин считает от окна той модели, которой идёт чат.
  */
 export function defaultSettings(): string {
+  return settings("60%", "75%")
+}
+
+/** Что мы записывали по умолчанию раньше: такой файл не правка человека, его можно обновить. */
+export const EARLIER_DEFAULTS: readonly string[] = [settings("20%", "50%")]
+
+function settings(minContextLimit: string, maxContextLimit: string): string {
   return (
     JSON.stringify(
       {
@@ -62,8 +69,8 @@ export function defaultSettings(): string {
           mode: "range",
           permission: "allow",
           summaryBuffer: true,
-          maxContextLimit: "50%",
-          minContextLimit: "20%",
+          maxContextLimit,
+          minContextLimit,
         },
         strategies: {
           deduplication: { enabled: true },
@@ -77,17 +84,20 @@ export function defaultSettings(): string {
 }
 
 /**
- * Встроенное сжатие (пересказ истории) при плагине в сборке — страховка выше него: на 60% окна,
- * как на облачной машине (#248). Без плагина порог прежний; `compaction.percent` в настройках его меняет.
+ * Встроенное сжатие (пересказ истории) при плагине в сборке — страховка выше него: на 90% окна
+ * (#1142). Без плагина порог прежний; `compaction.percent` в настройках его меняет.
  */
 export function backstopPercent(bundled: string | undefined): number | undefined {
-  return bundled ? 60 : undefined
+  return bundled ? 90 : undefined
 }
 
-/** Пишет настройки, только если файла ещё нет: правки человека и файл облачной машины не трогает. */
+/**
+ * Пишет настройки, если файла ещё нет или в нём наши прежние значения по умолчанию: правки
+ * человека и файл облачной машины не трогает.
+ */
 export function ensureSettings(configDirectory: string): boolean {
   const file = path.join(configDirectory, SETTINGS_FILE)
-  if (existsSync(file)) return false
+  if (existsSync(file) && !EARLIER_DEFAULTS.includes(readFileSync(file, "utf8"))) return false
   mkdirSync(configDirectory, { recursive: true })
   writeFileSync(file, defaultSettings())
   return true

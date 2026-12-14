@@ -1,6 +1,6 @@
 // Сборка плагина обрезки контекста (#1127): каталоги opencode в нём переименованы в каталоги Buff.
 import { describe, expect, test } from "bun:test"
-import { adapt, CHANGES, chatWindow, notice, plainText, relocate } from "../script/dcp"
+import { adapt, CHANGES, chatWindow, inputWindow, notice, plainText, relocate } from "../script/dcp"
 
 const upstream = CHANGES.map((change) => `before ${change.from} after`).join("\n")
 
@@ -61,13 +61,20 @@ describe("the Buff build of the context-pruning plugin", () => {
     expect(chatWindow(200_000, 500_000)).toBe(200_000)
     expect(chatWindow(200_000, undefined)).toBe(200_000)
     expect(chatWindow(200_000, 0)).toBe(200_000)
+    // #1142: окно модели — её вход, если он уже окна.
+    expect(inputWindow({ context: 400_000, input: 272_000 })).toBe(272_000)
+    expect(inputWindow({ context: 200_000 })).toBe(200_000)
+    expect(inputWindow({ context: 200_000, input: 0 })).toBe(200_000)
+    expect(inputWindow(undefined)).toBeUndefined()
     expect(chatWindow(undefined, 64_000)).toBeUndefined()
   })
 
   test("the built plugin asks for the chat's window on every request", () => {
     const built = adapt(upstream)
     expect(built.split("function chatWindow(").length - 1).toBe(1)
-    expect(built).toContain("state.modelContextLimit = chatWindow((await ctx.model.list())")
+    expect(built.split("function inputWindow(").length - 1).toBe(1)
+    expect(built).toContain("state.modelContextLimit = chatWindow(inputWindow((await ctx.model.list())")
+    expect(built).toContain("?.limit) ?? limits.get(")
     expect(built).toContain(", session2.limit?.context);")
   })
 

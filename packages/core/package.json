@@ -54,6 +54,12 @@
       "node": "./src/filesystem/fff.node.ts",
       "default": "./src/filesystem/fff.bun.ts"
     },
+    "#oxipng-wasm": {
+      "workerd": "./src/image/oxipng-wasm.workerd.ts",
+      "bun": "./src/image/oxipng-wasm.bun.ts",
+      "node": "./src/image/oxipng-wasm.node.ts",
+      "default": "./src/image/oxipng-wasm.bun.ts"
+    },
     "#photon-wasm": {
       "workerd": "./src/image/photon-wasm.workerd.ts",
       "bun": "./src/image/photon-wasm.bun.ts",
@@ -110,6 +116,7 @@
     "@buff/mobile-protocol": "./vendor/buff-mobile-protocol-0.8.2.tgz",
     "@ff-labs/fff-bun": "0.10.5",
     "@ff-labs/fff-node": "0.10.5",
+    "@jsquash/oxipng": "2.3.0",
     "@lydell/node-pty": "catalog:",
     "@modelcontextprotocol/client": "2.0.0",
     "@modelcontextprotocol/core": "2.0.0",
