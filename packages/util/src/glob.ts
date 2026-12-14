@@ -31,4 +31,14 @@ export namespace Glob {
   export function match(pattern: string, filepath: string): boolean {
     return minimatch(filepath, pattern, { dot: true })
   }
+
+  // Buff (#1137): the patterns a brace group stands for — `a.{ts,tsx}` is two.
+  export function braces(pattern: string): string[] {
+    return minimatch.braceExpand(pattern)
+  }
+
+  // Buff (#1137): a match that takes braces as plain characters.
+  export function matchLiteralBraces(pattern: string, filepath: string): boolean {
+    return minimatch(filepath, pattern, { dot: true, nobrace: true })
+  }
 }

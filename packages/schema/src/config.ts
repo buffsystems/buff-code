@@ -12,6 +12,8 @@ import { ConfigExperimental } from "./config/experimental.js"
 import { ConfigFormatter } from "./config/formatter.js"
 import { ConfigLSP } from "./config/lsp.js"
 import { ConfigMCP } from "./config/mcp.js"
+import { ConfigMemory } from "./config/memory.js"
+import { ConfigInstructionFiles } from "./config/instruction-files.js"
 import { ConfigModel } from "./config/model.js"
 import { ConfigPlugin } from "./config/plugin.js"
 import { ConfigProvider } from "./config/provider.js"
@@ -87,6 +89,14 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   compaction: ConfigCompaction.Info.pipe(optional).annotate({
     description: "Conversation compaction behavior",
   }),
+  // Buff (#1137): limits of the memory index.
+  memory: ConfigMemory.Info.pipe(optional).annotate({
+    description: "Limits of the memory index a chat starts with",
+  }),
+  // Buff (#1137): how instruction files are found and loaded.
+  instruction_files: ConfigInstructionFiles.Info.pipe(optional).annotate({
+    description: "How instruction files (AGENTS.md and compatible names) are found and loaded",
+  }),
   skills: Schema.String.pipe(Schema.Array, optional).annotate({
     description: "Additional paths or URLs to discover skills from",
   }),
@@ -119,6 +129,9 @@ export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
   thinking: Schema.NullOr(Schema.String).pipe(optional),
   context: Schema.NullOr(NonNegativeInt).pipe(optional),
+  // Buff (#1137): numbers of memory and instruction files by their config key; null removes the key.
+  memory: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)).pipe(optional),
+  instruction_files: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

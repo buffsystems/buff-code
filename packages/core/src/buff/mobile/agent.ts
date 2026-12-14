@@ -160,9 +160,13 @@ export class MobileAgent {
 
   // Смена дома — событием сопряжённым телефонам с живой сессией; остальные спросят при подключении.
   private async tellHome(): Promise<void> {
-    const record = this.homeAnswer()
+    await this.broadcast(HOME_STREAM, this.homeAnswer())
+  }
+
+  /** Событие с самой записью — каждому сопряжённому телефону (с живой сессией его получит). */
+  async broadcast(stream: string, record: unknown): Promise<void> {
     for (const device of (await this.p.store.devices()).filter((d) => !d.revoked))
-      this.push(device.device, { kind: "event", stream: HOME_STREAM, record })
+      this.push(device.device, { kind: "event", stream, record })
   }
 
   async phones(): Promise<Phone[]> {

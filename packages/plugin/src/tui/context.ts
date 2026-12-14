@@ -375,6 +375,8 @@ export interface Dialog {
   set(options: DialogOptions): void
   /** Closes the active dialog. */
   clear(): void
+  /** Whether a dialog is on the screen. */
+  open(): boolean
   alert(options: DialogAlertOptions): Promise<void>
   confirm(options: DialogConfirmOptions): Promise<boolean | undefined>
   prompt(options: DialogPromptOptions): Promise<string | undefined>

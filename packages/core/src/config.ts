@@ -384,12 +384,13 @@ export const node = configured()
  *  keys the patch leaves out stay as they are, as do comments and formatting (JSONC edits). */
 export function patchConfigText(text: string, patch: Patch): string {
   const keys = ["shell", "thinking", "context"] as const
-  return keys.reduce((current, key) => {
-    if (!(key in patch)) return current
-    const value = patch[key]
-    return applyEdits(
-      current,
-      modify(current, [key], value ?? undefined, { formattingOptions: { tabSize: 2, insertSpaces: true } }),
-    )
-  }, text)
+  const set = (current: string, at: string[], value: unknown) =>
+    applyEdits(current, modify(current, at, value ?? undefined, { formattingOptions: { tabSize: 2, insertSpaces: true } }))
+  const flat = keys.reduce((current, key) => (key in patch ? set(current, [key], patch[key]) : current), text)
+  // Buff (#1137): a section's numbers are patched key by key, the rest of the section stays.
+  return (["memory", "instruction_files"] as const).reduce(
+    (current, section) =>
+      Object.entries(patch[section] ?? {}).reduce((now, [key, value]) => set(now, [section, key], value), current),
+    flat,
+  )
 }

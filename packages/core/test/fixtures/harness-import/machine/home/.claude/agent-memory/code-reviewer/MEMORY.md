@@ -1,0 +1,1 @@
+- [Naming rule](naming-rule.md) — names say intent

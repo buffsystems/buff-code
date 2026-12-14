@@ -44,12 +44,20 @@ describe("adding", () => {
   })
 
   test("a subagent: the mode is a choice", async () => {
-    const { dialogs } = ui(["project", "reviewer", "Ревью перед слиянием", "subagent", "", "Ты — ревьюер."])
+    const { dialogs } = ui(["project", "reviewer", "Ревью перед слиянием", "subagent", "", "", "Ты — ревьюер."])
     expect(await BuffCustomFlow.add(dialogs, agent)).toEqual({
       scope: "project",
       id: "reviewer",
       values: { description: "Ревью перед слиянием", mode: "subagent" },
       body: "Ты — ревьюер.",
+    })
+  })
+
+  // #1137: своя память субагента — где она хранится.
+  test("a subagent may be given a memory of its own", async () => {
+    const { dialogs } = ui(["project", "reviewer", "Ревью перед слиянием", "subagent", "project", "", "Ты — ревьюер."])
+    expect(await BuffCustomFlow.add(dialogs, agent)).toMatchObject({
+      values: { description: "Ревью перед слиянием", mode: "subagent", memory: "project" },
     })
   })
 

@@ -1,11 +1,13 @@
-// «Settings → Import chats» (#973): chats of ChatGPT, Claude, DeepSeek and Grok become chats of this
+// «Settings → Import»: a Claude Code and Codex setup brought over (#1138) — the offer of the first
+// start, by hand — and (#973) chats of ChatGPT, Claude, DeepSeek and Grok become chats of this
 // machine. The archive goes to the machine in parts — the server may be another computer, where a
 // local path means nothing — and the machine's import service (`buff.chatImport`) does the rest;
 // the page follows a running import until it ends.
 
-import { ChatImport } from "@buff/ui/react"
+import { ChatImport, HarnessImportSection } from "@buff/ui/react"
 import { BuffChatImport } from "@opencode/schema/buff-chat-import"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useHarness } from "../../buff/harness-import/use-harness"
 import { useI18n } from "../../i18n/provider"
 import { usePlatform } from "../../platform/context"
 import { showToast } from "../../shell/notifications/toast"
@@ -38,8 +40,9 @@ export function SettingsImport() {
   const [imports, setImports] = useState<readonly BuffChatImport.Import[] | "failed" | null>(null)
   const [prompt, setPrompt] = useState<string>()
   const [uploading, setUploading] = useState<{ name: string; progress: number }>()
+  const harness = useHarness(scope.server)
   const say = (err: unknown, fallback: string) =>
-    showToast({ title: t("Import chats"), description: t(words(err, fallback)) })
+    showToast({ title: t("Import"), description: t(words(err, fallback)) })
 
   const load = useCallback(async () => {
     try {
@@ -84,8 +87,13 @@ export function SettingsImport() {
 
   return (
     <>
-      <SettingsHeader title={t("Import chats")} />
+      <SettingsHeader title={t("Import")} />
       <SettingsBody>
+        {/* Claude Code and Codex (#1138): the same offer as on the first start, whatever was answered. */}
+        <HarnessImportSection
+          disabled={!harness.connected}
+          onFind={() => void harness.harness.find(scope.project?.worktree)}
+        />
         <input
           ref={input}
           type="file"

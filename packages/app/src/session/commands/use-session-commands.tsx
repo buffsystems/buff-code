@@ -4,6 +4,10 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { previewSelectedLines } from "@opencode/session-ui/pierre/selection-bridge"
 import { useFile, selectionFromLines, type FileSelection, type SelectedLineRange } from "@/workspaces/files/model"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useBuffText } from "@/buff/i18n"
+import { MemoryDialog } from "@/buff/memory/dialog"
+import { BuffMemory } from "@opencode/schema/buff-memory"
+import { formatServerError } from "@/runtime/server/errors"
 import { useLayout } from "@/shell/state/layout"
 import { useComposerState } from "@/composer/persistence"
 import { useServerSDK } from "@/runtime/server/client"
@@ -47,6 +51,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const dialog = useDialog()
   const file = useFile()
   const language = useLanguage()
+  const buff = useBuffText()
   const prompt = useComposerState()
   const serverSDK = useServerSDK()
   const settings = useSettings()
@@ -230,6 +235,25 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const undo = actions.revert.undo
   const redo = actions.revert.redo
 
+  const pauseMemory = async () => {
+    const sessionID = actions.session.identity.params.id
+    if (!sessionID) return
+    const directory = actions.session.data.info()?.location.directory
+    const at = directory ? { location: { directory } } : undefined
+    const rpc = serverSDK.api.rpc(BuffMemory.Rpc)
+    try {
+      const now = await rpc.pause({ sessionID }, at)
+      const next = await rpc.pause({ sessionID, paused: !now.paused }, at)
+      showToast({ title: buff.t("Memory"), description: next.message })
+    } catch (cause) {
+      showToast({
+        variant: "error",
+        title: buff.t("Memory"),
+        description: formatServerError(cause, undefined, buff.t("Could not save.")),
+      })
+    }
+  }
+
   const compact = async () => {
     const sessionID = actions.session.identity.params.id
     if (!sessionID) return
@@ -277,6 +301,26 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       slash: "compact",
       disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages().length === 0,
       onSelect: compact,
+    }),
+    // Buff (#1137, spec §6.12): the memory and instruction files of this chat's project.
+    sessionCommand({
+      id: "buff.memory",
+      title: buff.t("Memory: files and the switch"),
+      description: buff.t("Memory and instruction files, the memory folder and the switch for all memory"),
+      slash: "memory",
+      disabled: !actions.session.identity.params.id,
+      onSelect: () => {
+        const directory = () => actions.session.data.info()?.location.directory
+        void dialog.show(() => <MemoryDialog directory={directory} />)
+      },
+    }),
+    // Buff (#1137, spec §5.1.1): memory paused in this chat, or back; not sent to the model.
+    sessionCommand({
+      id: "buff.pause-memory",
+      title: buff.t("Pause or resume memory in this chat"),
+      slash: "pause-memory",
+      disabled: !actions.session.identity.params.id,
+      onSelect: () => void pauseMemory(),
     }),
     sessionCommand({
       id: "session.background",

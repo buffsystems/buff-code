@@ -1,4 +1,5 @@
 import { createMemo, createResource, createSignal, For, Show } from "solid-js"
+import { BuffMemoryView } from "@opencode/schema/buff-memory-view"
 import { BuffTurn } from "@opencode/schema/buff-turn"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -32,6 +33,26 @@ function FileRow(props: { file: BuffTurn.File; onOpen?: (path: string) => void }
       </Show>
       <span class="shrink-0 text-12-regular text-text-weak">{BuffTurn.fileNote(props.file, t)}</span>
     </button>
+  )
+}
+
+/** #1137, §8.7: одна тихая строка о памяти в ходе — сколько сохранено и сколько вспомнено. */
+export function BuffTurnMemory(props: {
+  messages: readonly { readonly id: string; readonly type: string; readonly content?: readonly unknown[] }[]
+  userMessageID: string
+}) {
+  const { n } = useBuffText()
+  const line = createMemo(() =>
+    BuffMemoryView.turnLine(BuffMemoryView.turnRecords(BuffMemoryView.turnMessages(props.messages, props.userMessageID)), n),
+  )
+  return (
+    <Show when={line()}>
+      {(text) => (
+        <div class="buff-turn-memory" data-component="buff-turn-memory">
+          {text()}
+        </div>
+      )}
+    </Show>
   )
 }
 

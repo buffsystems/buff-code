@@ -32,6 +32,8 @@ export const Info = Schema.Struct({
   color: Color.pipe(optional),
   steps: PositiveInt.pipe(optional),
   permissions: Permission.Ruleset,
+  // Buff (#1137): the agent keeps a memory of its own, and where — with the user, in the project, or private to the project.
+  memory: Schema.Literals(["user", "project", "local"]).pipe(optional),
 })
   .annotate({ identifier: "Agent.Info" })
   .pipe(

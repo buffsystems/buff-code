@@ -504,8 +504,11 @@ describe("LocationServiceMap", () => {
             "edit",
             "glob",
             "grep",
-            // Buff (#969): заметка в память.
+            // Buff (#969, #1137): заметки памяти — убрать, прочитать, сохранить, изменить.
+            "memory_forget",
+            "memory_read",
             "memory_save",
+            "memory_update",
             "patch",
             // Buff (#463): утверждение плана.
             "plan_exit",
@@ -565,8 +568,11 @@ describe("LocationServiceMap", () => {
             "edit",
             "glob",
             "grep",
-            // Buff (#969): заметка в память.
+            // Buff (#969, #1137): заметки памяти — убрать, прочитать, сохранить, изменить.
+            "memory_forget",
+            "memory_read",
             "memory_save",
+            "memory_update",
             "patch",
             // Buff (#463): утверждение плана.
             "plan_exit",

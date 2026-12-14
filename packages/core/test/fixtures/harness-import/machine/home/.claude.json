@@ -1,0 +1,85 @@
+{
+  "numStartups": 12,
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-github"
+      ],
+      "env": {
+        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+      }
+    },
+    "postgres": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-postgres",
+        "${DB_URL:-postgres://localhost/dev}"
+      ]
+    },
+    "linear": {
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "headers": {
+        "Authorization": "Bearer ${LINEAR_KEY}"
+      },
+      "oauth": {
+        "clientId": "linear-cli",
+        "callbackPort": 8765,
+        "authServerMetadataUrl": "https://linear.app/.well-known/oauth-authorization-server",
+        "scopes": "read write"
+      }
+    },
+    "events": {
+      "type": "sse",
+      "url": "https://events.example.com/sse"
+    },
+    "sockets": {
+      "type": "ws",
+      "url": "wss://ws.example.com/mcp"
+    },
+    "vault": {
+      "type": "http",
+      "url": "https://vault.example.com/mcp",
+      "headersHelper": "/usr/local/bin/vault-headers"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp"
+      ]
+    },
+    "grpc-thing": {
+      "type": "grpc",
+      "url": "grpc://x"
+    }
+  },
+  "projects": {
+    "@HOME@/work/shop-api": {
+      "allowedTools": [],
+      "mcpServers": {
+        "sentry": {
+          "type": "http",
+          "url": "https://sentry.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer sk-personal-token"
+          }
+        },
+        "grafana": {
+          "command": "grafana-mcp",
+          "env": {
+            "GRAFANA_TOKEN": "glsa_secret"
+          }
+        }
+      }
+    },
+    "@HOME@/work/gone": {
+      "mcpServers": {}
+    },
+    "C:\\Users\\me\\proj": {
+      "mcpServers": {}
+    }
+  }
+}

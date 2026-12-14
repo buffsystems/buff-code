@@ -6,6 +6,10 @@
 import { ChatConnectionsDialog } from "./chat-connections-dialog"
 import { fetchSessionExport, saveSessionExport, sessionExportFilename } from "@opencode/app/react-reuse/session-export"
 import { BuffFeatures } from "@opencode/schema/buff-features"
+import { formatServerError } from "@opencode/app/react-reuse/server-errors"
+import { BuffMemory } from "@opencode/schema/buff-memory"
+import { MemoryDialog } from "../buff/settings/memory/dialog"
+import { at } from "../buff/settings/rpc"
 import { useCommandRegistration, useCommands } from "../commands/provider"
 import { useDialog } from "../dialog/dialogs"
 import { McpDialog } from "../providers/connect/mcp-dialog"
@@ -64,6 +68,21 @@ export function useSessionCommands() {
     }
   }
 
+  const pauseMemory = async () => {
+    const rpc = session.server.api().rpc(BuffMemory.Rpc)
+    try {
+      const now = await rpc.pause({ sessionID: session.sessionID }, at(directory))
+      const next = await rpc.pause({ sessionID: session.sessionID, paused: !now.paused }, at(directory))
+      showToast({ title: i18n.buff.t("Memory"), description: next.message })
+    } catch (cause) {
+      showToast({
+        variant: "error",
+        title: i18n.buff.t("Memory"),
+        description: formatServerError(cause, undefined, i18n.buff.t("Could not save.")),
+      })
+    }
+  }
+
   const toggleAutoAccept = () => {
     const active = !autoApprove
     settings.permissions({ autoApprove: active })
@@ -115,6 +134,24 @@ export function useSessionCommands() {
       disabled: messages === 0,
       onSelect: () =>
         dialog.show((close) => <ShareDialog server={session.server} sessionID={session.sessionID} onClose={close} />),
+    },
+    // Buff (#1137, spec §6.12): the memory and instruction files of this chat's project.
+    {
+      id: "buff.memory",
+      title: i18n.buff.t("Memory: files and the switch"),
+      description: i18n.buff.t("Memory and instruction files, the memory folder and the switch for all memory"),
+      category: sessionCategory,
+      slash: "memory",
+      onSelect: () =>
+        dialog.show((close) => <MemoryDialog server={session.server} directory={directory} onClose={close} />),
+    },
+    // Buff (#1137, spec §5.1.1): memory paused in this chat, or back; not sent to the model.
+    {
+      id: "buff.pause-memory",
+      title: i18n.buff.t("Pause or resume memory in this chat"),
+      category: sessionCategory,
+      slash: "pause-memory",
+      onSelect: () => void pauseMemory(),
     },
     {
       id: "session.copyID",

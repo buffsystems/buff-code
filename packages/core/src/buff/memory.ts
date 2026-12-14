@@ -1,21 +1,31 @@
 export * as BuffMemoryPlugin from "./memory.js"
 
-import { Duration, Effect, Option } from "effect"
+import path from "node:path"
+import { Duration, Effect, Option, Schedule } from "effect"
 import type { Scope } from "effect"
 import { define, type Context } from "@opencode/plugin/effect/plugin"
 import { BuffMemory } from "@opencode/schema/buff-memory"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { InstructionDiscovery } from "../instruction-discovery.js"
-import { BuffConfigFiles } from "./config-files.js"
-import { BuffDisabled } from "./disabled.js"
-import { BuffLocale } from "./locale.js"
-import { BuffMemoryFiles } from "./memory-files.js"
-import { BuffMemoryNotes } from "@opencode/schema/buff-memory-notes"
-import { ToolFailure } from "@opencode/ai"
-import { AbsolutePath } from "../schema.js"
+import type { BuffAgentMemory } from "./agent-memory.js"
+import { Bus } from "../bus.js"
+import { Session } from "../session.js"
+import { BuffMemoryBackground } from "./memory-background.js"
+import { BuffMemoryPasses } from "./memory-passes.js"
+import { BuffMemoryPassRoles } from "./memory-pass-roles.js"
 import { BuffMemoryTool } from "./memory-tool.js"
-import { machineOf } from "./mobile/api-machine.js"
+import { BuffDisabled } from "./disabled.js"
+import { BuffMemoryFiles } from "./memory-files.js"
+import { BuffMemoryIndex } from "./memory-index.js"
+import { BuffMemoryModel } from "./memory-model.js"
+import { BuffMemoryRpc } from "./memory-rpc.js"
+import { BuffMemoryPause } from "./memory-pause.js"
+import { BuffMemoryState } from "./memory-state.js"
+import { BuffMemoryLimits } from "./memory-limits.js"
+import { sentLimits } from "./mobile/api-machine.js"
+import { Config } from "../config.js"
+import { ConfigEntryObserver } from "../config/plugin/entry-observer.js"
 
 /**
  * Память из интерфейса (#446): файлы AGENTS.md — общий у пользователя и файлы проекта.
@@ -25,15 +35,15 @@ import { machineOf } from "./mobile/api-machine.js"
  *
  * Плагин стоит после загрузчика файлов памяти: исключить можно только уже найденное.
  *
- * Заметки памяти (#969) — второй файл, MEMORY.md: у пользователя (аккаунт) и в корне проекта.
- * Их сохраняет агент (`memory_save`) и правит человек; модель получает их пунктами в начале чата,
- * не больше предела машины. Заметки аккаунта проект может у себя выключить.
+ * Память, которую ведёт агент (#969, #1137), — каталоги памяти: у пользователя (аккаунт) и у проекта
+ * (в данных Buff, один на все рабочие деревья проекта). В каталоге — по файлу на запись и
+ * оглавление `MEMORY.md`; записи сохраняет, меняет и убирает агент (инструменты `memory_*`) и
+ * правит человек. Модель в начале чата получает только оглавление, не больше предела машины;
+ * запись читает инструментом. Память аккаунта проект может у себя выключить.
  */
 
 /** Вся память разом — в том же списке выключенного, что и отдельные файлы. */
 const ALL = "*"
-const { refuse } = BuffConfigFiles
-type Refusal = BuffConfigFiles.Refusal
 
 export interface Options {
   /** Сколько ждать, пока изменённые файлы перечитают. */
@@ -42,35 +52,43 @@ export interface Options {
   readonly userDirectory: string
   /** Дом пользователя: каталог в нём самом — чат вне проекта. */
   readonly home?: string
+  /** Данные Buff у пользователя: там лежит память проектов. */
+  readonly dataDirectory: string
+  /** Пределы оглавления сейчас: из конфигурации и от оператора машины. Не заданы — по умолчанию. */
+  readonly limits?: () => BuffMemoryLimits.Limits
+  /** Значение BUFF_MEMORY_OFF; не задано — из окружения. */
+  readonly env?: string
+  /** Своя память агента: где она (`user` / `project` / `local`) или её нет. Не задано — из реестра агентов. */
+  readonly agentMemory?: (agent: string) => Effect.Effect<BuffAgentMemory.Scope | undefined>
+  /** Настройки фоновых проходов. Не заданы — по умолчанию и из окружения. */
+  readonly passes?: () => BuffMemoryPasses.Settings
 }
-
-/** Что модель читает над заметками. */
-const NOTES_HEAD = "Memory notes — facts and preferences saved earlier (memory_save adds one):\n"
 
 export const register = Effect.fn("BuffMemory.register")(function* (ctx: Context, options: Options) {
   const discovery = yield* InstructionDiscovery.Service
   const fs = yield* FSUtil.Service
-  const places = BuffMemoryFiles.places({
+  const where = {
     user: yield* fs.resolve(options.userDirectory),
     root: yield* fs.resolve(ctx.location.project.directory),
     directory: yield* fs.resolve(ctx.location.directory),
     ...(options.home ? { home: yield* fs.resolve(options.home) } : {}),
-  })
+    data: options.dataDirectory,
+    canonical: yield* fs.resolve(ctx.location.project.canonical),
+  }
+  const places = BuffMemoryFiles.places(where)
+  const dirs = BuffMemoryFiles.dirs(where)
+  // Оглавления памяти — файлы, которые получает модель и которые включают и выключают.
   const noteFiles = BuffMemoryFiles.notes(places)
-  const maxChars = machineOf(process.env, options.home ?? "").limits.memoryMaxChars
+  const scopes: readonly BuffMemory.NoteScope[] = dirs.project ? ["account", "project"] : ["account"]
+  const limits = options.limits ?? (() => BuffMemoryLimits.resolve([], sentLimits(process.env)))
   // Память аккаунта в этом проекте — в том же списке выключенного.
   const ACCOUNT_OFF = `project:${ctx.location.project.id}:account`
-  // Заметки, как их получит модель: перечитываются после каждой записи.
-  const noted = new Map<string, string>()
-  const refreshNotes = Effect.promise(async () => {
-    for (const file of [noteFiles.account, ...(noteFiles.project ? [noteFiles.project] : [])]) {
-      const text = BuffMemoryNotes.forModel(BuffMemoryNotes.parse(await BuffMemoryTool.read(file)), maxChars)
-      if (text) noted.set(file, text)
-      else noted.delete(file)
-    }
-  })
-  yield* refreshNotes
-  const place = (path: string) => places.find((item) => item.path === path)
+
+  // Прежние заметки (#969) переезжают в каталоги памяти; оглавления — как их получит модель.
+  const legacy = BuffMemoryFiles.legacy(where)
+  const index = yield* BuffMemoryIndex.make({ dirs, scopes, legacy, limits })
+  const { reviewed } = index
+  const refreshNotes = index.refresh
 
   // Что выключено — общее для всех открытых каталогов: сменилось — каждый перечитывает память.
   let changed: Effect.Effect<void> = Effect.void
@@ -80,143 +98,116 @@ export const register = Effect.fn("BuffMemory.register")(function* (ctx: Context
     Effect.suspend(() => discovery.reload().pipe(Effect.andThen(changed))),
   )
   const off = () => disabled.has(ALL)
-  yield* discovery.transform((editor) => {
-    for (const [file, text] of noted) {
-      if (file === noteFiles.account && disabled.has(ACCOUNT_OFF)) continue
-      editor.add({ path: AbsolutePath.make(file), content: NOTES_HEAD + text })
-    }
-    editor.exclude((path) => off() || disabled.has(path))
-  })
-
-  const modified = (path: string) =>
-    fs.stat(path).pipe(
-      Effect.map((info) => (info.type === "File" ? Option.getOrUndefined(info.mtime)?.getTime() : undefined)),
-      Effect.orElseSucceed(() => undefined),
-    )
-
-  const list = Effect.gen(function* () {
-    const times = new Map<string, number>()
-    for (const item of places) {
-      const time = yield* modified(item.path)
-      if (time !== undefined) times.set(item.path, time)
-    }
-    const files = BuffMemoryFiles.shown(places, new Set(times.keys())).map((item): BuffMemory.File => {
-      const time = times.get(item.path)
-      return {
-        path: item.path,
-        scope: item.scope,
-        ...(item.notes ? { notes: true } : {}),
-        exists: time !== undefined,
-        ...(time === undefined ? {} : { modified: time }),
-        enabled: !disabled.has(item.path),
-      }
+  // Память, которую ведёт агент: включена ли, и какая (см. состояния в memory-state.ts).
+  const agent = () =>
+    BuffMemoryState.resolve({
+      env: options.env ?? process.env[BuffMemoryState.ENV],
+      switchedOff: off(),
+      global: discovery.global,
+      project: discovery.project,
     })
-    const notesFile = (path: string) => ({ path, enabled: !disabled.has(path) })
-    return {
-      enabled: !off(),
-      files,
-      notes: {
-        account: notesFile(noteFiles.account),
-        ...(noteFiles.project ? { project: notesFile(noteFiles.project) } : {}),
-      },
-    }
+  const indexShown = (file: string) =>
+    file === noteFiles.account
+      ? agent().account && !disabled.has(file) && !disabled.has(ACCOUNT_OFF)
+      : agent().project && !disabled.has(file)
+  const indexes = new Set<string>([noteFiles.account, ...(noteFiles.project ? [noteFiles.project] : [])])
+  // Выключатели прежних файлов заметок переходят на оглавления: выключенное остаётся выключенным.
+  const moved = BuffMemoryFiles.rekey(disabled.ids(), [
+    [legacy.account, noteFiles.account],
+    [legacy.project, noteFiles.project],
+  ])
+  for (const file of moved.off) yield* disabled.set(file, false)
+  for (const file of moved.forget) yield* disabled.set(file, true)
+  const pause = yield* BuffMemoryPause.make(
+    ctx,
+    Effect.suspend(() => changed),
+  )
+  // Фоновые проходы: извлечение после хода и уборка (memory-background.ts).
+  const background = yield* BuffMemoryBackground.wire(ctx, {
+    dirs: [...(dirs.project ? [dirs.project] : []), dirs.account],
+    settings: options.passes ?? (() => BuffMemoryPasses.settings([], process.env, sentLimits(process.env))),
+    off: () => agent().off !== undefined,
+    paused: (sessionID) => Effect.suspend(() => pause.state(sessionID)).pipe(Effect.map((state) => state.paused)),
+    directory: where.directory,
+    // Проходы видят обе памяти — те, что идут модели в этом проекте, — и называют запись номером.
+    index: () =>
+      Effect.promise(() => BuffMemoryTool.list(dirs, indexShown)).pipe(
+        Effect.map((places) => ({
+          text: BuffMemoryPassRoles.index(places),
+          over: places.some((place) => reviewed(place.path).state === "over"),
+          memories: places.reduce((sum, place) => sum + place.entries.length, 0),
+          dirs: places.map((place) => path.dirname(place.path)),
+        })),
+      ),
   })
-
-  const known = (path: string) =>
-    place(path)
-      ? Effect.void
-      : refuse("invalid", BuffLocale.t("{file} is not a memory file of this directory.", { file: path }))
-
-  const settled = Effect.sleep(options.settle)
-  const done = Effect.gen(function* () {
-    yield* settled
-    yield* refreshNotes
-    yield* discovery.reload()
-    yield* changed
-    return undefined
-  })
-  const refused =
-    <A>(call: { error: (kind: Refusal["kind"], message: string, data: {}) => unknown }) =>
-    (effect: Effect.Effect<A, Refusal>) =>
-      effect.pipe(Effect.mapError((refusal) => call.error(refusal.kind, refusal.message, {}) as never))
-
-  const registration = yield* ctx.rpc
-    .register(BuffMemory.Rpc, {
-      list: () => list,
-      read: (input, call) =>
-        Effect.gen(function* () {
-          yield* known(input.path)
-          const text = yield* fs.readFileStringSafe(input.path).pipe(Effect.orElseSucceed(() => undefined))
-          return { text: text ?? "" }
-        }).pipe(refused(call)),
-      write: (input, call) =>
-        Effect.gen(function* () {
-          yield* known(input.path)
-          yield* fs
-            .writeWithDirs(input.path, input.text.endsWith("\n") || !input.text ? input.text : `${input.text}\n`)
-            .pipe(
-              Effect.mapError(
-                (cause): Refusal => ({
-                  kind: "unwritable",
-                  message: BuffLocale.t("Could not write {file}: {cause}", { file: input.path, cause: cause.message }),
-                }),
-              ),
-            )
-          return yield* done
-        }).pipe(refused(call)),
-      enable: (input, call) =>
-        Effect.gen(function* () {
-          if (input.path !== undefined) yield* known(input.path)
-          yield* disabled.set(input.path ?? ALL, input.enabled)
-          return undefined
-        }).pipe(refused(call)),
-      useAccount: (input) =>
-        Effect.gen(function* () {
-          if (input.on !== undefined) yield* disabled.set(ACCOUNT_OFF, input.on)
-          return { on: !disabled.has(ACCOUNT_OFF) }
-        }),
-    })
-    .pipe(Effect.orDie)
+  const registration = yield* BuffMemoryRpc.register(ctx, {
+    fs,
+    discovery,
+    places,
+    dirs,
+    scopes,
+    noteFiles,
+    disabled,
+    all: ALL,
+    accountOff: ACCOUNT_OFF,
+    reviewed,
+    refreshNotes,
+    changed: Effect.suspend(() => changed),
+    settle: options.settle,
+    pause,
+  }).pipe(Effect.orDie)
   changed = registration.events.emit("changed", {}).pipe(Effect.ignore)
 
-  // Заметку сохраняет агент: одна — за вызов; новые чаты получают её с начала, идущие — обновлением.
-  yield* ctx.tool
-    .transform((editor) =>
-      editor.add({
-        name: BuffMemoryTool.TOOL,
-        options: { codemode: false },
-        description: BuffMemoryTool.description,
-        input: BuffMemoryTool.Input,
-        output: BuffMemoryTool.Output,
-        execute: (input, context) =>
-          Effect.gen(function* () {
-            const saved = yield* Effect.tryPromise({
-              try: () =>
-                BuffMemoryTool.save(noteFiles, input, {
-                  id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-                  at: new Date().toISOString(),
-                  chat: String(context.sessionID),
-                }),
-              catch: (cause) => new ToolFailure({ message: cause instanceof Error ? cause.message : String(cause) }),
-            })
-            yield* refreshNotes
-            yield* discovery.reload()
-            yield* changed
-            return {
-              output: { id: saved.id, scope: saved.scope },
-              content: BuffMemoryTool.reply(saved),
-              metadata: { memory: { ...saved } },
-            }
-          }),
-      }),
-    )
-    .pipe(Effect.orDie)
+  // Что из памяти получает модель: оглавление, правила, инструменты (memory-model.ts).
+  yield* BuffMemoryModel.wire(ctx, {
+    discovery,
+    index,
+    limits,
+    noteFiles,
+    dirs,
+    shown: indexShown,
+    excluded: (path) => (indexes.has(path) ? !indexShown(path) : off() || disabled.has(path)),
+    off: () => agent().off !== undefined,
+    pause,
+    changed: Effect.suspend(() => changed),
+    passChat: background.isPass,
+    agentWhere: { user: where.user, data: where.data, project: where.root, canonical: where.canonical },
+    ...(options.agentMemory ? { agentScopeOf: options.agentMemory } : {}),
+  })
 })
 
-export const Plugin = define<InstructionDiscovery.Service | FSUtil.Service | Global.Service | Scope.Scope>({
+export const Plugin = define<
+  | Config.Service
+  | InstructionDiscovery.Service
+  | FSUtil.Service
+  | Global.Service
+  | Session.Service
+  | Bus.Service
+  | Scope.Scope
+>({
   id: "buff.memory",
   effect: Effect.fn(function* (ctx) {
     const global = yield* Global.Service
-    yield* register(ctx, { settle: "400 millis", userDirectory: global.config, home: global.home })
+    // Пределы оглавления — из конфигурации (сменилась — память перечитывается) и от оператора машины.
+    const discovery = yield* InstructionDiscovery.Service
+    const loaded = yield* ConfigEntryObserver.observe(yield* Config.Service, ctx.event, discovery.reload())
+    const limits = () =>
+      BuffMemoryLimits.resolve(
+        loaded.entries.map((entry) => (entry.type === "document" ? entry.info.memory : undefined)),
+        sentLimits(process.env),
+      )
+    yield* register(ctx, {
+      settle: "400 millis",
+      userDirectory: global.config,
+      home: global.home,
+      dataDirectory: global.data,
+      limits,
+      passes: () =>
+        BuffMemoryPasses.settings(
+          loaded.entries.map((entry) => (entry.type === "document" ? entry.info.memory : undefined)),
+          process.env,
+          sentLimits(process.env),
+        ),
+    })
   }),
 })

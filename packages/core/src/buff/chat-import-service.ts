@@ -4,7 +4,6 @@ import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Context, Effect, Layer } from "effect"
 import { BuffChatImport } from "@opencode/schema/buff-chat-import"
-import { BuffMemoryNotes } from "@opencode/schema/buff-memory-notes"
 import { BuffProjectSlug } from "@opencode/schema/buff-project-slug"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Global } from "@opencode/util/global"
@@ -22,7 +21,8 @@ import promptRu from "./prompts/chat-import-memory.ru.md" with { type: "text" }
 import { fresh, run, type Deps, type Trail } from "./chat-import/run.js"
 import { BuffLocale } from "./locale.js"
 import { BuffMemoryFiles } from "./memory-files.js"
-import { BuffMemoryTool } from "./memory-tool.js"
+import type { BuffMemoryStore } from "./memory-store.js"
+import { ChatImportNotes } from "./chat-import/notes.js"
 import { machineOf, projectsRoot } from "./mobile/api-machine.js"
 import { phoneRefusal } from "./mobile/refusal.js"
 
@@ -76,28 +76,9 @@ const make = Effect.gen(function* () {
     return next
   }
 
-  const accountNotes = () =>
-    BuffMemoryFiles.notes(
-      BuffMemoryFiles.places({ user: global.config, root: machine.home, directory: machine.home, home: machine.home }),
-    ).account
-  const addNotes = async (importID: string, texts: readonly string[]) => {
-    const file = accountNotes()
-    const previous = await BuffMemoryTool.read(file)
-    let notes = BuffMemoryNotes.parse(previous)
-    const have = new Set(notes.map((n) => BuffMemoryNotes.clean(n.text)))
-    const ids: string[] = []
-    const at = new Date().toISOString()
-    for (const text of texts) {
-      const clean = BuffMemoryNotes.clean(text)
-      if (!clean || have.has(clean)) continue
-      have.add(clean)
-      const id = `imp-${importID}-${ids.length + 1}`
-      notes = BuffMemoryNotes.add(notes, clean, { id, at })
-      ids.push(id)
-    }
-    if (ids.length) await BuffMemoryTool.write(file, previous, notes)
-    return ids
-  }
+  // Заметки из переписок — память аккаунта: записи о человеке в его каталоге памяти (#1137).
+  const accountMemory: BuffMemoryStore.Place = { dir: BuffMemoryFiles.accountDir(global.config), type: "user" }
+  const addNotes = (importID: string, texts: readonly string[]) => ChatImportNotes.add(accountMemory, importID, texts)
 
   // Проект источника — папка в ~/projects с его документами и инструкциями (AGENTS.md).
   const makeProject: Deps["project"] = async (input) => {
@@ -232,12 +213,7 @@ const make = Effect.gen(function* () {
         await run_(projects.remove(p.id as Project.ID).pipe(Effect.catch(() => Effect.void)))
         await rm(p.directory, { recursive: true, force: true })
       }
-      if (trail.notes.length) {
-        const file = accountNotes()
-        const previous = await BuffMemoryTool.read(file)
-        const kept = BuffMemoryNotes.parse(previous).filter((n) => !trail.notes.includes(n.id))
-        await BuffMemoryTool.write(file, previous, kept)
-      }
+      if (trail.notes.length) await ChatImportNotes.undo(accountMemory, trail.notes)
       await rm(path.join(filesRoot, id), { recursive: true, force: true })
       await change((stored) => {
         stored.records = stored.records.filter((r) => r.id !== id)

@@ -133,6 +133,7 @@ const layer = Layer.effect(
                             tools: selected.tools,
                             model,
                             initial: history.initial,
+                            opening: history.opening,
                             messages: history.messages,
                             instructionUpdate: history.instructionUpdate,
                           }
@@ -231,6 +232,7 @@ const layer = Layer.effect(
           model: loaded.model,
           tools: loaded.tools,
           initial: loaded.initial,
+          opening: loaded.opening,
           messages: loaded.messages,
         })
         const prepared = yield* context.request.primary({

@@ -80,3 +80,7 @@ test("memory: the prompt is shown, the pasted answer is returned", async () => {
   expect(await importFlow(ui, input(), t)).toEqual({ type: "memory", text: "- Lives in Kazan" })
   expect(shown.find((s) => s.kind === "alert")?.message).toContain("PROMPT")
 })
+
+test("Claude Code and Codex: the same offer as at the first start (#1138)", async () => {
+  expect(await importFlow(script("harness").ui, input(), t)).toEqual({ type: "harness" })
+})

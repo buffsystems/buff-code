@@ -1,5 +1,6 @@
 export * as SessionModelRequest from "./model-request.js"
 
+import { BuffMemoryPassRoles } from "../buff/memory-pass-roles.js"
 import {
   type ContentPart,
   GenerationOptions,
@@ -85,6 +86,8 @@ export const baseTranscript = (input: {
   readonly model: SessionRunnerModel.Resolved
   readonly tools: Tool.Snapshot
   readonly initial: string
+  /** Buff (#1137): instruction files and memory, for the head of the first user message. */
+  readonly opening?: string
   readonly messages: ReadonlyArray<SessionMessage.Info>
 }) => {
   const providerMetadataKey = input.model.model.route.providerMetadataKey ?? input.model.model.provider
@@ -98,8 +101,32 @@ export const baseTranscript = (input: {
     ]
       .filter((part) => part.length > 0)
       .map(SystemPart.make),
-    messages: toLLMMessages(input.messages, input.model.ref, providerMetadataKey),
+    messages: withOpening(toLLMMessages(input.messages, input.model.ref, providerMetadataKey), input.opening ?? ""),
   }
+}
+
+/**
+ * Buff (#1137): the content of instruction files and of memory goes to the model at the head of
+ * the first user message, not in the system prompt. The block is the epoch baseline — the same
+ * bytes on every request until compaction starts a new epoch — and the first user message of the
+ * replayed history does not change between requests, so the request prefix stays cacheable. The
+ * message's own content follows the block untouched.
+ *
+ * History with no user message at all (it opens with a provider's own checkpoint and the model is
+ * still continuing) gets the block as a user message of its own right after the checkpoint: a
+ * provider checkpoint must stay first.
+ */
+export const withOpening = (messages: Message[], opening: string): Message[] => {
+  if (!opening) return messages
+  const block = Message.text(opening)
+  const at = messages.findIndex((message) => message.role === "user")
+  if (at !== -1) {
+    const first = messages[at]!
+    return messages.with(at, Message.make({ ...first, content: [block, ...first.content] }))
+  }
+  const checkpoints = messages.findIndex((message) => !message.content.some((part) => part.type === "compaction"))
+  const after = checkpoints === -1 ? messages.length : checkpoints
+  return [...messages.slice(0, after), Message.make({ role: "user", content: [block] }), ...messages.slice(after)]
 }
 
 const SAVED_HINT = (path: string) =>
@@ -336,7 +363,10 @@ export const layer = Layer.effect(
         },
         // TODO: Persist cache lineage so nested forks reuse the root session's cache key.
         promptCacheKey: /^ses_[0-9a-f]{64}$/.test(root) ? root.slice(4) : root,
-        system: shaped.system,
+        // Buff (#1137): a background memory pass is a small request of its own — its role's text and
+        // its task. Nothing a plugin adds for an ordinary chat (the environment, skills, connections,
+        // the model's name) goes with it, so the request starts with the same bytes every time.
+        system: BuffMemoryPassRoles.isRole(String(input.agent)) ? shaped.system.slice(0, 1) : shaped.system,
         messages: boundImages(
           unsupportedParts(shaped.messages, model.capabilities, { omitted, saved, textInlineMaxBytes }),
           pictures,

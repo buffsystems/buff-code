@@ -213,7 +213,17 @@ export const connect = Effect.fnUntraced(function* (
           ...config.environment,
         },
       })
-      return yield* initialize(transport)
+      // Buff (#1138): a server that exits at start says why on stderr — that is the reason shown.
+      return yield* initialize(transport).pipe(
+        Effect.catch((error) =>
+          transport.said.pipe(
+            Effect.flatMap((said) => {
+              const message = error instanceof Error ? error.message : String(error)
+              return Effect.fail(said ? new Error(`${message}: ${said}`, { cause: error }) : error)
+            }),
+          ),
+        ),
+      )
     }
     if (!URL.canParse(config.url))
       return yield* new ConnectError({ server, message: `Invalid MCP URL for "${server}"` })

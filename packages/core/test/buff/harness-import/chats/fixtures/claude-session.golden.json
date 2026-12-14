@@ -1,0 +1,340 @@
+{
+  "key": "claude:claude-session",
+  "title": "Discount field on the cart page",
+  "cwd": "/home/dev/projects/shop",
+  "info": {
+    "title": "Discount field on the cart page",
+    "time": {
+      "created": "2026-11-02T10:00:00.000Z",
+      "updated": "2026-11-02T10:14:00.002Z",
+      "idle": "2026-11-02T10:14:00.002Z",
+      "viewed": "2026-11-02T10:14:00.002Z"
+    },
+    "location": {
+      "directory": "/home/dev/projects/shop"
+    },
+    "metadata": {
+      "buffHarnessImport": {
+        "source": "claude",
+        "key": "claude:claude-session"
+      }
+    }
+  },
+  "messages": [
+    {
+      "time": {
+        "created": "2026-11-02T10:00:00.000Z"
+      },
+      "text": "Add a discount field to the cart page",
+      "type": "user"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:01:00.000Z",
+        "completed": "2026-11-02T10:03:00.000Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "reasoning",
+          "text": "I should look at the cart component first.",
+          "time": {
+            "created": "2026-11-02T10:01:00.000Z",
+            "completed": "2026-11-02T10:01:00.000Z"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Let me look at the cart code."
+        },
+        {
+          "type": "tool",
+          "id": "toolu_1",
+          "name": "shell",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "ls src/cart",
+              "description": "List cart files"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Cart.tsx\ntotal.ts"
+              }
+            ],
+            "metadata": {
+              "importedTool": "Bash"
+            }
+          },
+          "time": {
+            "created": "2026-11-02T10:02:00.000Z",
+            "completed": "2026-11-02T10:03:00.000Z"
+          }
+        },
+        {
+          "type": "tool",
+          "id": "toolu_2",
+          "name": "read",
+          "state": {
+            "status": "completed",
+            "input": {
+              "path": "/home/dev/projects/shop/src/cart/total.ts"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "export const total = 1"
+              },
+              {
+                "type": "file",
+                "uri": "data:image/png;base64,<118>",
+                "mime": "image/png"
+              }
+            ],
+            "metadata": {
+              "importedTool": "Read"
+            }
+          },
+          "time": {
+            "created": "2026-11-02T10:02:00.000Z",
+            "completed": "2026-11-02T10:03:00.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:04:00.000Z",
+        "completed": "2026-11-02T10:05:00.000Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "toolu_3",
+          "name": "edit",
+          "state": {
+            "status": "error",
+            "input": {
+              "path": "/home/dev/projects/shop/src/cart/total.ts",
+              "oldString": "total = 1",
+              "newString": "total = 2",
+              "replaceAll": false
+            },
+            "error": {
+              "type": "tool.execution",
+              "message": "String not found in file"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "String not found in file"
+              }
+            ],
+            "metadata": {
+              "importedTool": "Edit"
+            }
+          },
+          "time": {
+            "created": "2026-11-02T10:04:00.000Z",
+            "completed": "2026-11-02T10:05:00.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:06:00.000Z",
+        "completed": "2026-11-02T10:06:00.001Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "The edit did not apply; the file has changed."
+        }
+      ],
+      "finish": "stop"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:06:00.002Z"
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:08:00.000Z"
+      },
+      "text": "Here is a screenshot of the bug",
+      "files": [
+        {
+          "data": "<96 base64>",
+          "mime": "image/png",
+          "source": {
+            "type": "inline"
+          }
+        }
+      ],
+      "type": "user"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:09:00.000Z",
+        "completed": "2026-11-02T10:10:00.000Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "toolu_4",
+          "name": "subagent",
+          "state": {
+            "status": "completed",
+            "input": {
+              "agent": "Explore",
+              "description": "Find discount code",
+              "prompt": "Search the repo for discount logic"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Found discount logic in src/pricing.ts"
+              }
+            ],
+            "metadata": {
+              "importedTool": "Agent"
+            }
+          },
+          "time": {
+            "created": "2026-11-02T10:09:00.000Z",
+            "completed": "2026-11-02T10:10:00.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:10:00.001Z"
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:10:00.002Z"
+      },
+      "text": "Also check the checkout page",
+      "type": "user"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:11:00.000Z"
+      },
+      "text": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background build finished (exit code 0)</summary>\n</task-notification>",
+      "description": "Background build finished (exit code 0)",
+      "type": "synthetic"
+    },
+    {
+      "type": "compaction",
+      "time": {
+        "created": "2026-11-02T10:13:00.000Z"
+      },
+      "status": "completed",
+      "reason": "manual",
+      "summary": "This session is being continued from a previous conversation.\n\nSummary:\n1. The user wants a discount field on the cart page.",
+      "recent": ""
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:14:00.000Z",
+        "completed": "2026-11-02T10:14:00.001Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "toolu_5",
+          "name": "mcp__browser__screenshot",
+          "state": {
+            "status": "error",
+            "input": {
+              "url": "http://localhost:3000/cart"
+            },
+            "error": {
+              "type": "tool.result-missing",
+              "message": "The tool did not return a result"
+            }
+          },
+          "time": {
+            "created": "2026-11-02T10:14:00.000Z",
+            "completed": "2026-11-02T10:14:00.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2026-11-02T10:14:00.002Z"
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ],
+  "stats": {
+    "records": 36,
+    "messages": 10,
+    "tools": 5,
+    "images": 2,
+    "skipped": {
+      "mode": 1,
+      "permission-mode": 1,
+      "attachment/environment": 1,
+      "system/turn_duration": 1,
+      "user/command-caveat": 1,
+      "user/command": 1,
+      "future-record": 1,
+      "future-message": 1,
+      "sidechain": 1,
+      "assistant/api-error": 1,
+      "last-prompt": 1,
+      "branch": 2
+    },
+    "errors": 1,
+    "truncated": true,
+    "orphans": 1,
+    "unanswered": 1,
+    "version": "2.1.341"
+  }
+}

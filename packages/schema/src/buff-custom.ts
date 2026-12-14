@@ -263,6 +263,17 @@ export const kinds: Record<KindName, Kind> = {
         ],
         absent: "all",
       },
+      {
+        key: "memory",
+        label: "Own memory",
+        hint: "What the subagent saves stays with it between runs, apart from your memory.",
+        options: [
+          { value: "", label: "None" },
+          { value: "user", label: "Mine — in every project" },
+          { value: "project", label: "In the project — shared through the repository" },
+          { value: "local", label: "For this project on this computer" },
+        ],
+      },
       MODEL,
     ],
     body: {

@@ -698,6 +698,12 @@
   .turn-summary__toggle:hover {
     color: var(--foreground);
   }
+  /* #1137: «Saved N memories · Recalled N memories» under a turn. */
+  .turn-memory {
+    margin-top: 0.5rem;
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
   .turn-files {
     display: flex;
     flex-direction: column;

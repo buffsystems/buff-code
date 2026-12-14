@@ -1,0 +1,32 @@
+model = "gpt-5-codex"
+
+[mcp_servers.sentry]
+url = "https://mcp.sentry.dev/mcp"
+bearer_token_env_var = "SENTRY_TOKEN"
+http_headers = { "X-Org" = "acme" }
+env_http_headers = { "X-Region" = "SENTRY_REGION" }
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+env = { "CONTEXT7_MODE" = "fast" }
+env_vars = ["CONTEXT7_KEY"]
+cwd = "/opt/context7"
+enabled = false
+startup_timeout_sec = 20
+tool_timeout_sec = 90.5
+enabled_tools = ["resolve"]
+
+[mcp_servers.secure]
+url = "https://secure.example.com/mcp"
+
+[mcp_servers.secure.oauth]
+client_id = "codex-cli"
+client_secret = "s3cret"
+callback_port = 9876
+
+[projects."@HOME@/work/data-pipeline"]
+trust_level = "trusted"
+
+[projects."@HOME@/work/not-here"]
+trust_level = "trusted"

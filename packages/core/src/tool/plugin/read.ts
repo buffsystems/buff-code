@@ -5,7 +5,6 @@ import { basename, dirname, join } from "path"
 import { ToolFailure } from "@opencode/ai"
 import { Effect, Schema } from "effect"
 import { FSUtil } from "@opencode/util/fs-util"
-import { Location } from "../../location.js"
 import { FileAccess } from "../../file-access.js"
 import { SessionInstructions } from "../../session/instructions.js"
 import { AbsolutePath } from "../../schema.js"
@@ -13,7 +12,6 @@ import { ReadToolFileSystem } from "../read-filesystem.js"
 import { Environment } from "../../environment/index.js"
 
 export const name = "read"
-const FILENAME = "AGENTS.md"
 const LocationInput = Schema.Struct({
   path: Schema.String.annotate({ description: "File or directory to read" }),
   offset: ReadToolFileSystem.PageInput.fields.offset.annotate({
@@ -33,7 +31,6 @@ export const Plugin = {
     const access = yield* FileAccess.Service
     const sessionInstructions = yield* SessionInstructions.Service
     const fs = yield* FSUtil.Service
-    const location = yield* Location.Service
 
     yield* ctx.tool
       .transform((editor) =>
@@ -84,26 +81,14 @@ export const Plugin = {
               // directory listing the walk starts at the directory itself (so its own AGENTS.md
               // is discovered); for a file it starts at the file's dirname. External reads are
               // skipped, and discovery failures never fail the read.
-              yield* Effect.gen(function* () {
-                if (result.target.externalDirectory !== undefined) return
-                const resolved = yield* fs.resolve(result.target.absolute)
-                const root = yield* fs.resolve(location.directory)
-                // up() searches its stop directory, so the Location-root AGENTS.md (already
-                // supplied by core initial instructions) is dropped by the dirname filter.
-                const discovered = yield* fs.up({
-                  targets: [FILENAME],
-                  start: result.content.type === "list-page" ? resolved : dirname(resolved),
-                  stop: root,
+              // Buff (#1137): the names, the order and the walk live in SessionInstructions.near —
+              // the same for a read, a write, an edit and a shell command that reads a file.
+              if (result.target.externalDirectory === undefined)
+                yield* sessionInstructions.near({
+                  sessionID: context.sessionID,
+                  path: result.target.absolute,
+                  directory: result.content.type === "list-page",
                 })
-                const candidates = (yield* Effect.forEach(discovered, fs.resolve)).filter(
-                  (file) => dirname(file) !== root,
-                )
-                if (candidates.length === 0) return
-                yield* sessionInstructions.load({ sessionID: context.sessionID, paths: candidates })
-              }).pipe(
-                Effect.catch(() => Effect.void),
-                Effect.catchDefect(() => Effect.void),
-              )
               if (
                 result.content.type === "file" &&
                 result.content.encoding === "base64" &&

@@ -296,6 +296,9 @@ export function createDialogApi(
     clear() {
       dialog.clear()
     },
+    open() {
+      return dialog.stack.length > 0
+    },
     alert(options) {
       return new Promise<void>((resolve) => {
         const done = settle(resolve)

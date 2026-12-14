@@ -1,0 +1,12 @@
+{"id":"0f0e0d0c-0b0a-4909-8807-060504030201","timestamp":"2025-05-20T08:00:00.000Z","instructions":"","git":{"branch":"main"}}
+{"record_type":"state"}
+{"type":"message","role":"user","content":[{"type":"input_text","text":"<user_instructions>\nBe brief.\n</user_instructions>"}]}
+{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\nCurrent working directory: /work/tool\n</environment_context>"}]}
+{"type":"message","role":"user","content":[{"type":"input_text","text":"List the files here"}]}
+{"type":"reasoning","id":"rs_a","summary":[{"type":"summary_text","text":"**Listing** the directory."}],"encrypted_content":null}
+{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"ls -la\"],\"workdir\":\"/work/tool\",\"timeout_ms\":10000}","call_id":"call_a"}
+{"type":"function_call_output","call_id":"call_a","output":"{\"output\":\"README.md\\nsrc\\n\",\"metadata\":{\"exit_code\":0,\"duration_seconds\":0.1}}"}
+{"type":"local_shell_call","call_id":"call_b","status":"completed","action":{"type":"exec","command":["git","log","-1","--format=%s"]}}
+{"type":"function_call_output","call_id":"call_b","output":"Initial commit"}
+{"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"rust clap derive"}}
+{"type":"message","role":"assistant","content":[{"type":"output_text","text":"There is a README and a src folder."}]}

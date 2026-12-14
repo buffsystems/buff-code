@@ -1,0 +1,2 @@
+# The engine reads Codex homes from these fixtures (#1138); the root .gitignore hides `.codex`.
+!.codex

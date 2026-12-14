@@ -10,6 +10,8 @@ import { Global } from "@opencode/util/global"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Bus } from "../bus.js"
 import { MobileAgent, type AgentStatus, type Phone } from "./mobile/agent.js"
+import { HARNESS_STREAM, harnessRecord } from "./mobile/harness-push.js"
+import { BuffHarnessImportService } from "./harness-import-service.js"
 import { ancestry } from "./mobile/ancestors.js"
 import { sentMessages } from "./mobile/delta.js"
 import { peerLog } from "./mobile/log.js"
@@ -216,6 +218,7 @@ const noShares = (): ShareBridge => ({
 
 const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
+  const harness = yield* BuffHarnessImportService.Service
   const log = yield* peerLog
   let agent: MobileAgent | null = null
   let shares: ShareBridge | null = null
@@ -413,10 +416,21 @@ const make = Effect.gen(function* () {
           await agent.start().catch((err: unknown) => log.warn("mobile: start failed", { err: String(err) }))
           const check = () => void checkHome().catch((err: unknown) => log.warn("mobile: home not checked", { err: String(err) }))
           check()
-          return { agent, timer: setInterval(check, HOME_MS) }
+          // #1138: the chats' progress and answers given anywhere — pushed with the record itself.
+          const pushing = agent
+          const unwatch = harness.watch(
+            (change) =>
+              void pushing
+                .broadcast(HARNESS_STREAM, harnessRecord(change))
+                .catch((err: unknown) => log.warn("mobile: harness not told", { err: String(err) })),
+          )
+          return { agent, timer: setInterval(check, HOME_MS), unwatch }
         }),
-        ({ agent: a, timer }) =>
-          Effect.sync(() => clearInterval(timer)).pipe(
+        ({ agent: a, timer, unwatch }) =>
+          Effect.sync(() => {
+            clearInterval(timer)
+            unwatch()
+          }).pipe(
             Effect.andThen(Effect.promise(() => a.stop().catch(() => undefined))),
             Effect.andThen(Effect.sync(() => void (agent = null))),
           ),
@@ -459,4 +473,4 @@ const layer = Layer.effect(
   }),
 )
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [Bus.node] })
+export const node = makeGlobalNode({ service: Service, layer, deps: [Bus.node, BuffHarnessImportService.node] })

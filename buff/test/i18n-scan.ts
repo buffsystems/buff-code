@@ -49,13 +49,18 @@ const INTENDED: { path: string; line: RegExp; reason: string }[] = [
     line: /\(сценарий \/ workflow\)/,
     reason: "описание для модели: русское слово, по которому человек просит сценарий",
   },
+  {
+    path: "packages/core/src/buff/harness-import/scan.ts",
+    line: /\.replace\(\/\\s\*г\\\.\$\/, ""\)/,
+    reason: "срезает «г.», которое русский формат даты ставит после года, — по нему узнаётся хвост, а не показывается",
+  },
 ]
 
-/** Файлы кода интерфейса: без тестов и историй. */
+/** Файлы кода интерфейса: без тестов и историй (и данных витрины консоли в storybook). */
 export function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
-    if (name === "node_modules") return []
+    if (name === "node_modules" || name === "storybook") return []
     if (statSync(path).isDirectory()) return files(path)
     return /\.(ts|tsx)$/.test(name) && !/\.(test|stories)\.tsx?$/.test(name) ? [path] : []
   })

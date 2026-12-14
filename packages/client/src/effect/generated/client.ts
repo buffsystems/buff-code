@@ -1545,7 +1545,13 @@ const EndpointConfigShells = (raw: RawClient["server.config"]) => () =>
 const EndpointConfigUpdate = (raw: RawClient["server.config"]) => (input?: ConfigUpdateInput) =>
   preserveEffect<ConfigUpdateOutput>()(
     raw["config.update"]({
-      payload: { shell: input?.["shell"], thinking: input?.["thinking"], context: input?.["context"] },
+      payload: {
+        shell: input?.["shell"],
+        thinking: input?.["thinking"],
+        context: input?.["context"],
+        memory: input?.["memory"],
+        instruction_files: input?.["instruction_files"],
+      },
     }).pipe(Effect.mapError(mapClientError)),
   )
 

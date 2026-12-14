@@ -62,3 +62,29 @@ describe("what the model gets", () => {
     expect(BuffMemoryNotes.forModel([], 100)).toBe("")
   })
 })
+
+// Одна тема — одна заметка (#1137): повтор не пишется, а похожие заметки инструмент называет модели.
+describe("a note memory already holds", () => {
+  const note = (id: string, text: string) => ({ id, text })
+  const notes = [
+    note("a", "Отвечать кратко"),
+    note("b", "Цены всегда в рублях"),
+    note("c", "Дедлайн релиза 5 марта 2026"),
+    note("d", "Prefers short answers."),
+  ]
+
+  test("the same note: case, spaces and the closing full stop do not make it new", () => {
+    expect(BuffMemoryNotes.same(notes, "  отвечать   кратко. ")?.id).toBe("a")
+    expect(BuffMemoryNotes.same(notes, "prefers short answers")?.id).toBe("d")
+    expect(BuffMemoryNotes.same(notes, "Отвечать подробно")).toBeUndefined()
+  })
+
+  test("notes on the same subject share most of their words, whatever the word endings", () => {
+    const ids = (text: string) => BuffMemoryNotes.similar(notes, text).map((item) => item.id)
+    expect(ids("Отвечать кратко, без итогов в конце")).toEqual(["a"])
+    expect(ids("Дедлайн релиза перенесён на 20 марта 2026")).toEqual(["c"])
+    expect(ids("Prefers short answers without a closing summary")).toEqual(["d"])
+    expect(ids("Отчёты в рублях")).toEqual([])
+    expect(ids("Ведёт кофейню «Аллея»")).toEqual([])
+  })
+})

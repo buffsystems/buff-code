@@ -1,0 +1,13 @@
+/* Memory in settings and /memory (#1137): the size warnings — on @buff/ui tokens. */
+
+.buff-memory-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.buff-memory-warning {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--warning);
+}

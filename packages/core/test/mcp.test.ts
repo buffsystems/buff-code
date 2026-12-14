@@ -36,6 +36,7 @@ import { State } from "@opencode/core/state"
 import { McpTool } from "@opencode/core/tool/mcp"
 import { Tool } from "@opencode/core/tool"
 import {
+  Cause,
   Context,
   Deferred,
   Effect,
@@ -723,6 +724,20 @@ test("spawns local MCP servers through the location environment", async () => {
   expect(command.options.cwd).toBe(cwd)
   expect(command.options.extendEnv).toBe(true)
   expect(command.options.env).toEqual({ MCP_LOCATION_TEST: "configured" })
+})
+
+// #1138: a server brought over from Claude Code that needs a variable Buff Code lacks exits at once;
+// its own words on stderr are the reason, not a bare «Connection closed».
+test("a local MCP server that exits before answering fails with what it said on stderr", async () => {
+  const config = new ConfigMCP.Local({
+    type: "local",
+    command: [process.execPath, path.join(import.meta.dir, "fixture/mcp-exits-with-reason.ts")],
+  })
+  const exit = await Effect.runPromise(Effect.scoped(connect("exits", config, import.meta.dir)).pipe(Effect.exit))
+  expect(Exit.isFailure(exit)).toBe(true)
+  if (!Exit.isFailure(exit)) return
+  const error = Cause.squash(exit.cause)
+  expect(error instanceof Error ? error.message : String(error)).toContain("ACME_TOKEN is not set")
 })
 
 test("reports a local MCP server as failed when the location has no execution plane", async () => {

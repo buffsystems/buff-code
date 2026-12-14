@@ -38,6 +38,7 @@ import { State } from "../state.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import type { AgentNotFoundError } from "./error.js"
 import type { Instructions } from "../instructions/index.js"
+import scopeText from "./prompts/compaction-scope.md" with { type: "text" }
 
 const DEFAULT_BUFFER = 20_000
 const DEFAULT_KEEP_TOKENS = 15_000
@@ -203,6 +204,8 @@ export const estimateTokens = (input: RequiredInput) => {
   })
   return (
     added +
+    // Buff (#1137): instruction files and memory ride in the first user message.
+    Token.estimate(input.context.opening ?? "") +
     transcript.system.reduce((sum, part) => sum + Token.estimate(part.text), 0) +
     input.context.tools.definitions.reduce(
       (sum, tool) => sum + Token.estimate(tool.name + tool.description + JSON.stringify(tool.inputSchema)),
@@ -369,7 +372,8 @@ const findTailStart = (messages: readonly SessionMessage.Info[], keepTokens: num
 
 export const buildPrompt = (update: boolean, legacy = false) => {
   const shared = [
-    "Summarize only what the user and the assistant said and did. Leave out instructions and setup the assistant was given rather than told by the user: repository conventions, instruction files such as AGENTS.md, and environment details like the session ID. The next agent receives current versions of all of these separately.",
+    // Buff (#1137): что в сводку не идёт — в шаблоне `prompts/compaction-scope.md`.
+    scopeText.trim(),
     SUMMARY_TEMPLATE,
     SUMMARY_RULES,
     "Do not continue the task or call tools.",
@@ -485,6 +489,7 @@ export const layer = Layer.effect(
         model: context.model,
         tools: context.tools,
         initial: context.initial,
+        opening: context.opening,
         messages,
       })
       return input.prepare({

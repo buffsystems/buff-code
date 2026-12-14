@@ -38,4 +38,6 @@ export const cliErrors = {
   "{n} value|{n} values": "{n} значение|{n} значения|{n} значений",
   "Expected an HTTP(S) server URL without credentials, query parameters, or a fragment":
     "Ожидается адрес сервера HTTP(S) без учётных данных, параметров запроса и фрагмента",
+  "/{command} isn't available in a one-off run: it opens a screen. Start Buff Code and type /{command} there.":
+    "Команда /{command} в разовом запуске недоступна: она открывает экран. Запустите Buff Code и введите /{command} там.",
 }

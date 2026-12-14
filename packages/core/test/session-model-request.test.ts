@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { Message, ToolResultPart } from "@opencode/ai"
+import { CompactionPart, Message, ProviderID, ToolResultPart } from "@opencode/ai"
 import { Image } from "@opencode/core/image"
-import { boundImages, unsupportedParts } from "@opencode/core/session/model-request"
+import { boundImages, unsupportedParts, withOpening } from "@opencode/core/session/model-request"
 
 const capabilities = (input: string[]) => ({ tools: true, input, output: ["text"] })
 
@@ -131,7 +131,12 @@ describe("SessionModelRequest.boundImages", () => {
   })
 
   test("pictures in tool results share the budget with attached ones; other files stay", () => {
-    const pdf = { type: "file", uri: `data:application/pdf;base64,${"a".repeat(5_000)}`, mime: "application/pdf", name: "doc.pdf" } as const
+    const pdf = {
+      type: "file",
+      uri: `data:application/pdf;base64,${"a".repeat(5_000)}`,
+      mime: "application/pdf",
+      name: "doc.pdf",
+    } as const
     const result = boundImages(
       [
         Message.user([Message.text("redraw"), picture("source.png", 600)]),
@@ -141,7 +146,12 @@ describe("SessionModelRequest.boundImages", () => {
             name: "read",
             result: {
               type: "content",
-              value: [{ type: "text", text: "Image read successfully" }, file("first.png", 800), pdf, file("second.png", 300)],
+              value: [
+                { type: "text", text: "Image read successfully" },
+                file("first.png", 800),
+                pdf,
+                file("second.png", 300),
+              ],
             },
           }),
         ),
@@ -162,5 +172,68 @@ describe("SessionModelRequest.boundImages", () => {
         ],
       },
     })
+  })
+})
+
+// Buff (#1137): the content of instruction files and of memory opens the first user message.
+describe("SessionModelRequest.withOpening", () => {
+  const OPENING = "<loaded-context>\nrules\n</loaded-context>"
+  const first = Message.make({
+    id: "msg_1",
+    role: "user",
+    content: [Message.text("Hello"), Message.text("second part")],
+  })
+  const reply = Message.assistant("Hi")
+  const bytes = (message: Message | undefined) => JSON.stringify(message)
+
+  test("the block is the first part of the first user message; the message's own content follows untouched", () => {
+    const [opened, ...rest] = withOpening([first, reply, Message.user("Again")], OPENING)
+    expect(opened?.content).toEqual([Message.text(OPENING), Message.text("Hello"), Message.text("second part")])
+    expect(opened?.id).toBe(first.id)
+    expect(opened?.role).toBe("user")
+    expect(rest).toEqual([reply, Message.user("Again")])
+  })
+
+  test("nothing to deliver — the messages are the same objects", () => {
+    const messages = [first, reply]
+    expect(withOpening(messages, "")).toBe(messages)
+  })
+
+  // What a provider caches is the request prefix: the opened message must be the same bytes on every
+  // request of the chat, however much history follows it.
+  test("the opened message is byte-identical on every turn as history grows", () => {
+    const turns = [
+      [first],
+      [first, reply, Message.user("Again")],
+      [
+        first,
+        reply,
+        Message.user("Again"),
+        Message.assistant("Sure"),
+        Message.system("The instructions changed"),
+        Message.user("More"),
+      ],
+    ]
+    const opened = turns.map((turn) => bytes(withOpening(turn, OPENING)[0]))
+    expect(new Set(opened).size).toBe(1)
+    // Later messages are never touched: only the first user message carries the block.
+    for (const turn of turns) expect(withOpening(turn, OPENING).slice(1)).toEqual(turn.slice(1))
+  })
+
+  test("after a provider's own checkpoint the block goes to the first user message after it", () => {
+    const checkpoint = Message.assistant(CompactionPart.make({ provider: ProviderID.make("openai"), encrypted: "checkpoint" }))
+    const opened = withOpening([checkpoint, Message.user("After")], OPENING)
+    expect(opened[0]).toBe(checkpoint)
+    expect(opened[1]?.content).toEqual([Message.text(OPENING), Message.text("After")])
+    // No user message yet — the block is a user message of its own, right after the checkpoint.
+    const continuing = withOpening([checkpoint, reply], OPENING)
+    expect(continuing.map((message) => message.role)).toEqual(["assistant", "user", "assistant"])
+    expect(continuing[1]?.content).toEqual([Message.text(OPENING)])
+  })
+
+  test("empty history (a size estimate) carries the block as a user message", () => {
+    expect(withOpening([], OPENING).map((message) => [message.role, message.content])).toEqual([
+      ["user", [Message.text(OPENING)]],
+    ])
   })
 })

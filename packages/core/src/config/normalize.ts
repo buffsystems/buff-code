@@ -213,6 +213,10 @@ export function normalize(input: unknown): Result {
     warming: Info.fields.warming,
     thinking: Info.fields.thinking,
     context: Info.fields.context,
+    // Buff (#1137): limits of the memory index.
+    memory: Info.fields.memory,
+    // Buff (#1137): how instruction files are found and loaded.
+    instruction_files: Info.fields.instruction_files,
   }
   Object.entries(nativeAtomic).forEach(([key, schema]) => {
     if (!own(input, key)) return

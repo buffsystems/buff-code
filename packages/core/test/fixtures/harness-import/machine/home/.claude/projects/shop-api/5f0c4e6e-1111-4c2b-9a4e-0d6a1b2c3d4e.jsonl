@@ -1,0 +1,4 @@
+{"type": "mode", "mode": "normal", "sessionId": "5f0c4e6e-1111-4c2b-9a4e-0d6a1b2c3d4e"}
+{"type": "user", "cwd": "@HOME@/work/shop-api", "sessionId": "5f0c4e6e-1111-4c2b-9a4e-0d6a1b2c3d4e", "timestamp": "2026-11-12T09:00:00.000Z", "uuid": "u1", "parentUuid": null, "message": {"role": "user", "content": "Add a mail queue on Redis"}}
+{"type": "assistant", "cwd": "@HOME@/work/shop-api", "sessionId": "5f0c4e6e-1111-4c2b-9a4e-0d6a1b2c3d4e", "timestamp": "2026-11-12T09:00:05.000Z", "uuid": "a1", "parentUuid": "u1", "message": {"role": "assistant", "model": "claude-opus-4", "content": [{"type": "text", "text": "Sure, starting with the queue."}]}}
+{"type": "ai-title", "aiTitle": "A mail queue on Redis", "sessionId": "5f0c4e6e-1111-4c2b-9a4e-0d6a1b2c3d4e"}

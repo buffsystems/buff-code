@@ -1982,6 +1982,7 @@ export type AgentInfo = {
   color?: AgentColor
   steps?: number
   permissions: PermissionRuleset
+  memory?: "user" | "project" | "local"
 }
 
 export type SessionPermissions = {
@@ -2066,6 +2067,7 @@ export type ConfigEntry =
             steps?: number
             disabled?: boolean
             permissions?: PermissionRuleset
+            memory?: "user" | "project" | "local"
           }
         }
         snapshots?: boolean
@@ -2140,6 +2142,34 @@ export type ConfigEntry =
           }
         }
         compaction?: { auto?: boolean; keep?: { tokens?: number }; buffer?: number; percent?: number }
+        memory?: {
+          index_max_lines?: number
+          index_max_bytes?: number
+          index_target_lines?: number
+          index_near_percent?: number
+          index_line_soft_chars?: number
+          index_line_warn_chars?: number
+          extraction?: boolean
+          extraction_gate?: boolean
+          extraction_messages?: number
+          extraction_max_steps?: number
+          extraction_max_chars?: number
+          consolidation?: boolean
+          consolidation_min_hours?: number
+          consolidation_min_chats?: number
+        }
+        instruction_files?: {
+          compat?: "fallback" | "both" | "none"
+          exclude?: Array<string>
+          sources?: Array<"user" | "project" | "local">
+          max_file_bytes?: number
+          startup_warn_chars?: number
+          on_demand_max_chars?: number
+          extra_directories?: boolean
+          import_depth?: number
+          rules_max_expanded_patterns?: number
+          rules_max_expanded_bytes?: number
+        }
         skills?: Array<string>
         commands?: {
           [x: string]: {
@@ -6646,17 +6676,37 @@ export type ConfigUpdateInput = {
     readonly shell?: string | null
     readonly thinking?: string | null
     readonly context?: number | null
+    readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
   }["shell"]
   readonly thinking?: {
     readonly shell?: string | null
     readonly thinking?: string | null
     readonly context?: number | null
+    readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
   }["thinking"]
   readonly context?: {
     readonly shell?: string | null
     readonly thinking?: string | null
     readonly context?: number | null
+    readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
   }["context"]
+  readonly memory?: {
+    readonly shell?: string | null
+    readonly thinking?: string | null
+    readonly context?: number | null
+    readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+  }["memory"]
+  readonly instruction_files?: {
+    readonly shell?: string | null
+    readonly thinking?: string | null
+    readonly context?: number | null
+    readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+  }["instruction_files"]
 }
 
 export type ConfigUpdateOutput = void

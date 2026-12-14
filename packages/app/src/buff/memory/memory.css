@@ -1,0 +1,18 @@
+/* Память в настройках и /memory (#1137): предупреждения о размере. */
+
+.buff-memory-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.buff-memory-warning {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--v2-text-text-warning, var(--text-warning, #b45309));
+}
+
+/* The section inside a dialog: the dialog's body has no padding of its own. */
+.buff-memory-dialog {
+  padding: 4px 20px 20px;
+}

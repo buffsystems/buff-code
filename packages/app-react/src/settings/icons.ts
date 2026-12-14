@@ -51,7 +51,7 @@ export const pageLabels = {
   extensions: "settings.tab.extensions",
   phone: { buff: "Phone" },
   shares: { buff: "Public links" },
-  import: { buff: "Import chats" },
+  import: { buff: "Import" },
   servers: "settings.section.server",
   experimental: "settings.tab.experimental",
   about: "settings.tab.about",

@@ -32,6 +32,8 @@ export type Removed = typeof removed
  */
 export interface Source {
   readonly key: Key
+  /** Buff (#1137): where the epoch baseline goes — the system prompt, or the chat's first user message. */
+  readonly placement?: Placement
   readonly read: Effect.Effect<Schema.Json | Unavailable | Removed>
   readonly initial: (value: Schema.Json) => string | undefined
   readonly changed: (previous: Schema.Json, current: Schema.Json) => string | undefined
@@ -42,6 +44,7 @@ export declare namespace Source {
   /** The typed definition supplied when constructing a source. */
   export interface Definition<A> {
     readonly key: Key
+    readonly placement?: Placement
     readonly codec: Schema.Codec<A, Schema.Json>
     readonly read: Effect.Effect<A | Unavailable | Removed>
     readonly render: {
@@ -51,6 +54,13 @@ export declare namespace Source {
     }
   }
 }
+
+/**
+ * Buff (#1137): the content of instruction files and of memory is delivered in the first user
+ * message of a chat ("opening"); everything else stays in the system prompt. Only the baseline is
+ * placed — chronological updates are system messages in history either way.
+ */
+export type Placement = "system" | "opening"
 
 /** Ordered sources; identical values render identical bytes. */
 export type List = ReadonlyArray<Source>
@@ -93,6 +103,7 @@ export function make<A>(source: Source.Definition<A>): List {
   return [
     {
       key: source.key,
+      ...(source.placement ? { placement: source.placement } : {}),
       read: source.read.pipe(
         Effect.map((value) => {
           if (isUnavailable(value)) return unavailable
@@ -158,14 +169,23 @@ export function diff(observed: ReadResult, previous?: Values): Effect.Effect<Adm
   return Effect.succeed({ delta, blobs })
 }
 
-export function renderInitial(value: List, values: Readonly<Record<string, Schema.Json>>) {
-  return render(
+const renderPlaced = (value: List, values: Readonly<Record<string, Schema.Json>>, placement: Placement) =>
+  render(
     value.flatMap((source) => {
-      if (!Object.hasOwn(values, source.key)) return []
+      if ((source.placement ?? "system") !== placement || !Object.hasOwn(values, source.key)) return []
       const text = source.initial(values[source.key])
       return text === undefined ? [] : [text]
     }),
   )
+
+/** The baseline that goes into the system prompt. */
+export function renderInitial(value: List, values: Readonly<Record<string, Schema.Json>>) {
+  return renderPlaced(value, values, "system")
+}
+
+/** Buff (#1137): the baseline that goes into the chat's first user message. */
+export function renderOpening(value: List, values: Readonly<Record<string, Schema.Json>>) {
+  return renderPlaced(value, values, "opening")
 }
 
 export function renderUpdate(

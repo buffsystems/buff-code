@@ -11,6 +11,7 @@ import { runNonInteractivePrompt } from "./noninteractive"
 import { UI } from "./ui"
 import { Env } from "../env"
 import { errorMessage } from "../util/error"
+import { interactiveOnly, unavailable } from "./interactive-only"
 
 export type RunCommandInput = {
   server: ServerConnection.Resolved
@@ -75,6 +76,9 @@ async function run(input: RunCommandInput, options: ExecutionOptions) {
   const directory = options.useServerDirectory ? undefined : (options.directory ?? local)
   const message = mergeInput(formatMessage(input.message), process.stdin.isTTY ? undefined : await readStdin())
   if (!message?.trim()) fail("You must provide a message")
+  // Buff (#1137): a command that opens a screen has nobody to show it to here.
+  const screen = interactiveOnly(message)
+  if (screen) fail(unavailable(screen))
   const files = await Promise.all(input.file.map((file) => prepareFile(file, root, options)))
   const prepared = { directory, message, files }
   return execute(input, prepared, input.server.endpoint, options)

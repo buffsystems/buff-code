@@ -1,0 +1,1 @@
+- [Versioning](versioning.md) — v2 only

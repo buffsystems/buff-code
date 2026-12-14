@@ -6,13 +6,15 @@ import { Button, Callout, Dialog, DialogBody, DialogFooter } from "@buff/ui/reac
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import type { SessionMessageUser } from "@opencode/client/promise"
 import type { SessionTurnFailure } from "@opencode/session-ui/actions"
+import { BuffMemoryView } from "@opencode/schema/buff-memory-view"
 import { BuffTurn } from "@opencode/schema/buff-turn"
 import { fileFollowUp, readsFormats, turnFailure, type TurnFiles } from "@opencode/schema/buff-turn-failure"
 import { ChevronDown, ChevronRight } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { Server } from "../../core/servers"
 import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
+import { useServerData } from "../../react/core"
 import { showToast } from "../../shell/notifications/toast"
 import { useBuffBillingDialog } from "../../buff/billing/billing"
 import { useBuffContextChoice } from "../../buff/context/choice"
@@ -69,9 +71,12 @@ export function TurnSummary(props: {
     }
   }, [props.server, props.sessionID, props.userMessageID])
   const line = BuffTurn.changedLine(files, i18n.buff.n)
-  if (!line) return null
+  const memory = <TurnMemory server={props.server} sessionID={props.sessionID} userMessageID={props.userMessageID} />
+  if (!line) return memory
   const Chevron = open ? ChevronDown : ChevronRight
   return (
+    <>
+    {memory}
     <div className="turn-summary" data-component="buff-turn-summary">
       <div className="flex items-center gap-2">
         <button type="button" className="turn-summary__toggle" data-action="buff-turn-toggle" onClick={() => setOpen(!open)}>
@@ -89,6 +94,27 @@ export function TurnSummary(props: {
           ))}
         </div>
       )}
+    </div>
+    </>
+  )
+}
+
+/** #1137, spec §8.7: one quiet line of what the turn did with memory — saved and recalled. */
+function TurnMemory(props: { server: Server; sessionID: string; userMessageID: string }) {
+  const i18n = useI18n()
+  const messages = useServerData(props.server, (state) => state.session.message[props.sessionID])
+  const line = useMemo(
+    () =>
+      BuffMemoryView.turnLine(
+        BuffMemoryView.turnRecords(BuffMemoryView.turnMessages(messages ?? [], props.userMessageID)),
+        i18n.buff.n,
+      ),
+    [messages, props.userMessageID, i18n],
+  )
+  if (!line) return null
+  return (
+    <div className="turn-memory" data-component="buff-turn-memory">
+      {line}
     </div>
   )
 }

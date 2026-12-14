@@ -3,6 +3,7 @@ import { Duration, Schema } from "effect"
 import { FastCheck } from "effect/testing"
 import { ConfigNormalize } from "@opencode/core/config/normalize"
 import { Info } from "@opencode/schema/config"
+import { ConfigMemory } from "@opencode/schema/config/memory"
 
 const options = { errors: "all", onExcessProperty: "ignore", propertyOrder: "original" } as const
 
@@ -77,6 +78,28 @@ describe("ConfigNormalize", () => {
     if (typeof info.warming === "boolean" || info.warming === undefined) throw new Error("expected warming info")
     expect(Duration.toMillis(info.warming.interval ?? Duration.zero)).toBe(240_000)
     expect(Duration.toMillis(info.warming.duration ?? Duration.zero)).toBe(1_800_000)
+  })
+
+  // Buff (#1137): the limits of the memory index reach the engine from the config file.
+  test("keeps the memory section", () => {
+    expect(decoded({ memory: { index_max_lines: 300, index_near_percent: 80 } }).memory).toEqual(
+      new ConfigMemory.Info({ index_max_lines: 300, index_near_percent: 80 }),
+    )
+    expect(normalized({ memory: { index_max_lines: 0 } }).encoded.memory).toBeUndefined()
+  })
+
+  // Buff (#1137): an agent may keep a memory of its own.
+  test("keeps an agent's memory scope", () => {
+    expect(normalized({ agents: { reviewer: { memory: "project" } } }).encoded.agents).toMatchObject({
+      reviewer: { memory: "project" },
+    })
+  })
+
+  // Buff (#1137): how instruction files are found and loaded comes from the config file.
+  test("keeps the instruction_files section", () => {
+    const section = { compat: "both", exclude: ["**/vendor/**"], on_demand_max_chars: 9000, extra_directories: true }
+    expect(normalized({ instruction_files: section }).encoded.instruction_files).toEqual(section)
+    expect(normalized({ instruction_files: { compat: "sometimes" } }).encoded.instruction_files).toBeUndefined()
   })
 
   test("preserves arbitrary JSON-round-tripped native configuration", () => {

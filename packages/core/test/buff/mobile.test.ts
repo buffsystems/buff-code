@@ -1002,6 +1002,27 @@ describe("agent", () => {
     await agent.stop()
   })
 
+  test("a record broadcast goes to every paired phone, not to a revoked one (#1138)", async () => {
+    const gw = fakeGateway()
+    const store = fileStore(path.join(await mkdtemp(path.join(os.tmpdir(), "mobile-")), "m"))
+    const agent = new MobileAgent({
+      store,
+      connect: async () => gw.conn,
+      gatewayHost: "dev.buff.systems",
+      display: () => "laptop",
+      exec: async () => ({ ok: true }),
+      now: () => 1_000,
+    })
+    const peer = (await store.identity()).id
+    await store.saveDevice({ ...record, peer, device: "pixel", pairId: "P1" })
+    await store.saveDevice({ ...record, peer, device: "old", pairId: "P2", revoked: 2_000 })
+    const told: Array<[string, unknown]> = []
+    agent.push = (device, payload) => void told.push([device, payload])
+    const answered = { type: "answered", scope: "machine", answer: "declined" }
+    await agent.broadcast("bc.harness", answered)
+    expect(told).toEqual([["pixel", { kind: "event", stream: "bc.harness", record: answered }]])
+  })
+
   test("a notice goes sealed to each paired phone except the one already watching", async () => {
     const gw = fakeGateway()
     const store = fileStore(path.join(await mkdtemp(path.join(os.tmpdir(), "mobile-")), "m"))

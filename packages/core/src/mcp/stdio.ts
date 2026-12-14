@@ -1,7 +1,7 @@
 export * as McpStdio from "./stdio.js"
 
 import { ReadBuffer, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client"
-import { Cause, Duration, Effect, Queue, Scope, Stream } from "effect"
+import { Cause, Deferred, Duration, Effect, Exit, Queue, Scope, Stream } from "effect"
 import { ChildProcess } from "effect/unstable/process"
 import type { ChildProcessHandle } from "effect/unstable/process/ChildProcessSpawner"
 import { Environment } from "../environment/index.js"
@@ -13,6 +13,10 @@ const CLOSE_GRACE = Duration.seconds(2)
 const FORCE_KILL_AFTER = Duration.seconds(2)
 const OUTGOING_CAPACITY = 64
 const MAX_FRAME_BYTES = 16 * 1024 * 1024
+/** Buff (#1138): how much of the server's stderr is kept to say why it did not start. */
+const STDERR_KEPT = 4096
+const STDERR_LINES = 3
+const STDERR_WAIT = Duration.seconds(1)
 
 export interface Options {
   /** Server name; only used to attribute logs. */
@@ -50,6 +54,8 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   let startup: Promise<void> | undefined
   let closing: Promise<void> | undefined
   let trailingBytes = 0
+  const stderr = { tail: "" }
+  const stderrDone = yield* Deferred.make<void>()
 
   const stop = Effect.fnUntraced(function* (handle: ChildProcessHandle) {
     // Exit completion can precede descendant cleanup after the capture deadline.
@@ -163,15 +169,33 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       yield* Effect.forkScoped(
         handle.stderr.pipe(
           Stream.decodeText(),
-          Stream.runForEach((output) =>
-            output.trim() === ""
+          Stream.runForEach((output) => {
+            stderr.tail = (stderr.tail + output).slice(-STDERR_KEPT)
+            return output.trim() === ""
               ? Effect.void
-              : Effect.logDebug("mcp server stderr", { server: options.server, output }),
-          ),
+              : Effect.logDebug("mcp server stderr", { server: options.server, output })
+          }),
           Effect.ignore,
+          Effect.ensuring(Deferred.done(stderrDone, Exit.void)),
         ),
       )
     })
 
-  return transport
+  /**
+   * Buff (#1138): the last lines the server wrote to stderr, once its stderr ended (or a moment
+   * passed) — the reason a server that exits at start gives, in its own words.
+   */
+  const said = Deferred.await(stderrDone).pipe(
+    Effect.timeoutOption(STDERR_WAIT),
+    Effect.map(() =>
+      stderr.tail
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(-STDERR_LINES)
+        .join(" · "),
+    ),
+  )
+
+  return Object.assign(transport, { said })
 })

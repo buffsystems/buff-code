@@ -24,6 +24,7 @@ import { handOver, insideFolder, insideHome, readPart, storageOps, thumbnail } f
 import { FILE_ID, filesDoorOf, tokenOf, type FilesDoor } from "./files-door.js"
 import { memoryOps } from "./api-memory.js"
 import { importOps } from "./api-imports.js"
+import { harnessOps } from "./api-harness.js"
 import { mcpOps } from "./api-mcp.js"
 import { pluginOps } from "./api-plugins.js"
 
@@ -1222,6 +1223,7 @@ export function mobileApi(
     pluginOps(kit),
     storageOps(kit, { part: READ_PART, isText: BuffMobileText.isText }),
     importOps(kit),
+    harnessOps(kit),
   )
 
   // Помощник — сессия с родителем; не прочиталась — пусть решит сама команда.

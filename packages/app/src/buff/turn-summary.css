@@ -62,3 +62,10 @@
   border-radius: 10px;
   background: var(--v2-background-bg-layer-02);
 }
+
+/* #1137: «Saved N memories · Recalled N memories» under a turn. */
+.buff-turn-memory {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-weak);
+}

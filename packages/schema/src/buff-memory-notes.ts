@@ -81,6 +81,33 @@ export function remove(notes: readonly Note[], id: string): Note[] | undefined {
   return notes.some((note) => note.id === id) ? notes.filter((note) => note.id !== id) : undefined
 }
 
+// Без регистра, лишних пробелов и точки в конце: так пишут одно и то же.
+const key = (text: string) =>
+  clean(text)
+    .toLowerCase()
+    .replace(/[.!…\s]+$/u, "")
+
+/** Заметка с тем же текстом, если такая уже есть. */
+export const same = (notes: readonly Note[], text: string): Note | undefined =>
+  notes.find((note) => key(note.text) === key(text))
+
+// Слова заметки без окончаний: первые буквы слова, короткие слова не в счёт.
+const stems = (text: string) =>
+  new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((word) => word.slice(0, 5)))
+
+/**
+ * Заметки на ту же тему (#1137): у них с новым текстом общая большая часть слов. Это подсказка
+ * модели — заменить прежнюю заметку, а не завести вторую, — а не отказ: решает она.
+ */
+export function similar(notes: readonly Note[], text: string): Note[] {
+  const wanted = stems(text)
+  return notes.filter((note) => {
+    const have = stems(note.text)
+    const shared = [...have].filter((stem) => wanted.has(stem)).length
+    return shared >= 2 && shared * 5 >= Math.min(have.size, wanted.size) * 3
+  })
+}
+
 const plain = (notes: readonly Note[]) => notes.map((note) => `- ${note.text}\n`)
 
 /** Больше ли заметок, чем попадает в чат при пределе `max` знаков. */

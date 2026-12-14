@@ -39,6 +39,8 @@ export interface Loaded {
   readonly agent: Agent.Selection & { readonly info: Agent.Info }
   readonly model: SessionRunnerModel.Resolved
   readonly initial: string
+  /** Buff (#1137): instruction files and memory, delivered in the first user message. */
+  readonly opening?: string
   readonly messages: ReadonlyArray<SessionMessage.Info>
   readonly tools: Tool.Snapshot
 }
@@ -137,7 +139,7 @@ const layer = Layer.effect(
         {
           tools: registry.snapshot(permissions),
           builtins: builtins.load(sessionID),
-          discovery: discovery.load(),
+          discovery: discovery.load(sessionID),
           skills: skillInstructions.load(permissions),
           references: referenceInstructions.load(),
           mcp: mcpInstructions.load(permissions),
@@ -174,6 +176,7 @@ const layer = Layer.effect(
         agent: selection.agent,
         model,
         initial: history.initial,
+        opening: history.opening,
         messages: history.entries.map((entry) => entry.message),
         tools: selection.tools,
       }

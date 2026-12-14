@@ -21,6 +21,11 @@ export interface ProjectRow {
 /** Пределы машины для клиента: на облачной их задаёт оператор (BUFF_CLOUD_LIMITS). */
 export interface MachineLimits {
   uploadMaxBytes: number
+  /**
+   * Прежняя мера (#969): знаков заметок в чате. Оглавление памяти (#1137) мерится строками и байтами;
+   * движок применяет это число, только когда оператор назвал его и не назвал `memoryIndexMaxBytes`
+   * (memory-limits.ts).
+   */
   memoryMaxChars: number
   mcpServersMax: number
   /** Самый большой архив выгрузки для импорта переписок (#973). */

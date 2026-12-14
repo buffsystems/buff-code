@@ -103,6 +103,7 @@ import { BuffOffice } from "../buff/office.js"
 import { BuffCustomPlugin } from "../buff/custom.js"
 import { BuffModelPrefsPlugin } from "../buff/model-prefs.js"
 import { BuffMemoryPlugin } from "../buff/memory.js"
+import { BuffInstructionNear } from "../buff/instruction-near.js"
 import { BuffHookPlugin } from "../buff/hook.js"
 import { BuffTurnPlugin } from "../buff/turn.js"
 import { BuffRequestHeaders } from "../buff/request-headers.js"
@@ -126,6 +127,8 @@ import { BuffSharePlugin } from "../buff/share.js"
 import { BuffShareService } from "../buff/share-service.js"
 import { BuffChatImportService } from "../buff/chat-import-service.js"
 import { BuffChatImportPlugin } from "../buff/chat-import.js"
+import { BuffHarnessImportService } from "../buff/harness-import-service.js"
+import { BuffHarnessImportPlugin } from "../buff/harness-import.js"
 import { BuffWindowsToolsService } from "../buff/windows-tools-service.js"
 import { BuffWindowsToolsPlugin } from "../buff/windows-tools.js"
 import { BuffSidePlugin } from "../buff/side.js"
@@ -171,6 +174,8 @@ const services = [
   BuffShareService.Service,
   // Buff (#973): импорт переписок — служба процесса.
   BuffChatImportService.Service,
+  // Buff (#1138): перенос настроек Claude Code и Codex — служба процесса.
+  BuffHarnessImportService.Service,
   // Buff (#1135): инструменты для команд в Windows — служба процесса.
   BuffWindowsToolsService.Service,
   Agent.Service,
@@ -236,6 +241,7 @@ export const requirements = LayerNode.group([
   BuffMobileService.node,
   BuffShareService.node,
   BuffChatImportService.node,
+  BuffHarnessImportService.node,
   BuffWindowsToolsService.node,
   Agent.node,
   AppProcess.node,
@@ -361,6 +367,7 @@ const post = [
   BuffCustomPlugin.Plugin,
   BuffModelPrefsPlugin.Plugin,
   BuffMemoryPlugin.Plugin,
+  BuffInstructionNear.Plugin,
   BuffHookPlugin.Plugin,
   BuffTurnPlugin.Plugin,
   BuffRequestHeaders.Plugin,
@@ -388,6 +395,8 @@ const post = [
   BuffSharePlugin.Plugin,
   // Buff (#973): импорт переписок из других ИИ-сервисов.
   BuffChatImportPlugin.Plugin,
+  // Buff (#1138): перенос настроек, памяти, проектов и чатов Claude Code и Codex.
+  BuffHarnessImportPlugin.Plugin,
   // Buff (#1135): инструменты для команд в Windows — установка в фоне и её состояние.
   BuffWindowsToolsPlugin.Plugin,
   BuffSidePlugin.Plugin,

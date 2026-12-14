@@ -24,6 +24,8 @@ export type ImportAction =
   | { type: "start"; path: string }
   | { type: "remove"; id: string }
   | { type: "memory"; text: string }
+  /** Предложение перенести настройки Claude Code и Codex (#1138) — то же, что при первом запуске. */
+  | { type: "harness" }
 
 /** Путь, как его набрал человек: `~` — дом, относительный — от каталога консоли. */
 export const resolvePath = (typed: string, cwd: string, home = os.homedir()) => {
@@ -59,9 +61,10 @@ export async function importFlow(
   },
   t: BuffI18n.T,
 ): Promise<ImportAction | undefined> {
-  const choice = await ui.select<"start" | "guide" | "list" | "memory">({
+  const choice = await ui.select<"harness" | "start" | "guide" | "list" | "memory">({
     title: t("Buff: import chats"),
     options: [
+      { title: t("Claude Code and Codex"), value: "harness", description: t("Find what to bring over") },
       {
         title: t("Import an archive"),
         value: "start",
@@ -76,6 +79,7 @@ export async function importFlow(
       },
     ],
   })
+  if (choice === "harness") return { type: "harness" }
   if (choice === "start") {
     const typed = await ui.prompt({
       title: t("The path to the archive"),

@@ -126,7 +126,7 @@ export const entriesForRunner = Effect.fn("SessionHistory.entriesForRunner")(fun
       Effect.gen(function* () {
         const messages = yield* messageEntries(db, sessionID, boundary)
         return {
-          initial: yield* InstructionState.initial(db, sessionID, instructions),
+          ...(yield* InstructionState.initial(db, sessionID, instructions)),
           entries: messages,
         }
       }),
@@ -153,6 +153,7 @@ export const preview = Effect.fn("SessionHistory.preview")(function* (
         const assembled = yield* InstructionState.preview(db, sessionID, instructions, observed)
         return {
           initial: assembled.initial,
+          opening: assembled.opening,
           messages: settled.map((entry) => entry.message),
           instructionUpdate: assembled.update,
         }

@@ -20,7 +20,12 @@ export const readInitial = (instructions: Instructions.List) =>
         ),
       ),
     )
-    return { ...current, text: Instructions.renderInitial(instructions, current.values) }
+    // The baseline wherever it is delivered: the system prompt, then the first user message (#1137).
+    const placed = [
+      Instructions.renderInitial(instructions, current.values),
+      Instructions.renderOpening(instructions, current.values),
+    ]
+    return { ...current, text: placed.filter((part) => part.length > 0).join("\n\n") }
   })
 
 export const readUpdate = (instructions: Instructions.List, previous: State) =>

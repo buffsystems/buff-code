@@ -1,48 +1,18 @@
-// Memory in settings (#446), ported from the Solid window's buff/memory-settings.tsx: the AGENTS.md
-// files — the person's shared one and the project's. When each changed, its text edited in place,
-// a switch per file and one for all memory. Server settings show the person's memory, project
-// settings the project's files too.
+// Memory in settings and /memory (#446, #1137, spec §6.12): the memory and instruction files of the
+// user and of the project — the instruction files, the files they import and the rules, and the two
+// memory indexes. When each changed, its text edited in place and a switch per file. Selecting a
+// file that does not exist yet creates it first.
 
-import "./settings.css"
 import { Button, Field, Panel, Switch, Textarea } from "@buff/ui/react"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { BuffMemory } from "@opencode/schema/buff-memory"
+import { BuffMemoryView } from "@opencode/schema/buff-memory-view"
 import { useMemo, useState } from "react"
-import type { Server } from "../../core/servers"
-import { useDialog } from "../../dialog/dialogs"
-import { useI18n } from "../../i18n/provider"
-import { showToast } from "../../shell/notifications/toast"
-import { FormDialog, Problem } from "./kit"
-import { at, useBuffList } from "./rpc"
-
-type Controller = ReturnType<typeof useMemoryController>
-
-function useMemoryController(server: Server, directory: string | undefined) {
-  const t = useI18n().buff.t
-  const rpc = server.api().rpc(BuffMemory.Rpc)
-  const empty: { enabled: boolean; files: readonly BuffMemory.File[] } = { enabled: true, files: [] }
-  const list = useBuffList({
-    server,
-    name: "memory",
-    directory,
-    empty,
-    load: () => rpc.list(undefined, at(directory)),
-    subscribe: (signal) => rpc.events.subscribe("changed", { signal }),
-    failure: t("Could not get the list."),
-  })
-  const failed = (error: unknown) =>
-    showToast({ title: t("Memory"), description: formatServerError(error, undefined, t("Could not save.")) })
-  return {
-    problem: list.problem,
-    enabled: list.value.enabled,
-    files: list.value.files,
-    read: (file: BuffMemory.File) => rpc.read({ path: file.path }, at(directory)),
-    write: (file: BuffMemory.File, text: string) =>
-      rpc.write({ path: file.path, text }, at(directory)).then(list.settle),
-    enable: (enabled: boolean, file?: BuffMemory.File) =>
-      rpc.enable({ ...(file ? { path: file.path } : {}), enabled }, at(directory)).then(list.settle, failed),
-  }
-}
+import { useDialog } from "../../../dialog/dialogs"
+import { useI18n } from "../../../i18n/provider"
+import { showToast } from "../../../shell/notifications/toast"
+import { FormDialog, Problem } from "../kit"
+import type { MemoryController as Controller } from "./controller"
 
 function MemoryDialog(props: { controller: Controller; file: BuffMemory.File; text: string; onClose: () => void }) {
   const t = useI18n().buff.t
@@ -91,22 +61,35 @@ function MemoryRow(props: { file: BuffMemory.File; controller: Controller; now: 
   const dialog = useDialog()
   const file = props.file
   const active = file.exists && file.enabled && props.controller.enabled
+  const cannot = (error: unknown) => {
+    showToast({ title: t("Memory"), description: formatServerError(error, undefined, t("Could not open the file.")) })
+    return undefined
+  }
   const edit = async () => {
-    const stored = await props.controller.read(file).catch((error: unknown) => {
-      showToast({ title: t("Memory"), description: formatServerError(error, undefined, t("Could not open the file.")) })
-      return undefined
-    })
+    // A file that is not there yet is created first; a memory index is made by the store itself.
+    if (!file.exists && !file.notes && (await props.controller.write(file, "").then(() => true, cannot)) !== true)
+      return
+    const stored = await props.controller.read(file).catch(cannot)
     if (!stored) return
     dialog.show((close) => (
       <MemoryDialog controller={props.controller} file={file} text={stored.text} onClose={close} />
     ))
   }
   return (
-    <div className="buff-settings-row" data-component="buff-memory-row" data-scope={file.scope}>
+    <div
+      className="buff-settings-row"
+      data-component="buff-memory-row"
+      data-scope={file.scope}
+      data-kind={file.notes ? "index" : (file.kind ?? "own")}
+    >
       <div className="buff-settings-lead">
         <div className={active ? "buff-settings-copy" : "buff-settings-copy opacity-60"}>
           <span className="buff-settings-name truncate font-mono">{file.path}</span>
-          <span className="buff-settings-note">{BuffMemory.note(file, props.controller.enabled, props.now, t)}</span>
+          <span className="buff-settings-note">
+            {[BuffMemoryView.fileKind(file, t), BuffMemory.note(file, props.controller.enabled, props.now, t)]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
@@ -126,27 +109,19 @@ function MemoryRow(props: { file: BuffMemory.File; controller: Controller; now: 
   )
 }
 
-/** `scopes` — whose memory is shown here. */
-export function BuffMemorySection(props: { server: Server; directory?: string; scopes: readonly BuffMemory.Scope[] }) {
+/** The files by owner: the user's in all projects, then the project's. */
+export function MemoryFiles(props: { controller: Controller; scopes: readonly BuffMemory.Scope[] }) {
   const t = useI18n().buff.t
-  const controller = useMemoryController(props.server, props.directory)
+  const controller = props.controller
   // «5 min ago» counts from when the list was shown.
   const now = useMemo(() => Date.now(), [controller.files])
   const groups = props.scopes
     .map((scope) => ({ scope, files: controller.files.filter((file) => file.scope === scope) }))
     .filter((group) => group.files.length > 0)
   return (
-    <div className="flex flex-col gap-6" data-component="buff-memory-section">
-      <div className="flex items-start justify-between gap-4">
-        <span className="ui-note">{t(BuffMemory.ABOUT)}</span>
-        <label className="flex shrink-0 items-center gap-2 text-sm" data-action="buff-memory-all">
-          <Switch checked={controller.enabled} onCheckedChange={(enabled) => void controller.enable(enabled)} />
-          {t("Memory")}
-        </label>
-      </div>
-      <Problem text={controller.problem} />
+    <>
       {groups.map((group) => (
-        <div key={group.scope} className="settings-section">
+        <div key={group.scope} className="settings-section" data-component="buff-memory-files" data-scope={group.scope}>
           <span className="settings-section-title">{BuffMemory.scopeTitle(group.scope, t)}</span>
           <Panel data-component="settings-list" data-variant="catalog">
             {group.files.map((file) => (
@@ -155,6 +130,6 @@ export function BuffMemorySection(props: { server: Server; directory?: string; s
           </Panel>
         </div>
       ))}
-    </div>
+    </>
   )
 }

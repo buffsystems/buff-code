@@ -1,5 +1,6 @@
 // Buff's window-wide pieces: getting to know Buff Code (#457) on the first launch and by its
-// command, the window's language told to the Buff service (#472) and given to the diff viewer.
+// command, the window's language told to the Buff service (#472) and given to the diff viewer, and
+// the offer to bring a Claude Code and Codex setup over (#1138) when the window starts.
 
 import { BuffLocale } from "@opencode/schema/buff-locale"
 import { useEffect, useRef } from "react"
@@ -11,6 +12,7 @@ import { usePlatform } from "../platform/context"
 import { useConnection } from "../react/core"
 import type { AppMount } from "../shell/mounts"
 import { DiffsText } from "./diffs/diffs-text"
+import { HarnessOnStart } from "./harness-import/use-harness"
 import { OnboardingDialog } from "./onboarding/dialog"
 import { ONBOARDING_COMMAND } from "./onboarding/settings-row"
 import { useSettingsModel } from "../shell/settings-context"
@@ -92,6 +94,10 @@ export default [
   {
     id: "buff-locale-sync",
     component: () => <WithFirstServer>{(server) => <LocaleSync server={server} />}</WithFirstServer>,
+  },
+  {
+    id: "buff-harness-import",
+    component: () => <WithFirstServer>{(server) => <HarnessOnStart server={server} />}</WithFirstServer>,
   },
   // The diff viewer's own words in the window's language (#470).
   { id: "buff-diffs-text", component: DiffsText },

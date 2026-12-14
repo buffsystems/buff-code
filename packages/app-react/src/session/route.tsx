@@ -20,6 +20,8 @@ import { findSessionTab, tabKey, tabServer } from "../shell/tabs/tabs"
 import { SessionProvider } from "./context"
 import { SessionLayout } from "./layout"
 import { useSessionLocation } from "./location"
+import { useMemoryImportsApproval } from "../buff/settings/memory/imports"
+import { useHarnessProjectOffer } from "../buff/harness-import/use-harness"
 import { registeredSlots } from "./registered"
 import type { SessionSlots } from "./slots"
 import type { Server, ServerConnection } from "../core/servers"
@@ -52,6 +54,10 @@ function SessionScreen(props: { conn: ServerConnection; sessionID: string; slots
     void server.data.session.pending.sync(props.sessionID).catch(() => undefined)
   }, [server, props.sessionID, pending, connected])
   const location = useSessionLocation({ server, sessionID: props.sessionID, enabled: !pending })
+  // Buff (#1137): files the project imports from outside it are asked about when it is opened.
+  useMemoryImportsApproval(server, pending ? undefined : location.directory)
+  // Buff (#1138): a project with a Claude Code or Codex setup is offered to bring it over, once.
+  useHarnessProjectOffer(server, pending ? undefined : location.directory)
   const workspace = pending || location.workspace
   if (missing) return <SessionNotFound conn={props.conn} sessionID={props.sessionID} />
   // The wrapper stays across the handoff, so the layout under it is not remounted.

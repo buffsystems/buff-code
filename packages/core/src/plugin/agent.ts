@@ -123,6 +123,8 @@ export const Plugin = define({
               { action: "read", resource: "*.env", effect: "ask" },
               { action: "read", resource: "*.env.*", effect: "ask" },
               { action: "read", resource: "*.env.example", effect: "allow" },
+              // Buff (#1137): заметки памяти он читает, но не меняет.
+              { action: "memory_read", resource: "*", effect: "allow" },
               { action: "subagent", resource: "*", effect: "deny" },
             ],
             [{ action: "external_directory", resource: "*", effect: "ask" }, ...externalDirectories],

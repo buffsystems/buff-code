@@ -42,7 +42,7 @@ import { BuffGoalBar } from "@/buff/goal/goal-bar"
 // Buff (#463): карточка плана в ленте регистрируется при загрузке.
 import "@opencode/session-ui/buff-plan"
 import { BuffTodo } from "@opencode/schema/buff-todo"
-import { BuffRevertedStrip, BuffTurnSummary, createRevertConfirm } from "@/buff/turn-summary"
+import { BuffRevertedStrip, BuffTurnMemory, BuffTurnSummary, createRevertConfirm } from "@/buff/turn-summary"
 import { retryInput } from "@/buff/retry-turn"
 import { BuffTurnFailure } from "@/buff/turn-failure"
 import { useBuffText } from "@/buff/i18n"
@@ -255,12 +255,15 @@ export function createActiveSessionRegion(input: {
         turnSummary: ({ userMessageID }) => (
           <Show when={!input.session.data.isChild() && input.session.identity.sessionID()}>
             {(sessionID) => (
-              <BuffTurnSummary
-                sessionID={sessionID()}
-                userMessageID={userMessageID}
-                onOpenFile={(path) => input.openChangedFile?.(path)}
-                onRevert={() => void revert.to(userMessageID)}
-              />
+              <>
+                <BuffTurnMemory messages={data.session.message.list(sessionID()) ?? []} userMessageID={userMessageID} />
+                <BuffTurnSummary
+                  sessionID={sessionID()}
+                  userMessageID={userMessageID}
+                  onOpenFile={(path) => input.openChangedFile?.(path)}
+                  onRevert={() => void revert.to(userMessageID)}
+                />
+              </>
             )}
           </Show>
         ),

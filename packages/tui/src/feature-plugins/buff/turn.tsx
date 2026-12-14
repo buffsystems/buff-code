@@ -1,5 +1,6 @@
 import { createMemo, createResource, Show } from "solid-js"
 import type { LocationRef } from "@opencode/client"
+import { BuffMemoryView } from "@opencode/schema/buff-memory-view"
 import { BuffTurn } from "@opencode/schema/buff-turn"
 import { BuffTurnFlow } from "@opencode/schema/buff-turn-flow"
 import { useClient } from "../../context/client"
@@ -47,6 +48,31 @@ export function TurnChanges(props: { sessionID: string; userMessageID: string | 
     (input) => client.api.session.diff({ ...input, context: 0 }).catch(() => []),
   )
   const line = createMemo(() => BuffTurnFlow.footer(files.latest ?? [], t, n))
+  return (
+    <Show when={line()}>
+      {(text) => (
+        <box paddingLeft={3}>
+          <text fg={theme.text.muted}>{text()}</text>
+        </box>
+      )}
+    </Show>
+  )
+}
+
+/** #1137, §8.7: одна тихая строка о памяти в ходе — сколько сохранено и сколько вспомнено. */
+export function TurnMemory(props: {
+  messages: readonly { readonly id: string; readonly type: string; readonly content?: readonly unknown[] }[]
+  userMessageID: string | undefined
+}) {
+  const theme = useTheme()
+  const line = createMemo(() =>
+    props.userMessageID
+      ? BuffMemoryView.turnLine(
+          BuffMemoryView.turnRecords(BuffMemoryView.turnMessages(props.messages, props.userMessageID)),
+          n,
+        )
+      : undefined,
+  )
   return (
     <Show when={line()}>
       {(text) => (

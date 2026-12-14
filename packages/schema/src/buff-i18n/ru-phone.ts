@@ -141,6 +141,7 @@ export const phone = {
   "Instructions are unavailable here": "Инструкции здесь недоступны",
   "Memory notes are unavailable here": "Заметки памяти здесь недоступны",
   "No such note": "Такой заметки нет",
+  "No such instruction file": "Такого файла инструкций нет",
   "No such part of the file": "Такой части файла нет",
   "Write the note.": "Напишите заметку.",
   // веб-клиент (#969): подключения

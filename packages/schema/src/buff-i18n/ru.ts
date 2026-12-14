@@ -13,8 +13,10 @@ import { consoleDialogs } from "./ru-console-dialogs.js"
 import { consoleSession } from "./ru-console-session.js"
 import { consoleMini } from "./ru-console-mini.js"
 import { extensions } from "./ru-extensions.js"
+import { memory } from "./ru-memory.js"
 import { phone } from "./ru-phone.js"
 import { chatImport } from "./ru-import.js"
+import { harnessImport } from "./ru-harness-import.js"
 import { share } from "./ru-share.js"
 import { subscription } from "./ru-subscription.js"
 import { invite } from "./ru-invite.js"
@@ -47,7 +49,9 @@ export const AREAS: Readonly<Record<string, Catalog>> = {
   invite,
   desktop,
   chatImport,
+  harnessImport,
   windowsTools,
+  memory,
 }
 
 export const RU: Catalog = Object.assign({}, ...Object.values(AREAS))

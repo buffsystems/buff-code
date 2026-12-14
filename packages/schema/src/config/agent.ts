@@ -19,4 +19,8 @@ export class Info extends Schema.Class<Info>("Config.Agent")({
   steps: PositiveInt.pipe(optional),
   disabled: Schema.Boolean.pipe(optional),
   permissions: Permission.Ruleset.pipe(optional),
+  memory: Schema.Literals(["user", "project", "local"]).pipe(optional).annotate({
+    description:
+      "The agent keeps a memory of its own: user (in the user's settings, in every project), project (inside the project, checked in), or local (for this project on this computer, not checked in)",
+  }),
 }) {}

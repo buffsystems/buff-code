@@ -1,9 +1,9 @@
 // Buff (#969): инструкции и память для веб-клиента. Инструкции — файлы AGENTS.md: личные (аккаунт)
-// и проекта; клиенту доступны только эти два места. Память — заметки в MEMORY.md рядом: их
+// и проекта; клиенту доступны только эти два места. Память — записи в каталогах памяти (#1137): их
 // сохраняет агент (`memory_save`), а человек видит списком, дописывает, правит, удаляет и
-// выключает — целиком, по области, или память аккаунта в одном проекте.
+// выключает — целиком, по области, или память аккаунта в одном проекте. Запись для клиента —
+// заметка, `text` — её описание. Хранит движок (`buff.memory`): здесь только команды клиента.
 import type { BuffMemory } from "@opencode/schema/buff-memory"
-import { BuffMemoryNotes } from "@opencode/schema/buff-memory-notes"
 import { rpc, str, type Kit, type Ops } from "./api-kit.js"
 import { phoneRefusal } from "./refusal.js"
 
@@ -13,6 +13,7 @@ interface Listed {
   files: BuffMemory.File[]
   notes?: { account: { path: string; enabled: boolean }; project?: { path: string; enabled: boolean } }
 }
+type Notes = { notes: BuffMemory.Note[]; over?: boolean }
 
 /** Команды памяти и то, что о памяти проекта говорит его страница (`project.get`). */
 export function memoryOps(kit: Kit): {
@@ -31,7 +32,8 @@ export function memoryOps(kit: Kit): {
   const list = (directory: string) => rpc<Listed>(kit, directory, "buff.memory", "list")
   const read = async (directory: string, path: string) =>
     (await rpc<{ text: string }>(kit, directory, "buff.memory", "read", { path }))?.text ?? ""
-  const write = (directory: string, path: string, text: string) => rpc(kit, directory, "buff.memory", "write", { path, text })
+  const write = (directory: string, path: string, text: string) =>
+    rpc(kit, directory, "buff.memory", "write", { path, text })
 
   // Файл инструкций области: личный — у пользователя, проекта — в его корне.
   const instructionsOf = async (scope: Scope, args: Record<string, unknown>) => {
@@ -45,35 +47,35 @@ export function memoryOps(kit: Kit): {
     text: file.exists ? await read(directory, file.path) : "",
     ...(file.exists && file.modified !== undefined ? { modified: file.modified } : {}),
   })
-  // Файл заметок области — и когда его ещё нет.
-  const notesOf = async (scope: Scope, args: Record<string, unknown>) => {
-    const directory = await directoryOf(scope, args)
+  // Записи памяти каталога: аккаунта и — в проекте — проекта.
+  const notesIn = (directory: string) =>
+    rpc<{ account: Notes; project?: Notes }>(kit, directory, "buff.memory", "notes")
+  // Оглавление области — и когда его ещё нет: его включают и выключают.
+  const notesFile = async (scope: Scope, directory: string) => {
     const file = (await list(directory)).notes?.[scope]
     if (!file) throw phoneRefusal("Memory notes are unavailable here")
-    const text = await read(directory, file.path)
-    return { directory, file, text, notes: BuffMemoryNotes.parse(text) }
+    return file
   }
-  const shownNotes = (notes: readonly BuffMemoryNotes.Note[], enabled: boolean) => ({
+  const shownNotes = (notes: Notes | undefined, enabled: boolean) => ({
     enabled,
-    notes: [...notes],
-    // Заметок больше, чем попадает в чат: клиент говорит об этом над списком.
-    ...(BuffMemoryNotes.over(notes, kit.machine.limits.memoryMaxChars) ? { over: true } : {}),
+    notes: [...(notes?.notes ?? [])],
+    // Записей больше, чем попадает в чат: клиент говорит об этом над списком.
+    ...(notes?.over ? { over: true } : {}),
   })
-  const change = async (
-    args: Record<string, unknown>,
-    apply: (notes: BuffMemoryNotes.Note[]) => BuffMemoryNotes.Note[] | undefined,
-  ) => {
-    const at = await notesOf(scopeOf(args), args)
-    const next = apply(at.notes)
-    if (!next) throw phoneRefusal("No such note")
-    await write(at.directory, at.file.path, BuffMemoryNotes.serialize(at.text, next))
-    return { notes: next }
+  // Перемена записи: ответ — записи области после неё.
+  const change = async (args: Record<string, unknown>, method: string, input: Record<string, unknown>) => {
+    const scope = scopeOf(args)
+    const directory = await directoryOf(scope, args)
+    await notesFile(scope, directory)
+    const done = await rpc<{ note?: BuffMemory.Note }>(kit, directory, "buff.memory", method, { scope, ...input })
+    if (!done?.note) throw phoneRefusal("No such note")
+    return { notes: (await notesIn(directory))[scope]?.notes ?? [] }
   }
   /** Состояние памяти проекта для его страницы. */
   const projectMemory = async (directory: string) => {
     const listed = await list(directory)
     const file = listed.notes?.project
-    const notes = file ? BuffMemoryNotes.parse(await read(directory, file.path)) : []
+    const notes = file ? (await notesIn(directory)).project : undefined
     const account = await rpc<{ on: boolean }>(kit, directory, "buff.memory", "useAccount", {})
     return { listed, notes, enabled: file?.enabled ?? true, useAccount: account?.on ?? true }
   }
@@ -86,7 +88,7 @@ export function memoryOps(kit: Kit): {
       memory: {
         enabled: memory.listed.enabled && memory.enabled,
         useAccount: memory.useAccount,
-        notes: memory.notes.length,
+        notes: memory.notes?.notes.length ?? 0,
       },
     }
   }
@@ -114,42 +116,31 @@ export function memoryOps(kit: Kit): {
         await rpc(kit, (await kit.home()).directory, "buff.memory", "enable", { enabled })
         return {}
       }
-      const at = await notesOf(scopeOf(args), args)
-      await rpc(kit, at.directory, "buff.memory", "enable", { path: at.file.path, enabled })
+      const scope = scopeOf(args)
+      const directory = await directoryOf(scope, args)
+      await rpc(kit, directory, "buff.memory", "enable", { path: (await notesFile(scope, directory)).path, enabled })
       return {}
     },
     "memory.list": async (args) => {
-      const account = await notesOf("account", args)
-      const listed = await list(account.directory)
+      const directory = (await kit.home()).directory
+      const [listed, account] = [await list(directory), await notesIn(directory)]
+      const file = await notesFile("account", directory)
       const project =
         typeof args.project === "string" && args.project
           ? await projectMemory((await kit.project(args.project)).canonical)
           : undefined
       return {
         enabled: listed.enabled,
-        account: shownNotes(account.notes, account.file.enabled),
+        account: shownNotes(account.account, file.enabled),
         ...(project
           ? { project: { ...shownNotes(project.notes, project.enabled), useAccount: project.useAccount } }
           : {}),
       }
     },
-    "memory.note.add": async (args) => {
-      const text = str(args, "text")
-      return change(args, (notes) =>
-        BuffMemoryNotes.add(notes, text, {
-          id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-          at: new Date().toISOString(),
-        }),
-      )
-    },
-    "memory.note.edit": async (args) => {
-      const [id, text] = [str(args, "id"), str(args, "text")]
-      return change(args, (notes) => BuffMemoryNotes.edit(notes, id, text))
-    },
-    "memory.note.remove": async (args) => {
-      const id = str(args, "id")
-      return change(args, (notes) => BuffMemoryNotes.remove(notes, id))
-    },
+    "memory.note.add": async (args) => change(args, "noteAdd", { text: str(args, "text") }),
+    // Правится описание; текст записи остаётся прежним.
+    "memory.note.edit": async (args) => change(args, "noteEdit", { id: str(args, "id"), text: str(args, "text") }),
+    "memory.note.remove": async (args) => change(args, "noteRemove", { id: str(args, "id") }),
     "memory.useAccount": async (args) => {
       const directory = (await kit.project(str(args, "project"))).canonical
       await rpc(kit, directory, "buff.memory", "useAccount", { on: args.on === true })

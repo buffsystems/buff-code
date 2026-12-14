@@ -9,8 +9,8 @@ import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { markOf } from "../chat-import/build.js"
 import { data, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
 
-/** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973), 5 — `session.export` в PDF и с работой агента (#1122). */
-export const API_LEVEL = 5
+/** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973), 5 — `session.export` в PDF и с работой агента (#1122), 6 — перенос настроек Claude Code и Codex `harness.*` (#1138). */
+export const API_LEVEL = 6
 /** Папка проектов в доме машины. */
 export const PROJECTS_DIR = "projects"
 
@@ -62,17 +62,20 @@ async function accountTiers(kit: Kit, directory: string): Promise<TierWords[] | 
   return list.length ? list : undefined
 }
 
+/** Пределы, как их прислал оператор (BUFF_CLOUD_LIMITS): только названные им, без своих значений движка. */
+export function sentLimits(env: Record<string, string | undefined>): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(env.BUFF_CLOUD_LIMITS || "{}")
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
 /** Машина по окружению: BUFF_CLOUD=1 — облачная; BUFF_CLOUD_LIMITS — JSON пределов от оператора;
  *  BUFF_CLOUD_TIERS — названия и подсказки уровней (#1052). */
 export function machineOf(env: Record<string, string | undefined>, home: string): Machine {
-  const sent = (() => {
-    try {
-      const parsed: unknown = JSON.parse(env.BUFF_CLOUD_LIMITS || "{}")
-      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {}
-    } catch {
-      return {}
-    }
-  })()
+  const sent = sentLimits(env)
   const tiers = tiersOf(env.BUFF_CLOUD_TIERS)
   return {
     home,

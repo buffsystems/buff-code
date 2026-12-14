@@ -211,6 +211,8 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     compaction,
     modelResolveHook: Effect.void,
     systemBaseline: "Initial context",
+    // Buff (#1137): what the instruction files and memory contribute; delivered in the first user message.
+    opening: undefined as string | undefined,
     systemRemoved: false,
     systemUnavailable: false,
     systemLoadHook: Effect.void,
@@ -362,7 +364,18 @@ const layer = Layer.unwrap(
     const instructionContext = Layer.mock(InstructionDiscovery.Service, {
       project: true,
       global: true,
-      load: () => Effect.succeed(Instructions.empty),
+      load: () =>
+        Effect.succeed(
+          state.opening === undefined
+            ? Instructions.empty
+            : Instructions.make({
+                key: Instructions.Key.make("test/opening"),
+                placement: "opening",
+                codec: Schema.toCodecJson(Schema.String),
+                read: Effect.sync(() => state.opening ?? Instructions.removed),
+                render: { initial: String, changed: (_previous, current) => `Files changed: ${current}` },
+              }),
+        ),
     })
     const skillInstructions = Layer.mock(SkillInstructions.Service, {
       load: (permissions) => {
@@ -1575,6 +1588,40 @@ describe("SessionRunnerLLM", () => {
       expect(s.requests).toHaveLength(before)
     },
   )
+
+  // Buff (#1137): the content of instruction files and of memory is not in the system prompt — it
+  // opens the first user message, the same bytes on every request, so the cached prefix survives.
+  scenario("delivers instruction files in the first user message and keeps that message stable", function* (s) {
+    s.opening = "<loaded-context>\nrules v1\n</loaded-context>"
+    yield* s.runPrompt("First")
+    s.opening = "<loaded-context>\nrules v2\n</loaded-context>"
+    const second = yield* s.runPrompt("Second")
+    yield* s.runPrompt("Third")
+
+    for (const request of s.requests) {
+      expect(request.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Initial context"])
+      expect(request.messages[0]?.content).toEqual([
+        Expected.text("<loaded-context>\nrules v1\n</loaded-context>"),
+        Expected.text("First"),
+      ])
+    }
+    // Byte stability, measured on what goes to the provider: the serialized first message of every
+    // request is one and the same string, and each request's messages extend the previous one's.
+    expect(new Set(s.requests.map((request) => JSON.stringify(request.messages[0]))).size).toBe(1)
+    expect(JSON.stringify(s.requests[2]?.messages.slice(0, s.requests[1]?.messages.length))).toBe(
+      JSON.stringify(s.requests[1]?.messages),
+    )
+    // The change mid-chat is a chronological update, as before.
+    expect(systemTexts(s.requests[1]!)).toEqual(["Files changed: <loaded-context>\nrules v2\n</loaded-context>"])
+
+    // A new baseline (a fork here; compaction advances the epoch the same way) opens with the newest files.
+    const forked = yield* s.session.fork({ sessionID, before: second.id })
+    yield* s.session.prompt({ sessionID: forked.id, text: "Forked", resume: false })
+    yield* s.session.resume(forked.id)
+    expect(s.requests.at(-1)?.messages[0]?.content[0]).toEqual(
+      Expected.text("<loaded-context>\nrules v2\n</loaded-context>"),
+    )
+  })
 
   scenario("seeds a fork with the parent's newest instruction values", function* (s) {
     yield* s.runPrompt("First")

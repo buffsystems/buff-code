@@ -56,6 +56,8 @@ const RUNNER_CUT = new Set([
   "buff.side",
   // #973: импорт переписок — работа человека в интерфейсе.
   "buff.chatImport",
+  // #1138: перенос настроек Claude Code и Codex — тоже работа человека в интерфейсе.
+  "buff.harnessImport",
   // #956: облачный поиск — согласие человека, а у раннера спросить некого; websearch он запрещает.
   "opencode.websearch.exa",
   "opencode.websearch.parallel",

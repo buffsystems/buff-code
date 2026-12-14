@@ -1,0 +1,180 @@
+{
+  "key": "codex:0f0e0d0c-0b0a-4909-8807-060504030201",
+  "title": "List the files here",
+  "info": {
+    "title": "List the files here",
+    "time": {
+      "created": "2025-05-20T08:00:00.000Z",
+      "updated": "2025-05-20T08:00:00.007Z",
+      "idle": "2025-05-20T08:00:00.007Z",
+      "viewed": "2025-05-20T08:00:00.007Z"
+    },
+    "location": {
+      "directory": "/home/dev"
+    },
+    "metadata": {
+      "buffHarnessImport": {
+        "source": "codex",
+        "key": "codex:0f0e0d0c-0b0a-4909-8807-060504030201"
+      }
+    }
+  },
+  "messages": [
+    {
+      "time": {
+        "created": "2025-05-20T08:00:00.000Z"
+      },
+      "text": "List the files here",
+      "type": "user"
+    },
+    {
+      "time": {
+        "created": "2025-05-20T08:00:00.001Z",
+        "completed": "2025-05-20T08:00:00.002Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "codex",
+        "providerID": "codex"
+      },
+      "content": [
+        {
+          "type": "reasoning",
+          "text": "**Listing** the directory.",
+          "time": {
+            "created": "2025-05-20T08:00:00.000Z",
+            "completed": "2025-05-20T08:00:00.000Z"
+          }
+        },
+        {
+          "type": "tool",
+          "id": "call_a",
+          "name": "shell",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "ls -la",
+              "workdir": "/work/tool",
+              "timeout": 10000
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "README.md\nsrc\n"
+              }
+            ]
+          },
+          "time": {
+            "created": "2025-05-20T08:00:00.000Z",
+            "completed": "2025-05-20T08:00:00.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2025-05-20T08:00:00.003Z",
+        "completed": "2025-05-20T08:00:00.004Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "codex",
+        "providerID": "codex"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "call_b",
+          "name": "shell",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "git log -1 --format=%s"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Initial commit"
+              }
+            ],
+            "metadata": {
+              "importedTool": "local_shell"
+            }
+          },
+          "time": {
+            "created": "2025-05-20T08:00:00.000Z",
+            "completed": "2025-05-20T08:00:00.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2025-05-20T08:00:00.005Z",
+        "completed": "2025-05-20T08:00:00.006Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "codex",
+        "providerID": "codex"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "ws_1",
+          "name": "websearch",
+          "state": {
+            "status": "completed",
+            "input": {
+              "query": "rust clap derive"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Searched the web: rust clap derive"
+              }
+            ],
+            "metadata": {
+              "importedTool": "web_search"
+            }
+          },
+          "time": {
+            "created": "2025-05-20T08:00:00.000Z",
+            "completed": "2025-05-20T08:00:00.000Z"
+          }
+        },
+        {
+          "type": "text",
+          "text": "There is a README and a src folder."
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2025-05-20T08:00:00.007Z"
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ],
+  "stats": {
+    "records": 12,
+    "messages": 4,
+    "tools": 3,
+    "images": 0,
+    "skipped": {
+      "state": 1,
+      "message/user-context": 2
+    },
+    "errors": 0,
+    "truncated": false,
+    "orphans": 0,
+    "unanswered": 0
+  }
+}

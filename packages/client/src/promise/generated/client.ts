@@ -2173,7 +2173,13 @@ export function make(options: ClientOptions) {
           {
             method: "PATCH",
             path: `/api/experimental/config`,
-            body: { shell: input?.["shell"], thinking: input?.["thinking"], context: input?.["context"] },
+            body: {
+              shell: input?.["shell"],
+              thinking: input?.["thinking"],
+              context: input?.["context"],
+              memory: input?.["memory"],
+              instruction_files: input?.["instruction_files"],
+            },
             successStatus: 204,
             declaredStatuses: [400, 401],
             empty: true,

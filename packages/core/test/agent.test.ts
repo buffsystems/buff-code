@@ -207,6 +207,15 @@ describe("Agent", () => {
       expect(Permission.evaluate("read", ".env.local", explore?.permissions ?? []).effect).toBe("ask")
       expect(Permission.evaluate("read", ".env.example", explore?.permissions ?? []).effect).toBe("allow")
       expect(Permission.evaluate("read", "src/index.ts", explore?.permissions ?? []).effect).toBe("allow")
+      // Buff (#1137): память он читает, но не меняет; помощник общего назначения — как основной агент.
+      expect(Permission.evaluate("memory_read", "*", explore?.permissions ?? []).effect).toBe("allow")
+      for (const tool of ["memory_save", "memory_update", "memory_forget"])
+        expect(Permission.evaluate(tool, "*", explore?.permissions ?? []).effect).toBe("deny")
+      const general = yield* agent.get(Agent.ID.make("general"))
+      for (const tool of ["memory_save", "memory_update", "memory_forget", "memory_read"])
+        expect(Permission.evaluate(tool, "*", general?.permissions ?? []).effect).toBe(
+          Permission.evaluate("memory_save", "*", permissions).effect,
+        )
       for (const item of agents) {
         expect(item.permissions.some((rule) => rule.action === "bash" && rule.effect !== "deny")).toBe(false)
       }

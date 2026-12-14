@@ -2,19 +2,21 @@ import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
 import { BuffChatImport } from "@opencode/schema/buff-chat-import"
 import { failureMessage } from "@opencode/schema/buff-failure"
+import { createHarnessImport } from "./harness-import"
 import { importFlow, titleOf, type ImportUi } from "./import-flow"
 import { t } from "./locale"
 
 /**
  * Импорт переписок в консоли (#973): /import — архив выгрузки ChatGPT, Claude, DeepSeek или Grok
  * по пути на этой машине, как получить выгрузку, импорты и их удаление, память старого сервиса.
- * Работу ведёт служба импорта (rpc `buff.chatImport`), как и для окна и телефона.
+ * Работу ведёт служба импорта (rpc `buff.chatImport`), как и для окна и телефона. Там же — перенос
+ * настроек Claude Code и Codex (#1138): то же предложение, что при первом запуске.
  */
 
 /** Как часто спрашивать об идущем импорте. */
 const FOLLOW_MS = 2000
 
-function Commands(props: { context: Context }) {
+function Commands(props: { context: Context; harness: () => Promise<unknown> }) {
   const { context } = props
   const rpc = context.client.rpc(BuffChatImport.Rpc)
   const at = () => ({ location: context.location })
@@ -64,6 +66,7 @@ function Commands(props: { context: Context }) {
       t,
     )
     if (!action) return
+    if (action.type === "harness") return void props.harness()
     if (action.type === "start") {
       const rec = await rpc.start({ path: action.path }, at())
       say(t("The import started: {file}", { file: rec.file }), "info")
@@ -96,7 +99,18 @@ function Commands(props: { context: Context }) {
 export default Plugin.define({
   id: "buff.import",
   setup(context) {
+    const harness = createHarnessImport(context)
     // Слой команд работает только в компоненте, отрисованном в слоте приложения.
-    context.ui.slot({ append: "app", render: () => <Commands context={context} /> })
+    context.ui.slot({ append: "app", render: () => <Commands context={context} harness={harness.find} /> })
+    context.ui.slot({ append: "app", render: () => <harness.Watch /> })
+    context.ui.slot({ append: "session.composer.top", render: () => <harness.Progress /> })
+    context.ui.slot({
+      prepend: "home.footer",
+      render: () => (
+        <box paddingLeft={2}>
+          <harness.Progress />
+        </box>
+      ),
+    })
   },
 })

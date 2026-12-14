@@ -1,0 +1,184 @@
+{
+  "key": "claude:claude-old",
+  "title": "Fix the login redirect",
+  "cwd": "/srv/app",
+  "info": {
+    "title": "Fix the login redirect",
+    "time": {
+      "created": "2025-08-01T09:00:00.000Z",
+      "updated": "2025-08-01T09:31:05.002Z",
+      "idle": "2025-08-01T09:31:05.002Z",
+      "viewed": "2025-08-01T09:31:05.002Z"
+    },
+    "location": {
+      "directory": "/srv/app"
+    },
+    "metadata": {
+      "buffHarnessImport": {
+        "source": "claude",
+        "key": "claude:claude-old"
+      }
+    }
+  },
+  "messages": [
+    {
+      "time": {
+        "created": "2025-08-01T09:00:00.000Z"
+      },
+      "text": "Login redirects to a blank page",
+      "type": "user"
+    },
+    {
+      "time": {
+        "created": "2025-08-01T09:00:05.000Z",
+        "completed": "2025-08-01T09:00:10.000Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-sonnet-4",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Checking the router."
+        },
+        {
+          "type": "tool",
+          "id": "t1",
+          "name": "subagent",
+          "state": {
+            "status": "completed",
+            "input": {
+              "agent": "general-purpose",
+              "description": "Find router",
+              "prompt": "Where is the login route?"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "src/routes/login.ts"
+              }
+            ],
+            "metadata": {
+              "importedTool": "Task"
+            }
+          },
+          "time": {
+            "created": "2025-08-01T09:00:05.000Z",
+            "completed": "2025-08-01T09:00:10.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2025-08-01T09:00:12.000Z",
+        "completed": "2025-08-01T09:00:13.000Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-sonnet-4",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "t2",
+          "name": "MultiEdit",
+          "state": {
+            "status": "completed",
+            "input": {
+              "file_path": "/srv/app/src/routes/login.ts",
+              "edits": [
+                {
+                  "old_string": "a",
+                  "new_string": "b"
+                }
+              ]
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "(no output)"
+              }
+            ]
+          },
+          "time": {
+            "created": "2025-08-01T09:00:12.000Z",
+            "completed": "2025-08-01T09:00:13.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "type": "compaction",
+      "time": {
+        "created": "2025-08-01T09:30:01.000Z"
+      },
+      "status": "completed",
+      "reason": "auto",
+      "summary": "This session is being continued from a previous conversation. Summary: login route fixed.",
+      "recent": ""
+    },
+    {
+      "time": {
+        "created": "2025-08-01T09:30:01.001Z"
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    },
+    {
+      "time": {
+        "created": "2025-08-01T09:31:00.000Z"
+      },
+      "text": "Thanks, now add a test",
+      "type": "user"
+    },
+    {
+      "time": {
+        "created": "2025-08-01T09:31:05.000Z",
+        "completed": "2025-08-01T09:31:05.001Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "claude-sonnet-4",
+        "providerID": "claude-code"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Added a test in test/login.test.ts."
+        }
+      ],
+      "finish": "stop"
+    },
+    {
+      "time": {
+        "created": "2025-08-01T09:31:05.002Z"
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ],
+  "stats": {
+    "records": 12,
+    "messages": 6,
+    "tools": 2,
+    "images": 0,
+    "skipped": {
+      "progress": 1,
+      "sidechain": 1
+    },
+    "errors": 0,
+    "truncated": false,
+    "orphans": 0,
+    "unanswered": 0,
+    "version": "1.0.98"
+  }
+}

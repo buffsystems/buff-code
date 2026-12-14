@@ -100,7 +100,7 @@ import { collapseShellOutput, collapseToolOutput } from "../../util/collapse-too
 import { Keymap, type KeymapCommand } from "../../context/keymap"
 import { usePathFormatter } from "../../context/path-format"
 import { useLocation } from "../../context/location"
-import { confirmRevert, TurnChanges, turnUserMessageID } from "../../feature-plugins/buff/turn"
+import { confirmRevert, TurnChanges, TurnMemory, turnUserMessageID } from "../../feature-plugins/buff/turn"
 import { Slot } from "../../plugin/render"
 import { usePlugin } from "../../plugin/context"
 import {
@@ -2050,8 +2050,9 @@ function AssistantFooter(props: { message: SessionMessageAssistant }) {
           </Show>
         </text>
       </box>
-      {/* Buff (#449): что ход изменил. */}
+      {/* Buff (#449, #1137): что ход сделал с памятью и что изменил. */}
       <Show when={props.message.time.completed !== undefined && !props.message.retry}>
+        <TurnMemory messages={messages()} userMessageID={turnUserMessageID(messages(), props.message.id)} />
         <TurnChanges sessionID={ctx.sessionID} userMessageID={turnUserMessageID(messages(), props.message.id)} />
       </Show>
     </>

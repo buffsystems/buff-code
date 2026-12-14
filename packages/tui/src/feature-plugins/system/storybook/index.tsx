@@ -7,6 +7,13 @@ import { sessionTabsStory } from "./session-tabs"
 import { sessionLocationMissingStory } from "./session-location-missing"
 import { oneCellSpinnerStory } from "./one-cell-spinner"
 import { contextLimitDialogStory } from "./context-limit-dialog"
+import {
+  harnessOfferPartialStory,
+  harnessOfferStory,
+  harnessProgressStory,
+  harnessProjectOfferStory,
+  harnessResultStory,
+} from "./harness-import"
 
 /**
  * A story is a full-screen, fixture-driven simulation of a real production component. Stories own
@@ -24,6 +31,11 @@ const stories: Story[] = [
   sessionLocationMissingStory,
   oneCellSpinnerStory,
   contextLimitDialogStory,
+  harnessOfferStory,
+  harnessOfferPartialStory,
+  harnessProjectOfferStory,
+  harnessProgressStory,
+  harnessResultStory,
 ]
 
 function Commands(props: { context: Plugin.Context }) {

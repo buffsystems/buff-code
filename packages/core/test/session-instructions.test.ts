@@ -19,6 +19,9 @@ import { Project } from "@opencode/core/project"
 import { Provider } from "@opencode/core/provider"
 import { ReadTool } from "@opencode/core/tool/plugin/read"
 import { ReadToolFileSystem } from "@opencode/core/tool/read-filesystem"
+import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
+import { InstructionExtras } from "@opencode/core/instructions/extras"
+import { InstructionFiles } from "@opencode/core/instructions/files"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionInstructions } from "@opencode/core/session/instructions"
@@ -70,6 +73,7 @@ const testLayer = AppNodeBuilder.build(
     Tool.node,
     PluginHooks.node,
     SessionInstructions.node,
+    InstructionDiscovery.node,
     Global.node,
     Image.node,
   ]),
@@ -118,6 +122,191 @@ const seedSynthetic = (sessionID: Session.ID, paths: string[]) =>
   })
 
 describe("SessionInstructions", () => {
+  // Buff (#1137): a rule with `paths` arrives when the agent touches a file its patterns name.
+  it.live("near: a rule with paths loads on a matching file, without its header, once", () =>
+    Effect.gen(function* () {
+      const location = yield* Location.Service
+      const dir = location.directory
+      const rule = path.resolve(dir, ".buff", "rules", "web.md")
+      yield* mkdir(path.dirname(rule))
+      yield* mkdir(path.resolve(dir, "web"))
+      yield* writeAgents(rule, "---\npaths:\n  - web/**/*.{ts,tsx}\n---\nweb rule\n@extra.md")
+      yield* writeAgents(path.resolve(dir, ".buff", "rules", "extra.md"), "---\npaths: never/**\n---\nextra")
+      // The policy the discovery plugin publishes at a start: the rules that wait for a file.
+      const discovery = yield* InstructionDiscovery.Service
+      const found = yield* Effect.promise(() =>
+        InstructionExtras.rules({
+          settings: InstructionFiles.settings([]),
+          config: undefined,
+          home: dir,
+          project: dir,
+        }),
+      )
+      yield* discovery.transform((editor) =>
+        editor.policy({
+          settings: InstructionFiles.settings([]),
+          ours: false,
+          within: [dir],
+          project: dir,
+          home: dir,
+          rules: found.conditional,
+        }),
+      )
+      yield* discovery.reload()
+
+      const session = yield* Session.Service
+      const instructions = yield* SessionInstructions.Service
+      const sessionID = (yield* session.create({ location: Location.Ref.make({ directory: dir }) })).id
+      yield* instructions.near({ sessionID, path: path.resolve(dir, "api.py") })
+      expect(yield* synthetics(sessionID)).toHaveLength(0)
+
+      yield* instructions.near({ sessionID, path: path.resolve(dir, "web", "app.tsx") })
+      yield* instructions.near({ sessionID, path: path.resolve(dir, "web", "other.ts") })
+      const injected = yield* synthetics(sessionID)
+      expect(injected).toHaveLength(1)
+      // What the rule imports follows it (here: another rule file, taken as a plain file).
+      expect(injected[0]!.text).toBe(
+        `Instructions from: ${rule}\nweb rule\n@extra.md\n\nInstructions from: ${path.resolve(dir, ".buff", "rules", "extra.md")}\n---\npaths: never/**\n---\nextra`,
+      )
+    }),
+  )
+
+  // Buff (#1137, T30b): a rule with `paths` is loaded on demand, so the on-demand limit cuts it too.
+  it.live("near: a rule with paths larger than the on-demand limit is cut, with the way to read the rest", () =>
+    Effect.gen(function* () {
+      const location = yield* Location.Service
+      const dir = location.directory
+      const rule = path.resolve(dir, ".buff", "rules", "big.md")
+      yield* mkdir(path.dirname(rule))
+      yield* mkdir(path.resolve(dir, "web"))
+      const body = "rule line\n".repeat(20_000)
+      yield* writeAgents(rule, `---\npaths: web/**\n---\n${body}`)
+      const discovery = yield* InstructionDiscovery.Service
+      const settings = InstructionFiles.settings([])
+      const found = yield* Effect.promise(() =>
+        InstructionExtras.rules({ settings, config: undefined, home: dir, project: dir }),
+      )
+      yield* discovery.transform((editor) =>
+        editor.policy({ settings, ours: false, within: [dir], project: dir, home: dir, rules: found.conditional }),
+      )
+      yield* discovery.reload()
+
+      const session = yield* Session.Service
+      const instructions = yield* SessionInstructions.Service
+      const sessionID = (yield* session.create({ location: Location.Ref.make({ directory: dir }) })).id
+      yield* instructions.near({ sessionID, path: path.resolve(dir, "web", "app.ts") })
+      const [loaded] = yield* synthetics(sessionID)
+      expect(loaded!.text.startsWith(`Instructions from: ${rule}\nrule line\n`)).toBe(true)
+      expect(loaded!.text).toEndWith(
+        `\n\n[Only the start of ${rule} is shown: 40000 of its ${body.length} characters. The rest is not in this chat — read the file with the read tool before relying on instructions from it.]`,
+      )
+      expect(loaded!.text.length).toBeLessThan(40_400)
+    }),
+  )
+
+  // Buff (#1138): a nested CLAUDE.md comes when the model works in its folder; next to a file of ours
+  // it comes through the import the Claude Code import writes into .buff/AGENTS.md — no approval asked.
+  it.live("near: a nested CLAUDE.md is loaded on demand, and through .buff/AGENTS.md next to AGENTS.md", () =>
+    Effect.gen(function* () {
+      const location = yield* Location.Service
+      const dir = location.directory
+      const etl = path.resolve(dir, "etl")
+      const billing = path.resolve(dir, "billing")
+      yield* mkdir(etl)
+      yield* mkdir(path.resolve(billing, ".buff"))
+      yield* writeAgents(path.resolve(etl, "CLAUDE.md"), "etl-claude")
+      yield* writeAgents(path.resolve(billing, "AGENTS.md"), "billing-team")
+      yield* writeAgents(path.resolve(billing, "CLAUDE.md"), "billing-claude")
+      const session = yield* Session.Service
+      const instructions = yield* SessionInstructions.Service
+      const sessionID = (yield* session.create({ location: Location.Ref.make({ directory: dir }) })).id
+
+      yield* instructions.near({ sessionID, path: path.resolve(etl, "load.ts") })
+      expect((yield* synthetics(sessionID)).map((item) => item.text)).toEqual([
+        `Instructions from: ${path.resolve(etl, "CLAUDE.md")}\netl-claude`,
+      ])
+
+      // AGENTS.md hides CLAUDE.md beside it; the import brings it back.
+      yield* instructions.near({ sessionID, path: path.resolve(billing, "a.ts") })
+      expect((yield* synthetics(sessionID))[1]!.text).not.toContain("billing-claude")
+      yield* writeAgents(path.resolve(billing, ".buff", "AGENTS.md"), "@../CLAUDE.md\n")
+      const other = (yield* session.create({ location: Location.Ref.make({ directory: dir }) })).id
+      yield* instructions.near({ sessionID: other, path: path.resolve(billing, "b.ts") })
+      const text = (yield* synthetics(other)).map((item) => item.text).join("\n")
+      expect(text).toContain("billing-team")
+      expect(text).toContain("billing-claude")
+    }),
+  )
+
+  // Buff (#1137, T57g): a source that is switched off stays off for files loaded on demand.
+  it.live("near: with the local source switched off the private file of a directory is not loaded", () =>
+    Effect.gen(function* () {
+      const location = yield* Location.Service
+      const dir = location.directory
+      const api = path.resolve(dir, "api")
+      yield* mkdir(api)
+      yield* writeAgents(path.resolve(api, "AGENTS.md"), "api-instructions")
+      yield* writeAgents(path.resolve(api, "AGENTS.local.md"), "api-mine")
+      const discovery = yield* InstructionDiscovery.Service
+      const settings = InstructionFiles.settings([{ sources: ["user", "project"] }])
+      yield* discovery.transform((editor) =>
+        editor.policy({ settings, ours: true, within: [dir], project: dir, home: dir, rules: [] }),
+      )
+      yield* discovery.reload()
+      const session = yield* Session.Service
+      const instructions = yield* SessionInstructions.Service
+      const sessionID = (yield* session.create({ location: Location.Ref.make({ directory: dir }) })).id
+      yield* instructions.near({ sessionID, path: path.resolve(api, "file.ts") })
+      expect((yield* synthetics(sessionID)).map((item) => item.text)).toEqual([
+        `Instructions from: ${path.resolve(api, "AGENTS.md")}\napi-instructions`,
+      ])
+    }),
+  )
+
+  // Buff (#1137): a write, an edit or a shell read is a touch too — `near` is what they all call.
+  it.live("near: loads the directory's files top-down, the private one after the project's, and cuts a huge one", () =>
+    Effect.gen(function* () {
+      const location = yield* Location.Service
+      const dir = location.directory
+      const api = path.resolve(dir, "api")
+      const tests = path.resolve(api, "tests")
+      yield* mkdir(tests)
+      yield* writeAgents(path.resolve(dir, "AGENTS.md"), "root-instructions")
+      yield* writeAgents(path.resolve(api, "AGENTS.md"), "<!-- maintainers -->\napi-instructions")
+      yield* writeAgents(path.resolve(api, "AGENTS.local.md"), "api-mine")
+      // A file of ours is next to it, so the other client's name is not read (fallback).
+      yield* writeAgents(path.resolve(api, "CLAUDE.md"), "other-client")
+      yield* writeAgents(path.resolve(tests, "AGENTS.md"), "line\n".repeat(10_000))
+      yield* writeAgents(path.resolve(tests, "CLAUDE.local.md"), "other-client-private")
+
+      const session = yield* Session.Service
+      const instructions = yield* SessionInstructions.Service
+      const sessionID = (yield* session.create({ location: Location.Ref.make({ directory: dir }) })).id
+      yield* instructions.near({ sessionID, path: path.resolve(api, "new-file.ts") })
+
+      const first = yield* synthetics(sessionID)
+      expect(first).toHaveLength(1)
+      expect(first[0]!.text).toBe(
+        `Instructions from: ${path.resolve(api, "AGENTS.md")}\napi-instructions\n\nInstructions from: ${path.resolve(api, "AGENTS.local.md")}\napi-mine`,
+      )
+
+      // Deeper: only what is new, cut at the limit with the way to read the rest.
+      yield* instructions.near({ sessionID, path: tests, directory: true })
+      const second = (yield* synthetics(sessionID))[1]!
+      expect(second.text.startsWith(`Instructions from: ${path.resolve(tests, "AGENTS.md")}\nline\n`)).toBe(true)
+      expect(second.text).toEndWith(
+        `\n\n[Only the start of ${path.resolve(tests, "AGENTS.md")} is shown: 40000 of its 50000 characters. The rest is not in this chat — read the file with the read tool before relying on instructions from it.]`,
+      )
+      expect(second.text.length).toBeLessThan(40_400)
+      expect(second.text).not.toContain("other-client")
+
+      // Outside the Location nothing is loaded; the same place twice loads nothing new.
+      yield* instructions.near({ sessionID, path: path.resolve(dir, "..", "elsewhere.ts") })
+      yield* instructions.near({ sessionID, path: path.resolve(api, "other.ts") })
+      expect(yield* synthetics(sessionID)).toHaveLength(2)
+    }),
+  )
+
   it.live("injects AGENTS.md files above a read, excludes the Location root, and dedups across reads", () =>
     Effect.gen(function* () {
       const location = yield* Location.Service
@@ -146,13 +335,14 @@ describe("SessionInstructions", () => {
       const firstInjected = yield* synthetics(sessionID)
       expect(firstInjected).toHaveLength(1)
       expect(firstInjected[0]!.text).toBe(
-        `Instructions from: ${deepPath}\ndeep-instructions\n\nInstructions from: ${subPath}\nsub-instructions`,
+        // Buff (#1137): from the upper directory down — the nearest file is read last.
+        `Instructions from: ${subPath}\nsub-instructions\n\nInstructions from: ${deepPath}\ndeep-instructions`,
       )
       expect(firstInjected[0]!.description).toBe(
-        `Loaded ${path.relative(dir, deepPath)}, ${path.relative(dir, subPath)}`,
+        `Loaded ${path.relative(dir, subPath)}, ${path.relative(dir, deepPath)}`,
       )
       // The synthetic's metadata carries the durable dedup ledger.
-      expect(firstInjected[0]!.metadata).toEqual({ instruction: { paths: [deepPath, subPath] } })
+      expect(firstInjected[0]!.metadata).toEqual({ instruction: { paths: [subPath, deepPath] } })
       expect(firstInjected[0]!.text).not.toContain("root-instructions")
 
       // A sibling read under sub/other discovers only the new AGENTS.md; sub is already

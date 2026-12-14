@@ -27,6 +27,7 @@ import { SessionErrorFallback } from "./route-error"
 import { createSessionResolution } from "./session-resolution"
 import { SessionScreen } from "./screen"
 import { PreparingComposer } from "./preparing-composer"
+import { createMemoryImportsApproval } from "@/buff/memory/imports"
 
 export function TargetSessionRouteContent() {
   const params = useParams<{ serverKey: string; id: string }>()
@@ -34,6 +35,8 @@ export function TargetSessionRouteContent() {
   const server = useServer()
   const tabs = useTabs()
   const directory = createMemo(() => data.session.get(params.id)?.location.directory)
+  // Buff (#1137): files the project imports from outside it are asked about when it is opened.
+  createMemoryImportsApproval(directory)
 
   return (
     <>

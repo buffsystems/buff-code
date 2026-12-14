@@ -28,9 +28,9 @@ describe("what a row says", () => {
     expect(BuffMemory.note(file, true, now, ru)).toBe("изменён 1 мин назад")
   })
 
-  test("a file that is not there yet", () => {
+  test("a file that is not there yet: opening it creates it", () => {
     expect(BuffMemory.note({ ...file, exists: false, modified: undefined }, true, now, ru)).toBe(
-      "Файла ещё нет — он появится, когда вы запишете в него первую заметку.",
+      "Файла ещё нет — он появится, когда вы его откроете.",
     )
   })
 

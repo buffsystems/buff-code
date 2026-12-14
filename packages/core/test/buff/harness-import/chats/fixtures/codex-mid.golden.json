@@ -1,0 +1,132 @@
+{
+  "key": "codex:5a5a5a5a-6b6b-4c7c-8d8d-9e9e9e9e9e9e",
+  "title": "Version bump",
+  "cwd": "/work/site",
+  "info": {
+    "title": "Version bump",
+    "time": {
+      "created": "2025-09-14T16:00:00.000Z",
+      "updated": "2025-09-14T16:00:06.002Z",
+      "idle": "2025-09-14T16:00:06.002Z",
+      "viewed": "2025-09-14T16:00:06.002Z"
+    },
+    "location": {
+      "directory": "/work/site"
+    },
+    "metadata": {
+      "buffHarnessImport": {
+        "source": "codex",
+        "key": "codex:5a5a5a5a-6b6b-4c7c-8d8d-9e9e9e9e9e9e"
+      }
+    }
+  },
+  "messages": [
+    {
+      "time": {
+        "created": "2025-09-14T16:00:02.000Z"
+      },
+      "text": "Bump the version to 2.0",
+      "type": "user"
+    },
+    {
+      "time": {
+        "created": "2025-09-14T16:00:03.000Z",
+        "completed": "2025-09-14T16:00:05.000Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "gpt-5-codex",
+        "providerID": "codex"
+      },
+      "content": [
+        {
+          "type": "reasoning",
+          "text": "Need to edit package.json.",
+          "time": {
+            "created": "2025-09-14T16:00:03.000Z",
+            "completed": "2025-09-14T16:00:03.000Z"
+          }
+        },
+        {
+          "type": "tool",
+          "id": "call_p",
+          "name": "patch",
+          "state": {
+            "status": "completed",
+            "input": {
+              "patchText": "*** Begin Patch\n*** Update File: package.json\n@@\n-  \"version\": \"1.0.0\",\n+  \"version\": \"2.0.0\",\n*** End Patch\n"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Success. Updated the following files:\nM package.json\n"
+              }
+            ],
+            "metadata": {
+              "files": [
+                {
+                  "file": "package.json",
+                  "patch": "--- a/package.json\n+++ b/package.json\n@@ -1,1 +1,1 @@\n-  \"version\": \"1.0.0\",\n+  \"version\": \"2.0.0\",\n",
+                  "additions": 1,
+                  "deletions": 1,
+                  "status": "modified"
+                }
+              ],
+              "importedTool": "apply_patch"
+            }
+          },
+          "time": {
+            "created": "2025-09-14T16:00:04.000Z",
+            "completed": "2025-09-14T16:00:05.000Z"
+          }
+        }
+      ],
+      "finish": "tool-calls"
+    },
+    {
+      "time": {
+        "created": "2025-09-14T16:00:06.000Z",
+        "completed": "2025-09-14T16:00:06.001Z"
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "gpt-5-codex",
+        "providerID": "codex"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Version bumped to 2.0.0."
+        }
+      ],
+      "finish": "stop"
+    },
+    {
+      "time": {
+        "created": "2025-09-14T16:00:06.002Z"
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ],
+  "stats": {
+    "records": 12,
+    "messages": 3,
+    "tools": 1,
+    "images": 0,
+    "skipped": {
+      "message/user-context": 1,
+      "event_msg/user_message": 1,
+      "event_msg/agent_message": 1,
+      "event_msg/token_count": 1,
+      "future_kind": 1
+    },
+    "errors": 0,
+    "truncated": false,
+    "orphans": 0,
+    "unanswered": 0,
+    "version": "0.36.0"
+  }
+}
