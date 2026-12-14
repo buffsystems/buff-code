@@ -4,6 +4,7 @@ import { Session } from "@opencode/schema/session"
 import { OpenAIResponses } from "@opencode/ai/protocols/openai-responses"
 import { describe, expect } from "bun:test"
 import { ConfigProvider, DateTime, Effect, Layer } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
 import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
 import { Location } from "@opencode/core/location"
@@ -20,6 +21,7 @@ import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { SessionModelTransport } from "@opencode/core/session/model-transport"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { testEffect } from "../lib/effect"
+import { drain } from "../lib/clock"
 import { PluginTestLayer } from "./fixture"
 import { tempGlobalLayer } from "../fixture/global"
 import { imagePassthrough } from "../lib/image"
@@ -27,11 +29,61 @@ import { textAttachmentDefault } from "../lib/text-attachment"
 
 const it = testEffect(PluginTestLayer)
 
+// The subscription server's own model list; `undefined` = the server does not answer.
+const remote = { body: undefined as unknown, requests: [] as HttpClientRequest.HttpClientRequest[] }
+const http = HttpClient.make((request) =>
+  Effect.sync(() => {
+    remote.requests.push(request)
+    return HttpClientResponse.fromWeb(
+      request,
+      remote.body === undefined ? new Response("down", { status: 503 }) : Response.json(remote.body),
+    )
+  }),
+)
+
 const addPlugin = Effect.fn(function* () {
   const plugin = yield* Plugin.Service
   const host = yield* PluginHost.make(plugin)
-  yield* OpenAIPlugin.effect(host)
+  yield* OpenAIPlugin.effect(host).pipe(Effect.provideService(HttpClient.HttpClient, http))
 })
+
+const chatgpt = Effect.fn(function* () {
+  const credentials = yield* Credential.Service
+  yield* credentials.create({
+    integrationID: Integration.ID.make("openai"),
+    value: Credential.OAuth.make({
+      type: "oauth",
+      methodID: Integration.MethodID.make("chatgpt-browser"),
+      access: "chatgpt-token",
+      refresh: "refresh",
+      expires: Date.now() + 60_000,
+      metadata: { accountID: "acct_123" },
+    }),
+  })
+})
+
+const LISTED = {
+  models: [
+    {
+      slug: "gpt-6.2-sol",
+      display_name: "GPT-6.2-Sol",
+      visibility: "list",
+      context_window: 500_000,
+      default_reasoning_level: "low",
+      supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }],
+      input_modalities: ["text", "image"],
+    },
+    {
+      slug: "gpt-5.6-sol",
+      display_name: "GPT-5.6-Sol",
+      visibility: "list",
+      context_window: 272_000,
+      supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }],
+      additional_speed_tiers: [],
+    },
+    { slug: "codex-auto-review", display_name: "Codex Auto Review", visibility: "hide", context_window: 272_000 },
+  ],
+}
 
 const addGithubCopilotPlugin = Effect.fn(function* () {
   const plugin = yield* Plugin.Service
@@ -85,6 +137,8 @@ describe("OpenAIPlugin", () => {
 
   it.effect("filters the OpenAI catalog to codex-eligible models under a ChatGPT connection", () =>
     Effect.gen(function* () {
+      // The subscription server does not answer here: the catalogue rule is what is left.
+      remote.body = undefined
       const catalog = yield* Provider.Service
       const models = yield* Model.Service
       const credentials = yield* Credential.Service
@@ -178,6 +232,64 @@ describe("OpenAIPlugin", () => {
       expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5"))).enabled).toBe(false)
       expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.04-astra"))).enabled).toBe(false)
       expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-4.99"))).enabled).toBe(false)
+    }),
+  )
+
+  it.effect("takes the ChatGPT model list from the subscription server (#1142)", () =>
+    Effect.gen(function* () {
+      remote.body = LISTED
+      remote.requests = []
+      const catalog = yield* Provider.Service
+      const models = yield* Model.Service
+      yield* catalog.transform((catalog) => {
+        catalog.update(Provider.ID.openai, (draft) => {
+          draft.package = "@opencode/ai/providers/openai"
+        })
+        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.6-sol"), (model) => {
+          model.name = "Snapshot Sol"
+          model.limit = { context: 1_050_000, input: 922_000, output: 128_000 }
+          model.variants = ["none", "low", "medium", "high"].map((id) => ({ id: Model.VariantID.make(id) }))
+        })
+        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.6-sol-fast"), (model) => {
+          model.modelID = Model.ID.make("gpt-5.6-sol")
+          model.body = { service_tier: "priority" }
+        })
+        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-6-astra"), (model) => {
+          model.limit = { context: 1_050_000, input: 922_000, output: 128_000 }
+        })
+      })
+      yield* chatgpt()
+      yield* addPlugin()
+      yield* drain
+
+      expect(remote.requests[0]?.method).toBe("GET")
+      expect(remote.requests[0]?.url).toBe("https://chatgpt.com/backend-api/codex/models")
+      expect(remote.requests[0]?.headers).toMatchObject({
+        authorization: "Bearer chatgpt-token",
+        "chatgpt-account-id": "acct_123",
+        originator: "opencode",
+      })
+      // A model the bundled catalogue has never heard of arrives whole from the server.
+      const fresh = required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-6.2-sol")))
+      expect(fresh).toMatchObject({
+        name: "GPT-6.2-Sol",
+        enabled: true,
+        cost: [],
+        capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
+        limit: { context: 628_000, input: 500_000, output: 128_000 },
+      })
+      expect(fresh.variants.map((variant) => String(variant.id))).toEqual(["low", "medium", "high"])
+      // A model both know keeps its catalogue entry and takes the server's window.
+      const known = required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.6-sol")))
+      expect(known).toMatchObject({ enabled: true, limit: { context: 400_000, input: 272_000, output: 128_000 } })
+      // …and only the thinking levels the server names for it.
+      expect(known.variants.map((variant) => String(variant.id))).toEqual(["low", "high"])
+      // Its faster copy is offered only where the server names that speed for the account.
+      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.6-sol-fast"))).enabled).toBe(false)
+      // What the server does not list for this account is not offered, whatever the catalogue says.
+      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-6-astra"))).enabled).toBe(false)
+      // A model the server hides is not offered either.
+      expect((yield* models.get(Provider.ID.openai, Model.ID.make("codex-auto-review")))?.enabled ?? false).toBe(false)
     }),
   )
 

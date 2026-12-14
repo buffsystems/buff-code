@@ -1,13 +1,16 @@
 import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
 import { define } from "@opencode/plugin/effect/plugin"
-import { Deferred, Effect, Option, Schema, Semaphore, Stream } from "effect"
+import { Deferred, Effect, Option, Schedule, Schema, Semaphore, Stream } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
 import type { Server } from "node:http"
 import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
 import { Bus } from "../../bus.js"
 import { Integration } from "../../integration.js"
+import { Model } from "../../model.js"
 import { OauthCallbackPage } from "../../oauth/page.js"
 import { Provider } from "../../provider.js"
+import { Variant } from "../../variant.js"
 import type { PluginInternal } from "../internal.js"
 
 const clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
@@ -23,6 +26,49 @@ const headlessMethodID = Integration.MethodID.make("chatgpt-headless")
 // ChatGPT accounts lost gpt-5.4 and gpt-5.4-mini in Codex on 2026-08-31 (replacements: gpt-5.6-terra, gpt-5.6-luna).
 const codexAllowed = new Set(["gpt-5.5", "gpt-5.3-codex-spark"])
 const codexDisallowed = new Set(["gpt-5.5-pro", "gpt-5.6"])
+// The subscription server lists the models of the account itself (#1142); it answers for a client version and leaves
+// out what needs a newer one, so this names the release of OpenAI's own client the list was read against.
+const codexClientVersion = "0.177.4"
+// The server names the input window only; every model of the family writes up to this much.
+const codexOutput = 128_000
+
+/** One entry of the subscription server's list, as far as a chat needs it. */
+const Listed = Schema.Struct({
+  slug: Schema.String,
+  display_name: Schema.optional(Schema.NullOr(Schema.String)),
+  visibility: Schema.optional(Schema.NullOr(Schema.String)),
+  context_window: Schema.optional(Schema.NullOr(Schema.Number)),
+  supported_reasoning_levels: Schema.optional(
+    Schema.NullOr(Schema.Array(Schema.Struct({ effort: Schema.String }))),
+  ),
+  input_modalities: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  additional_speed_tiers: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+})
+type Listed = typeof Listed.Type
+const ListResponse = Schema.Struct({ models: Schema.Array(Listed) })
+
+/** The window of a listed model the way the catalogue holds one: input as the server names it, output on top. */
+function listedLimit(item: Listed, output: number) {
+  const input = item.context_window ?? 272_000
+  return { context: input + output, input, output }
+}
+
+/** A model the server lists but the bundled catalogue has never heard of, as the catalogue would hold it. */
+export function listedModel(item: Listed, draft: Model.MutableInfo, packageName: Model.Info["package"]) {
+  draft.name = item.display_name || item.slug
+  draft.package = packageName
+  draft.capabilities = {
+    tools: true,
+    input: ["text", ...(item.input_modalities ?? []).filter((kind) => kind === "image")],
+    output: ["text"],
+  }
+  draft.limit = listedLimit(item, codexOutput)
+  draft.variants = [
+    ...Variant.resolve(draft as Model.Info, [
+      { type: "effort", values: (item.supported_reasoning_levels ?? []).map((level) => level.effort) },
+    ]),
+  ]
+}
 
 type Pkce = {
   verifier: string
@@ -231,8 +277,12 @@ export const OpenAIPlugin = define({
   id: "opencode.provider.openai",
   effect: Effect.fn(function* (ctx) {
     const bus = yield* Bus.Service
+    const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
     const loading = Semaphore.makeUnsafe(1)
     let chatgpt: Credential.OAuth | undefined
+    // What the subscription server offers this account, by model id; undefined until it has answered once, and then
+    // the catalogue rule below is what is left. The last good list stays through a failed refresh.
+    let listed: ReadonlyMap<string, Listed> | undefined
 
     const load = Effect.fn("OpenAIPlugin.load")(function* () {
       const connection = yield* ctx.integration.connection.active("openai")
@@ -244,6 +294,36 @@ export const OpenAIPlugin = define({
         (credential.methodID === browserMethodID || credential.methodID === headlessMethodID)
           ? credential
           : undefined
+      if (!chatgpt) listed = undefined
+    })
+
+    const list = Effect.fn("OpenAIPlugin.list")(function* () {
+      if (!chatgpt) return
+      const account = chatgpt.metadata?.accountID
+      const result = yield* http
+        .execute(
+          HttpClientRequest.get(`${codexBaseURL}/models`).pipe(
+            HttpClientRequest.setUrlParam("client_version", codexClientVersion),
+            HttpClientRequest.acceptJson,
+            HttpClientRequest.bearerToken(chatgpt.access),
+            HttpClientRequest.setHeaders({
+              originator: "opencode",
+              "User-Agent": App.useragent(ctx.app),
+              ...(typeof account === "string" ? { "chatgpt-account-id": account } : {}),
+            }),
+          ),
+        )
+        .pipe(
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(ListResponse)),
+          Effect.timeout("15 seconds"),
+          Effect.catch((cause) =>
+            Effect.logWarning("failed to list ChatGPT models", { cause }).pipe(Effect.as(undefined)),
+          ),
+        )
+      if (!result) return
+      listed = new Map(
+        result.models.filter((item) => (item.visibility ?? "list") === "list").map((item) => [item.slug, item]),
+      )
     })
 
     yield* ctx.integration.transform((editor) => {
@@ -267,6 +347,12 @@ export const OpenAIPlugin = define({
           ...(typeof account === "string" ? { "chatgpt-account-id": account } : {}),
         })
       })
+      for (const entry of listed?.values() ?? []) {
+        if (item.models.has(Model.ID.make(entry.slug))) continue
+        providers.models.update(item.provider.id, entry.slug, (draft) =>
+          listedModel(entry, draft, item.provider.package),
+        )
+      }
     })
     yield* ctx.model.transform((models) => {
       for (const model of models.list(Provider.ID.openai)) {
@@ -279,6 +365,23 @@ export const OpenAIPlugin = define({
             return
           }
           const apiID = draft.modelID ?? draft.id
+          if (listed) {
+            const entry = listed.get(apiID)
+            if (!entry) {
+              draft.enabled = false
+              return
+            }
+            // The catalogue's faster copy of a model goes only where the server names that speed for the account.
+            if (draft.body?.service_tier === "priority" && !entry.additional_speed_tiers?.includes("fast")) {
+              draft.enabled = false
+              return
+            }
+            const levels = entry.supported_reasoning_levels?.map((level) => level.effort)
+            if (levels?.length) draft.variants = draft.variants.filter((variant) => levels.includes(variant.id))
+            draft.cost = []
+            draft.limit = listedLimit(entry, draft.limit.output || codexOutput)
+            return
+          }
           const match = apiID.match(/^gpt-(\d+)(?:\.(\d+))?/)
           const major = Number(match?.[1])
           const minor = Number(match?.[2] ?? 0)
@@ -307,12 +410,15 @@ export const OpenAIPlugin = define({
         }),
       { providerID: Provider.ID.openai },
     )
-    const refresh = () => loading.withPermit(load().pipe(Effect.andThen(ctx.provider.reload())))
+    const refresh = () =>
+      loading.withPermit(load().pipe(Effect.andThen(list()), Effect.andThen(ctx.provider.reload())))
     yield* bus.subscribe(Credential.Event.Switched).pipe(
       Stream.filter((event) => event.data.integrationID === Integration.ID.make("openai")),
       Stream.runForEach(refresh),
       Effect.forkScoped({ startImmediately: true }),
     )
+    // Asked only while a ChatGPT account is connected; the window does not wait for the answer.
+    yield* refresh().pipe(Effect.repeat(Schedule.spaced("1 hour")), Effect.forkScoped)
   }),
 } satisfies PluginInternal.InternalPlugin)
 
