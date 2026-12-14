@@ -2241,6 +2241,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           subagent_depth?: number
           shell_timeout_ms?: number
+          code_mode_only?: boolean
           policies?: Array<{ action: "provider.use" | "permission"; resource: string; effect: "allow" | "deny" }>
         }
       }
@@ -6678,6 +6679,7 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly experimental?: { readonly code_mode_only?: boolean | null }
   }["shell"]
   readonly thinking?: {
     readonly shell?: string | null
@@ -6685,6 +6687,7 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly experimental?: { readonly code_mode_only?: boolean | null }
   }["thinking"]
   readonly context?: {
     readonly shell?: string | null
@@ -6692,6 +6695,7 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly experimental?: { readonly code_mode_only?: boolean | null }
   }["context"]
   readonly memory?: {
     readonly shell?: string | null
@@ -6699,6 +6703,7 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly experimental?: { readonly code_mode_only?: boolean | null }
   }["memory"]
   readonly instruction_files?: {
     readonly shell?: string | null
@@ -6706,7 +6711,16 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly experimental?: { readonly code_mode_only?: boolean | null }
   }["instruction_files"]
+  readonly experimental?: {
+    readonly shell?: string | null
+    readonly thinking?: string | null
+    readonly context?: number | null
+    readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
+    readonly experimental?: { readonly code_mode_only?: boolean | null }
+  }["experimental"]
 }
 
 export type ConfigUpdateOutput = void

@@ -96,6 +96,7 @@ import { McpCodeModeExclusionPlugin } from "./mcp-codemode-exclusion.js"
 import { ProviderPlugins } from "./provider.js"
 import { BuffBrand } from "../buff/brand.js"
 import { BuffGitSeen } from "../buff/gitseen.js"
+import { BuffCodeModeOnly } from "../buff/code-mode-only.js"
 import { BuffMcpPlugin } from "../buff/mcp.js"
 import { BuffProviderPlugin } from "../buff/provider.js"
 import { BuffSkillPlugin } from "../buff/skill.js"
@@ -326,6 +327,8 @@ const pre = [
   PatchTool.Plugin,
   // Render model prompts after the patch plugin selects the available editing tools.
   ...OptimizePlugin.Plugins,
+  // Buff (#1142): после подсказок по моделям — правит уже собранный список и текст.
+  BuffCodeModeOnly.Plugin,
   IdentityPlugin.Plugin,
   // Buff (#1110): думать и писать на языке человека — для любой модели и любого режима.
   BuffLanguage.Plugin,

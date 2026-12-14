@@ -47,7 +47,7 @@ const description = (runner: boolean, shell?: string) =>
     "Quote file paths containing spaces or special characters.",
     "Prefer dedicated tools over shell commands when possible.",
     "When output is large, the full result is saved to a file and a truncated preview is returned.",
-    "Rely on automatic truncation unless filtering the output is more useful.",
+    "When you need only part of the output, call `tools.shell` inside `execute` and return that part; rely on automatic truncation otherwise.",
     "Commands accept an optional timeout, background commands have no timeout by default.",
     runner
       ? "In this run a background command is not resumed: run long commands in the foreground with an explicit timeout (0 = no timeout)."
@@ -78,7 +78,9 @@ export const Input = input(DEFAULT_TIMEOUT_MS, false)
 const StructuredOutput = Schema.Struct({
   exit: Schema.optionalKey(Schema.Number),
   shellID: Schema.optionalKey(Schema.String),
-  truncated: Schema.Boolean,
+  truncated: Schema.Boolean.annotate({
+    description: "true when `output` is a cut preview: the full output is in the file it names",
+  }),
   timeout: Schema.optionalKey(Schema.Boolean),
 })
 
@@ -220,7 +222,7 @@ export const Plugin = {
       .transform((editor) =>
         editor.add({
           name,
-          options: { codemode: false },
+          options: { codemode: "both" },
           description: description(runner),
           input: input(advertised, runner),
           output: Output,

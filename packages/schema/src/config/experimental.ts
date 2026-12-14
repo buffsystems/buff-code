@@ -15,6 +15,11 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description:
       "Default timeout for foreground shell commands in milliseconds; 0 disables it. Defaults to 120000. A call's own timeout always wins.",
   }),
+  // Buff (#1142)
+  code_mode_only: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Offer the built-in file, search, shell and edit tools only inside Code Mode (`execute`), not as direct tools. Defaults to false: both ways are offered.",
+  }),
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Ordered policies controlling access to configured resources",
   }),

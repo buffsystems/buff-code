@@ -83,7 +83,9 @@ export class TextPage extends Schema.Class<TextPage>("ReadTool.TextPage")({
   content: Schema.String,
   mime: Schema.String,
   offset: PositiveInt,
-  truncated: Schema.Boolean,
+  truncated: Schema.Boolean.annotate({
+    description: "true when more remains: read again from `next` until false before counting or summarising the whole",
+  }),
   next: Schema.optionalKey(PositiveInt),
 }) {}
 
@@ -96,7 +98,9 @@ export const ListEntry = Schema.Struct({
 export class ListPage extends Schema.Class<ListPage>("ReadTool.ListPage")({
   type: Schema.Literal("list-page"),
   entries: Schema.Array(ListEntry),
-  truncated: Schema.Boolean,
+  truncated: Schema.Boolean.annotate({
+    description: "true when more remains: read again from `next` until false before counting or summarising the whole",
+  }),
   next: Schema.optionalKey(PositiveInt),
 }) {}
 

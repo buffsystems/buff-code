@@ -2377,6 +2377,7 @@ export type ConfigUpdateInput = {
   readonly context?: number | null | undefined
   readonly memory?: { readonly [x: string]: number | null } | undefined
   readonly instruction_files?: { readonly [x: string]: number | null } | undefined
+  readonly experimental?: { readonly code_mode_only?: boolean | null | undefined } | undefined
 }
 export type ConfigUpdateOutput = void
 export type ConfigUpdateOperation<E = never> = (input?: ConfigUpdateInput) => Effect.Effect<ConfigUpdateOutput, E>

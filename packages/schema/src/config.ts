@@ -132,6 +132,8 @@ export const Patch = Schema.Struct({
   // Buff (#1137): numbers of memory and instruction files by their config key; null removes the key.
   memory: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)).pipe(optional),
   instruction_files: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)).pipe(optional),
+  // Buff (#1142): switches of the experimental section by their config key; null removes the key.
+  experimental: Schema.Struct({ code_mode_only: Schema.NullOr(Schema.Boolean).pipe(optional) }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

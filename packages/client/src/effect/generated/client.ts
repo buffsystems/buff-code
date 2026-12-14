@@ -1551,6 +1551,7 @@ const EndpointConfigUpdate = (raw: RawClient["server.config"]) => (input?: Confi
         context: input?.["context"],
         memory: input?.["memory"],
         instruction_files: input?.["instruction_files"],
+        experimental: input?.["experimental"],
       },
     }).pipe(Effect.mapError(mapClientError)),
   )

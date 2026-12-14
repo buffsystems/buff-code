@@ -81,9 +81,20 @@ export type Inventory = {
   readonly namespaces?: ReadonlyMap<string, ToolNamespace>
 }
 
+// Buff (#1142): dropped from the description when the direct tools are switched off.
+export const DIRECT_CALL =
+  "Call a file, search or shell tool directly only when you need its whole result in front of you, such as a file you are about to edit."
+
 // Invariant model-facing guidance; the changing tool catalog is delivered through Instructions.
 const description = [
-  "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.",
+  "Run a JavaScript program in a confined Code Mode runtime. The program calls tools and makes HTTP requests; only the value it returns enters the conversation — what the tools returned stays inside the program.",
+  // Buff (#1142): the WHEN is a concrete moment, per the rules for tool descriptions.
+  "Use it as the default way to read files, search and run commands:",
+  "- you need part of a file, of a command's output or of a search result: call the tool in the program, filter, count or slice there, and return the few lines that matter;",
+  "- one call's result feeds the next (search, then read the hits; list, then run a command per item): chain them in one program instead of one call per step;",
+  "- the same call repeats over several files or inputs: loop, or run independent calls with `Promise.all`.",
+  DIRECT_CALL,
+  "Inside the program a tool pages and caps its result exactly as in a direct call: before counting or summarising a whole file or listing, check `truncated` and `next`, and raise `limit` on searches.",
   "`fetch` is available for HTTP requests. Imports, direct filesystem access, and timers are unavailable; all other external access goes through `tools`.",
   "Within `{ code }`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Inside `{ code }`, ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.",
   'Call tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>["tool-name"](input)`.',

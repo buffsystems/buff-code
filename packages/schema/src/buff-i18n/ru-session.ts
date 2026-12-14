@@ -441,6 +441,9 @@ export const session = {
   "From {min} to {max}": "От {min} до {max}",
   Apply: "Применить",
   "Default modes": "Режимы по умолчанию",
+  "Code mode only for built-in tools": "Только режим кода для встроенных инструментов",
+  "On: the model reads, searches, runs commands and edits files only from code mode programs. Off: both ways are available and the model chooses.":
+    "Включено — модель читает, ищет, запускает команды и правит файлы только из программ режима кода. Выключено — доступны оба способа, выбирает модель.",
   "Failed to change the context window": "Не удалось изменить окно контекста",
   "Switch context window": "Сменить окно контекста",
   "Select context window": "Выбор окна контекста",

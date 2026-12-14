@@ -388,7 +388,7 @@ export function patchConfigText(text: string, patch: Patch): string {
     applyEdits(current, modify(current, at, value ?? undefined, { formattingOptions: { tabSize: 2, insertSpaces: true } }))
   const flat = keys.reduce((current, key) => (key in patch ? set(current, [key], patch[key]) : current), text)
   // Buff (#1137): a section's numbers are patched key by key, the rest of the section stays.
-  return (["memory", "instruction_files"] as const).reduce(
+  return (["memory", "instruction_files", "experimental"] as const).reduce(
     (current, section) =>
       Object.entries(patch[section] ?? {}).reduce((now, [key, value]) => set(now, [section, key], value), current),
     flat,

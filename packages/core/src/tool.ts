@@ -235,7 +235,10 @@ const layer = Layer.effect(
             if (whollyDisabled(tool.options?.permission ?? name, rules)) continue
             active.set(name, tool)
           }
-          const direct = new Map(Array.from(active).filter(([, tool]) => tool.options?.codemode === false))
+          // Buff (#1142): "both" puts a tool in each set.
+          const direct = new Map(
+            Array.from(active).filter(([, tool]) => tool.options?.codemode === false || tool.options?.codemode === "both"),
+          )
           const codeModeTools = new Map(Array.from(active).filter(([, tool]) => tool.options?.codemode !== false))
           const namespaces = data.namespaces
           const codeModeInventory = { tools: codeModeTools, namespaces }
@@ -314,7 +317,7 @@ function registrationError(tool: Tool.Info) {
   const name = normalizedName(tool)
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return new RegistrationError({ name, message: `Invalid tool name: ${name}` })
   const id = effectiveName(tool)
-  if (tool.options?.codemode === false && id === "execute")
+  if ((tool.options?.codemode === false || tool.options?.codemode === "both") && id === "execute")
     return new RegistrationError({ name: id, message: 'Tool name "execute" is reserved for CodeMode' })
   const result = Result.try({
     try: () => ToolDefinition.make(definition(tool)),

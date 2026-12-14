@@ -36,7 +36,8 @@ export type Options = BaseOptions &
         readonly pinned?: boolean
       }
     | {
-        readonly codemode: boolean
+        // Buff (#1142): "both" — offered directly and callable from a Code Mode program.
+        readonly codemode: boolean | "both"
         readonly pinned?: never
       }
   )

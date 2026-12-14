@@ -421,6 +421,31 @@ describe("Tool", () => {
     }),
   )
 
+  // Buff (#1142): a tool marked "both" is offered directly and is callable from a Code Mode program,
+  // so the model can filter a long result before it enters the chat history.
+  it.effect("offers a tool marked for both ways directly and inside Code Mode", () =>
+    Effect.gen(function* () {
+      const service = yield* Tool.Service
+      yield* transform(service, { echo: make() }, { codemode: "both" })
+      yield* transform(service, { plain: make() }, { codemode: false })
+
+      const snapshot = yield* service.snapshot()
+      expect(snapshot.definitions.map((tool) => tool.name)).toEqual(["echo", "plain", "execute"])
+      expect(codeModeListings(snapshot.codeModeCatalog!).map((tool) => tool.path)).toEqual(["echo"])
+      expect((yield* snapshot.execute(call("echo"))).output).toEqual({ text: "echo" })
+      const result = yield* snapshot.execute({
+        ...call("execute"),
+        call: {
+          type: "tool-call",
+          id: "call-both",
+          name: "execute",
+          input: { code: `const found = await tools.echo({ text: "long result" }); return found.text.slice(0, 4)` },
+        },
+      })
+      expect(result.content).toEqual([{ type: "text", text: "long" }])
+    }),
+  )
+
   it.effect("keeps healthy tools when another namespace is invalid", () =>
     Effect.gen(function* () {
       const service = yield* Tool.Service

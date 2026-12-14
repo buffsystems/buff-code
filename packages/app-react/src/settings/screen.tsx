@@ -25,6 +25,7 @@ import { displayName, knownProject, type SettingsServer } from "./inventory"
 import { SettingsNavigation, type SettingsNavGroup } from "./navigation"
 import { SettingsAbout } from "./pages/about"
 import { SettingsAppearance } from "./pages/appearance"
+import { CodeModeOnlySection } from "./pages/code-mode"
 import { SettingsExperimental } from "./pages/experimental"
 import { SettingsExtensions } from "./pages/extensions"
 import { SettingsGeneral } from "./pages/general"
@@ -240,7 +241,7 @@ function RootSettings(props: { view: Extract<SettingsView, { type: "root" }>; se
     if (tab === "appearance") return <SettingsAppearance />
     if (tab === "notifications") return <SettingsNotifications />
     if (tab === "shortcuts") return <SettingsShortcuts autofocus={autofocus} />
-    if (tab === "experimental") return <SettingsExperimental />
+    if (tab === "experimental") return <SettingsExperimental server={scoped(() => <CodeModeOnlySection />)} />
     if (tab === "about") return <SettingsAbout />
     if (tab === "servers") return single ? <SettingsServerGeneral entry={single} onAddServer={addServer} /> : null
     if (tab === "projects")

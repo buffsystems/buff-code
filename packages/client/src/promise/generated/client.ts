@@ -2179,6 +2179,7 @@ export function make(options: ClientOptions) {
               context: input?.["context"],
               memory: input?.["memory"],
               instruction_files: input?.["instruction_files"],
+              experimental: input?.["experimental"],
             },
             successStatus: 204,
             declaredStatuses: [400, 401],

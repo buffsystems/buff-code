@@ -451,6 +451,15 @@ function normalizeExperimental(
         )
         if (value !== undefined) result.shell_timeout_ms = value
       }
+      if (own(experimental, "code_mode_only")) {
+        const value = decodeEncoded(
+          ConfigExperimental.Info.fields.code_mode_only,
+          experimental.code_mode_only,
+          ["experimental", "code_mode_only"],
+          diagnostics,
+        )
+        if (value !== undefined) result.code_mode_only = value
+      }
       native.push(
         ...decodeList(
           experimental.policies,
