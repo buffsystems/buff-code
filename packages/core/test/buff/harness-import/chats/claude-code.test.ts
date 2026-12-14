@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { DateTime } from "effect"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 import { HarnessChatsClaudeCode } from "../../../../src/buff/harness-import/chats/index"
+import { HarnessImport } from "../../../../src/buff/harness-import/index"
 import { fixture, golden, view } from "./golden"
 import { history } from "./history"
 
@@ -127,5 +131,35 @@ describe("чат Claude Code — чатом Buff Code (#1138)", () => {
     })
     expect(HarnessChatsClaudeCode.isSubagent("/x/.claude/projects/p/abc/subagents/agent-1.jsonl")).toBe(true)
     expect(HarnessChatsClaudeCode.isSubagent("/x/.claude/projects/p/abc.jsonl")).toBe(false)
+    expect(peek.silent).toBeUndefined()
+  })
+
+  // Приёмка владельца (#1138): 45 строк «чат без названия — файл чата пуст». Claude Code заводит файл,
+  // открыв чат, где ничего не написали: в нём только служебные строки. Такой чат не предлагается.
+  test("файл без сообщений — не чат: в списке его нет; с сообщением — есть", async () => {
+    const home = await mkdtemp(path.join(os.tmpdir(), "claude-silent-"))
+    try {
+      const dir = path.join(home, "projects", "-work-shop")
+      await mkdir(dir, { recursive: true })
+      const snapshot = JSON.stringify({ type: "file-history-snapshot", messageId: "m1", snapshot: {} })
+      const meta = JSON.stringify({
+        type: "user",
+        isMeta: true,
+        cwd: "/work/shop",
+        message: { role: "user", content: "<caveat/>" },
+      })
+      await writeFile(path.join(dir, "silent.jsonl"), `${snapshot}\n${meta}\n`)
+      const said = JSON.stringify({
+        type: "user",
+        cwd: "/work/shop",
+        timestamp: "2026-11-02T10:00:00.000Z",
+        message: { role: "user", content: "Add a discount field" },
+      })
+      await writeFile(path.join(dir, "said.jsonl"), `${snapshot}\n${said}\n`)
+      expect((await HarnessChatsClaudeCode.peek(path.join(dir, "silent.jsonl"))).silent).toBe(true)
+      expect((await HarnessImport.claudeChats(home)).map((chat) => chat.id)).toEqual(["said"])
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
   })
 })

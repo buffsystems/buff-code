@@ -63,6 +63,33 @@ export function frontmatter(content: string, t: BuffI18n.T): Parsed {
   }
 }
 
+/**
+ * Шапка, которую YAML не прочёл, — построчно, как её пишет Claude Code: `ключ: значение` (кавычки по
+ * краям снимаются) и вложенные строки под пустым ключом — его поля (`metadata:` → `type: …`). Для
+ * памяти: Claude Code читает её файлы как текст, и запись с такой шапкой у него работает (#1138).
+ */
+export function looseFrontmatter(content: string): { data: Record<string, unknown>; body: string } {
+  const found = content.match(/^---\r?\n([\s\S]*?)\r?\n---[^\n]*(?:\n|$)/)
+  if (!found) return { data: {}, body: content }
+  const unquote = (value: string) => value.replace(/^(["'])([\s\S]*)\1$/, "$2")
+  const data: Record<string, unknown> = {}
+  let parent: Record<string, unknown> | undefined
+  for (const line of found[1]!.split(/\r?\n/)) {
+    const field = line.match(/^(\s*)([A-Za-z_][\w-]*):[ \t]*(.*?)\s*$/)
+    if (!field) continue
+    const [, indent, key, value] = field as unknown as [string, string, string, string]
+    if (indent && parent) parent[key] = unquote(value)
+    else if (!indent && value) {
+      data[key] = unquote(value)
+      parent = undefined
+    } else if (!indent) {
+      parent = {}
+      data[key] = parent
+    }
+  }
+  return { data, body: content.slice(found[0].length).replace(/^\r?\n/, "") }
+}
+
 /** Значение шапки строкой YAML: в кавычках, когда без них оно прочиталось бы иначе. */
 export function yamlValue(value: string): string {
   return /^[\w./@ -]+$/.test(value) &&

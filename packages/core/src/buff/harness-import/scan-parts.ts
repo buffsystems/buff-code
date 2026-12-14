@@ -183,15 +183,8 @@ export async function claudeMemoryEntry(
 ): Promise<Entry | undefined> {
   const files = await markdownFiles(input.dir)
   if (!files.length) return undefined
-  const { notes, unreadable: broken } = claudeNotes(input.dir, files, env.t)
-  if (!notes.length && !broken.length) return undefined
-  if (!notes.length)
-    return entry(kind, {
-      name: input.name,
-      source: "claude",
-      state: "unreadable",
-      reason: broken.map((item) => `${item.name}: ${item.reason}`).join("; "),
-    })
+  const notes = claudeNotes(input.dir, files, env.t)
+  if (!notes.length) return undefined
   return memoryEntry(env, kind, {
     source: "claude",
     name: input.name,
@@ -199,7 +192,6 @@ export async function claudeMemoryEntry(
     origin: input.dir,
     notes,
     place: input.place,
-    broken: broken.map((item) => `${item.name}: ${item.reason}`),
   })
 }
 
@@ -213,7 +205,6 @@ export async function memoryEntry(
     origin: string
     notes: Note[]
     place: BuffMemoryStore.Place
-    broken?: string[]
   },
 ): Promise<Entry> {
   const have = await known(input.place.dir)
@@ -224,9 +215,6 @@ export async function memoryEntry(
     detail: input.detail,
     origin: input.origin,
     ...(left.length ? {} : { state: "exists" as const }),
-    ...(input.broken?.length
-      ? { notes: input.broken.map((line) => env.t("not read: {reason}", { reason: line })) }
-      : {}),
     action: { do: "memory", place: input.place, notes: input.notes },
   })
 }

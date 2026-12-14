@@ -24,7 +24,7 @@ describe("память Claude Code → записи Buff Code (#1138)", () => {
   ]
   test("запись — 1:1: имя, описание, тип (и вложенный metadata.type), текст; свой текст оглавления — записью", () => {
     const got = claudeNotes("/m", files, t)
-    expect(got.notes).toEqual([
+    expect(got).toEqual([
       {
         id: noteID("/m/prefers-bun.md"),
         name: "prefers-bun",
@@ -39,6 +39,8 @@ describe("память Claude Code → записи Buff Code (#1138)", () => {
         type: "project",
         body: "Train at 10.",
       },
+      // Шапка, которую YAML не прочёл, — построчно: запись не теряется (у Claude Code она работает).
+      { id: noteID("/m/broken.md"), name: "broken", description: "[x", body: "" },
       {
         id: noteID("/m/MEMORY.md"),
         name: "memory-index",
@@ -46,7 +48,29 @@ describe("память Claude Code → записи Buff Code (#1138)", () => {
         body: "The staging DB is reset nightly.",
       },
     ])
-    expect(got.unreadable).toEqual([{ name: "broken.md", reason: "broken YAML header, line 3" }])
+  })
+  // Приёмка владельца (#1138): три записи с «ошибкой в заголовке YAML» не переносились.
+  test("сломанная шапка: поля построчно, кавычки по краям сняты, вложенный тип — из metadata", () => {
+    const got = claudeNotes(
+      "/m",
+      [
+        {
+          name: "cut-time-estimate.md",
+          content:
+            "---\nname: cut-time-estimate\ndescription: `estimate` per part, two days\nmetadata:\n  type: project\n---\nTwo days a part.\n",
+        },
+      ],
+      t,
+    )
+    expect(got).toEqual([
+      {
+        id: noteID("/m/cut-time-estimate.md"),
+        name: "cut-time-estimate",
+        description: "`estimate` per part, two days",
+        type: "project",
+        body: "Two days a part.",
+      },
+    ])
   })
   // Приёмка #1138 на настоящей памяти: 14 из 263 записей Claude Code пишут описание без кавычек с
   // «#номер» — по правилам YAML это комментарий, и описание обрезалось или пропадало целиком.
@@ -60,7 +84,7 @@ describe("память Claude Code → записи Buff Code (#1138)", () => {
       ],
       t,
     )
-    expect(got.notes.map((note) => [note.name, note.description, note.type])).toEqual([
+    expect(got.map((note) => [note.name, note.description, note.type])).toEqual([
       ["ce-machine-628", "CE machine for epic #628, user buff", undefined],
       ["image-cves", "#1113 image CVE sweep", "project"],
       ["q", "kept # as is", undefined],
@@ -84,9 +108,9 @@ describe("память Claude Code → записи Buff Code (#1138)", () => {
     try {
       const place: BuffMemoryStore.Place = { dir, type: "project" }
       await BuffMemoryStore.turn(place, (store) => store.add({ id: "own", name: "deploy", description: "Mine" }))
-      const { notes } = claudeNotes("/m", files, t)
-      expect(await addNotes(place, notes)).toEqual({ added: 2, already: 1 })
-      expect(await addNotes(place, notes)).toEqual({ added: 0, already: 3 })
+      const notes = claudeNotes("/m", files, t)
+      expect(await addNotes(place, notes)).toEqual({ added: 3, already: 1 })
+      expect(await addNotes(place, notes)).toEqual({ added: 0, already: 4 })
       const entries = await BuffMemoryStore.entries(place)
       expect(entries.find((entry) => entry.name === "deploy")?.description).toBe("Mine")
       expect(entries.find((entry) => entry.name === "prefers-bun")).toMatchObject({
@@ -95,7 +119,7 @@ describe("память Claude Code → записи Buff Code (#1138)", () => {
       })
 
       await BuffMemoryStore.turn(place, (store) => store.remove(noteID("/m/prefers-bun.md")))
-      expect(await addNotes(place, notes)).toEqual({ added: 0, already: 3 })
+      expect(await addNotes(place, notes)).toEqual({ added: 0, already: 4 })
       expect((await BuffMemoryStore.entries(place)).some((entry) => entry.name === "prefers-bun")).toBe(false)
 
       const have = await known(dir)

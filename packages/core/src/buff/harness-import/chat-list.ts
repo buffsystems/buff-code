@@ -26,7 +26,7 @@ export async function claudeChats(claudeHome: string): Promise<ChatRef[]> {
       const file = path.join(root, dir, name)
       if (!(await stat(file).catch(() => undefined))?.size) continue
       const peek = await HarnessChatsClaudeCode.peek(file).catch(() => undefined)
-      if (peek) out.push(await refOf(file, peek))
+      if (peek && !peek.silent) out.push(await refOf(file, peek))
     }
   }
   return out

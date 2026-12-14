@@ -95,7 +95,7 @@ describe("машина (#1138)", () => {
     expect(items(offer, "claudeMemory").map((item) => `${item.name}:${item.state ?? item.detail}`)).toEqual([
       expect.stringMatching(/^a-very-long-project-name.*:notes: 1$/),
       "gone:unreadable",
-      "shop-api:notes: 3",
+      "shop-api:notes: 4",
       "code-reviewer:agent memory",
     ])
     // Только папки, которые есть: удалённой и Windows-пути с другой машины нет.
@@ -162,7 +162,6 @@ describe("машина (#1138)", () => {
         moved: 3,
         already: 0,
         skipped: [{ name: "gone", reason: "the project folder is not on this machine" }],
-        notes: [{ name: "shop-api", reason: "not read: broken.md: broken YAML header, line 4" }],
       },
       { kind: "projects", moved: 3, already: 0, skipped: [] },
     ])
@@ -204,6 +203,8 @@ describe("машина (#1138)", () => {
       type: "project" as const,
     }
     expect((await BuffMemoryStore.entries(shopMemory)).map((entry) => entry.name).sort()).toEqual([
+      // Шапка broken.md сломана — запись всё равно переносится, поля построчно.
+      "broken",
       "deploy-window",
       "memory-index",
       "prefers-bun",

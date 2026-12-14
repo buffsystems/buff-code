@@ -8,7 +8,7 @@ import path from "node:path"
 import type { BuffI18n } from "@opencode/schema/buff-i18n"
 import { BuffMemoryEntry } from "@opencode/schema/buff-memory-entry"
 import { BuffMemoryStore } from "../memory-store.js"
-import { frontmatter } from "./markdown.js"
+import { frontmatter, looseFrontmatter } from "./markdown.js"
 
 export interface Note {
   id: string
@@ -16,10 +16,6 @@ export interface Note {
   description: string
   type?: BuffMemoryEntry.Type
   body: string
-}
-export interface Unreadable {
-  name: string
-  reason: string
 }
 export interface File {
   name: string
@@ -51,20 +47,13 @@ const firstLine = (body: string) =>
  * Каталог памяти Claude Code: файлы записей и оглавление. В оглавлении бывает и свой текст — не
  * указатели на файлы, а заметки, написанные прямо в нём (старый вид): он становится одной записью.
  */
-export function claudeNotes(
-  origin: string,
-  files: readonly File[],
-  t: BuffI18n.T,
-): { notes: Note[]; unreadable: Unreadable[] } {
+export function claudeNotes(origin: string, files: readonly File[], t: BuffI18n.T): Note[] {
   const notes: Note[] = []
-  const unreadable: Unreadable[] = []
   for (const file of files) {
     if (file.name === BuffMemoryEntry.INDEX) continue
-    const parsed = frontmatter(file.content, t)
-    if (!parsed.ok) {
-      unreadable.push({ name: file.name, reason: parsed.reason })
-      continue
-    }
+    // Шапку, которую YAML не прочёл, Claude Code всё равно читает как текст — запись не теряется.
+    const read = frontmatter(file.content, t)
+    const parsed = read.ok ? read : looseFrontmatter(file.content)
     const fileName = file.name.replace(/\.md$/i, "")
     const description = BuffMemoryEntry.oneLine(text(parsed.data.description) || firstLine(parsed.body) || fileName)
     notes.push({
@@ -89,7 +78,7 @@ export function claudeNotes(
       description: BuffMemoryEntry.oneLine(firstLine(own)),
       body: own,
     })
-  return { notes, unreadable }
+  return notes
 }
 
 /** Память Codex: файл — запись, первая строка — описание. Сырьё (`raw_memories`, сводки чатов) не берётся. */

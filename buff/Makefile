@@ -49,35 +49,46 @@ shots:                      ## снимки терминального инте�
 # попадают); не заданы — ad-hoc подпись (packages/desktop/scripts/mac-sign.ts).
 MAC_SIGN_ENV := -e BUFF_MAC_SIGN_P12 -e BUFF_MAC_SIGN_PASSWORD -e BUFF_MAC_NOTARY_ISSUER -e BUFF_MAC_NOTARY_KEY_ID -e BUFF_MAC_NOTARY_KEY
 
-DESKTOP_RUN = docker run --rm -v $(ROOT):/src -w /src/packages/desktop -e HOME=/tmp \
+# Каждая система собирается в своей копии пакета (#1140): packages/desktop-<имя> рядом с ним — те же
+# относительные пути к зависимостям; так цели идут параллельно и не затирают друг другу консоль в
+# resources/ и файлы обновлений. Готовое ложится в packages/desktop/dist, копия удаляется. Файл
+# обновления macOS (latest-mac.yml) у двух архитектур один — назад кладётся только под своим именем.
+DESKTOP_RUN = docker run --rm -v $(ROOT):/src -w /src/packages -e HOME=/tmp \
 	-e OPENCODE_CHANNEL=prod -e OPENCODE_VERSION=$(VERSION) -e OPENCODE_CLI_DIST=$(DIST) \
 	-e BUFF_BINARY=$(BINARY) -e WINEDEBUG=-all -e OPENCODE_CLI_TARGET=$(1) $(MAC_SIGN_ENV) $(IMAGE) \
-	bash -c 'rm -f resources/buff resources/buff.exe resources/buff-rg resources/buff-rg.exe && bun run prebuild && $(2)'
+	bash -c 'set -e; w=desktop-$(3); rm -rf $$w; mkdir $$w; tar -C desktop --exclude=./dist -cf - . | tar -C $$w -xf -; cd $$w; \
+	rm -f resources/buff resources/buff.exe resources/buff-rg resources/buff-rg.exe; bun run prebuild; $(2); \
+	mkdir -p ../desktop/dist; tar -C dist --exclude=./latest-mac.yml --exclude="./builder-*" -cf - . | tar -C ../desktop/dist -xf -; \
+	cd ..; rm -rf $$w'
 
 EB := bunx electron-builder --config electron-builder.config.ts -c.extraMetadata.version=$(VERSION)
+# Бандл общий у всех систем: при параллельной сборке его собирает один раз сама цель desktop.
+BUNDLE := $(if $(NO_BUNDLE),,desktop-bundle)
 
 desktop-bundle:             ## собрать бандлы приложения (общие для всех систем)
 	docker run --rm -v $(ROOT):/src -w /src/packages/desktop -e HOME=/tmp \
 		-e OPENCODE_CHANNEL=prod -e OPENCODE_VERSION=$(VERSION) -e OPENCODE_CLI_DIST=$(DIST) \
 		-e BUFF_BINARY=$(BINARY) $(IMAGE) bun run build
 
-desktop-linux: desktop-bundle ## десктоп под Linux (AppImage + deb + rpm)
-	$(call DESKTOP_RUN,x86_64-unknown-linux-gnu,$(EB) --linux)
+desktop-linux: $(BUNDLE)    ## десктоп под Linux (AppImage + deb + rpm)
+	$(call DESKTOP_RUN,x86_64-unknown-linux-gnu,$(EB) --linux,linux)
 
-desktop-win: desktop-bundle ## десктоп под Windows (установщик NSIS, собирается через wine)
-	$(call DESKTOP_RUN,x86_64-pc-windows-msvc,$(EB) --win)
+desktop-win: $(BUNDLE)      ## десктоп под Windows (установщик NSIS, собирается через wine)
+	$(call DESKTOP_RUN,x86_64-pc-windows-msvc,$(EB) --win,win)
 
-# Архитектуры собираются ПООЧЕРЁДНО (в каждый пакет кладётся свой консольный бинарь),
-# поэтому файл обновления второй затирает первый — сохраняем оба, package.sh их сольёт.
+# В каждый пакет macOS кладётся свой консольный бинарь, файл обновления у архитектур свой —
+# latest-mac-<арх>.yml, package.sh их сольёт; общий latest-mac.yml — как прежде, от x64. Его кладёт
+# сама сборка x64 внутри docker: dist создан там от root, раннер на хосте писать в него не может.
 desktop-mac: desktop-mac-arm64 desktop-mac-x64 ## десктоп под macOS (zip ×2; с ключами BUFF_MAC_* — Developer ID и нотаризация, без них — ad-hoc)
 
-desktop-mac-arm64: desktop-bundle ## десктоп под macOS на Apple Silicon (zip)
-	$(call DESKTOP_RUN,aarch64-apple-darwin,$(EB) --mac zip --arm64 && cp dist/latest-mac.yml dist/latest-mac-arm64.yml)
+desktop-mac-arm64: $(BUNDLE) ## десктоп под macOS на Apple Silicon (zip)
+	$(call DESKTOP_RUN,aarch64-apple-darwin,$(EB) --mac zip --arm64 && cp dist/latest-mac.yml dist/latest-mac-arm64.yml,mac-arm64)
 
-desktop-mac-x64: desktop-bundle ## десктоп под macOS на Intel (zip)
-	$(call DESKTOP_RUN,x86_64-apple-darwin,$(EB) --mac zip --x64 && cp dist/latest-mac.yml dist/latest-mac-x64.yml)
+desktop-mac-x64: $(BUNDLE)  ## десктоп под macOS на Intel (zip)
+	$(call DESKTOP_RUN,x86_64-apple-darwin,$(EB) --mac zip --x64 && cp dist/latest-mac.yml dist/latest-mac-x64.yml && mkdir -p ../desktop/dist && cp dist/latest-mac.yml ../desktop/dist/latest-mac.yml,mac-x64)
 
-desktop: desktop-linux desktop-win desktop-mac ## десктоп под все три системы
+desktop: desktop-bundle     ## десктоп под все три системы — параллельно, каждая в своей копии
+	$(MAKE) -j4 --output-sync=target NO_BUNDLE=1 desktop-linux desktop-win desktop-mac
 
 test:                       ## сторожа: бренд (наши адреса, каталоги, срезанное чужое), переводы (#472) , язык установщика (#713), заливка выпуска (#764) и убранные функции (#468, #1124)
 	docker run --rm -v $(ROOT):/src -w /src/buff -e HOME=/tmp $(IMAGE) bun test test/brand.test.ts test/i18n.test.ts test/install.test.ts test/publish.test.ts test/features.test.ts

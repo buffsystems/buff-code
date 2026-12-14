@@ -272,15 +272,19 @@ function assistantBlock(book: Draftbook, message: Assistant, block: Record<strin
 }
 
 /** Взгляд на чат по началу и концу файла: название, первые слова, даты, каталог. */
+const HEAD = 256 * 1024
+
 export async function peek(file: string): Promise<Peek> {
-  const { head, tail, size } = await edges(file, 256 * 1024, 256 * 1024)
+  const { head, tail, size } = await edges(file, HEAD, 256 * 1024)
   const sessionID = sessionOf(file)
   let cwd: string | undefined
   let created: number | undefined
   let prompt: string | undefined
+  let talk = false
   for (const text of head) {
     const r = parse(text)
     if (!r) continue
+    talk ||= r.type === "assistant" || (r.type === "user" && r.isMeta !== true)
     cwd ??= str(r.cwd) || undefined
     created ??= r.type === "user" || r.type === "assistant" ? epoch(r.timestamp) : undefined
     if (prompt === undefined && r.type === "user" && r.isMeta !== true && r.isSidechain !== true) {
@@ -310,5 +314,7 @@ export async function peek(file: string): Promise<Peek> {
     ...(created ? { created } : {}),
     ...((updated ?? created) ? { updated: updated ?? created } : {}),
     size,
+    // Весь файл — в начале, если он не больше окна начала.
+    ...(!talk && size <= HEAD ? { silent: true as const } : {}),
   }
 }
