@@ -70,3 +70,66 @@ test("every attachment note has a Russian translation", () => {
   ]
   for (const note of notes) expect(ru(note)).not.toBe(note)
 })
+
+// #1146: вложение стоит в тексте меткой там, куда его положили; правила — те же, что в @buff/ui.
+describe("attachment marks", () => {
+  test("name a picture, a file, a text block and a quote in the chat language", () => {
+    expect(BuffComposerParts.markLabel({ kind: "image", n: 1 }, "ru")).toBe("[Картинка 1]")
+    expect(BuffComposerParts.markLabel({ kind: "file", n: 2, name: "report.pdf" }, "ru")).toBe("[Файл 2: report.pdf]")
+    expect(BuffComposerParts.markLabel({ kind: "text", n: 3, lines: 120 }, "ru")).toBe("[Текст 3: 120 строк]")
+    expect(BuffComposerParts.markLabel({ kind: "text", n: 1, lines: 3 }, "ru")).toBe("[Текст 1: 3 строки]")
+    expect(BuffComposerParts.markLabel({ kind: "text", n: 1, lines: 21 }, "ru")).toBe("[Текст 1: 21 строка]")
+    expect(BuffComposerParts.markLabel({ kind: "text", n: 1, lines: 12 }, "ru")).toBe("[Текст 1: 12 строк]")
+    expect(BuffComposerParts.markLabel({ kind: "quote", n: 4, lines: 3 }, "ru")).toBe("[Цитата 4: 3 строки]")
+    expect(BuffComposerParts.markLabel({ kind: "image", n: 1 }, "en")).toBe("[Image 1]")
+    expect(BuffComposerParts.markLabel({ kind: "file", n: 2, name: "report.pdf" }, "en")).toBe("[File 2: report.pdf]")
+    expect(BuffComposerParts.markLabel({ kind: "text", n: 2, lines: 1 }, "en")).toBe("[Text 2: 1 line]")
+    expect(BuffComposerParts.markLabel({ kind: "quote", n: 4, lines: 3 }, "en")).toBe("[Quote 4: 3 lines]")
+  })
+
+  test("keep a file name from closing the mark early", () => {
+    expect(BuffComposerParts.markLabel({ kind: "file", n: 1, name: "a]b\nc.txt" }, "en")).toBe("[File 1: a)b c.txt]")
+  })
+
+  test("are found in either language, with their place and number", () => {
+    const text = "Сравни [Картинка 1] и [Image 2], вот лог [Текст 3: 40 строк]."
+    expect(BuffComposerParts.findMarks(text)).toEqual([
+      { start: 7, end: 19, n: 1, kind: "image", label: "[Картинка 1]" },
+      { start: 22, end: 31, n: 2, kind: "image", label: "[Image 2]" },
+      { start: 41, end: 60, n: 3, kind: "text", label: "[Текст 3: 40 строк]", detail: "40 строк" },
+    ])
+    expect(BuffComposerParts.findMarks("см. [Quote 1: 4 lines]")[0]).toMatchObject({ kind: "quote", n: 1 })
+  })
+
+  test("a Markdown link and plain brackets are no marks", () => {
+    expect(BuffComposerParts.findMarks("[Файл 1](https://x.y) [заметка] [Картинка]")).toEqual([])
+  })
+
+  test("a new attachment takes the lowest free number", () => {
+    expect(BuffComposerParts.nextMarkNumber([])).toBe(1)
+    expect(BuffComposerParts.nextMarkNumber([1, 2])).toBe(3)
+    expect(BuffComposerParts.nextMarkNumber([1, 3])).toBe(2)
+  })
+
+  test("a mark goes in at the caret, a space between it and the words it would touch", () => {
+    expect(BuffComposerParts.insertMark("глянь сюда", 6, "[Картинка 1]")).toEqual({
+      text: "глянь [Картинка 1] сюда",
+      caret: 19,
+    })
+    expect(BuffComposerParts.insertMark("глянь", 5, "[Картинка 1]")).toEqual({ text: "глянь [Картинка 1] ", caret: 19 })
+    expect(BuffComposerParts.insertMark("", 0, "[Картинка 1]")).toEqual({ text: "[Картинка 1] ", caret: 13 })
+    expect(BuffComposerParts.insertMark("до\nпосле", 3, "[Image 1]")).toEqual({ text: "до\n[Image 1] после", caret: 13 })
+  })
+
+  test("a removed attachment takes its mark and one space beside it out of the text", () => {
+    expect(BuffComposerParts.dropMark("глянь [Картинка 1] сюда", 1)).toBe("глянь сюда")
+    expect(BuffComposerParts.dropMark("[Картинка 1] сюда", 1)).toBe("сюда")
+    expect(BuffComposerParts.dropMark("[Image 2] и [Картинка 1]", 1)).toBe("[Image 2] и")
+    expect(BuffComposerParts.dropMark("просто текст", 1)).toBe("просто текст")
+  })
+
+  test("a text block's length counts its lines", () => {
+    expect(BuffComposerParts.lineCount("одна")).toBe(1)
+    expect(BuffComposerParts.lineCount("а\nб\nв")).toBe(3)
+  })
+})

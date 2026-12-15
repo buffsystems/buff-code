@@ -27,6 +27,12 @@ export interface Settings {
   readonly extractionMaxSteps: number
   /** Сколько знаков чата отдаётся проходу извлечения — второй, запасной предел. */
   readonly extractionMaxChars: number
+  /** #1147: проходы идут, когда человек столько минут ничего не делал в чате. */
+  readonly idleMinutes: number
+  /** И не чаще, чем раз в столько минут на чат: запросы ложатся в ещё живой кеш. */
+  readonly minIntervalMinutes: number
+  /** Расход окна подписки, в процентах, выше которого проходы не идут: лимит — человеку. */
+  readonly usageMaxPercent: number
 }
 
 export const DEFAULTS: Settings = {
@@ -38,6 +44,9 @@ export const DEFAULTS: Settings = {
   extractionMessages: 20,
   extractionMaxSteps: 6,
   extractionMaxChars: 24_000,
+  idleMinutes: 15,
+  minIntervalMinutes: 60,
+  usageMaxPercent: 75,
 }
 export const ENV = { extraction: "BUFF_MEMORY_EXTRACTION", consolidation: "BUFF_MEMORY_CONSOLIDATION" } as const
 /** Ключи пределов машины (BUFF_CLOUD_LIMITS) для чисел проходов. */
@@ -47,6 +56,9 @@ export const MACHINE_KEYS = {
   extractionMessages: "memoryExtractionMessages",
   extractionMaxSteps: "memoryExtractionMaxSteps",
   extractionMaxChars: "memoryExtractionMaxChars",
+  idleMinutes: "memoryIdleMinutes",
+  minIntervalMinutes: "memoryMinIntervalMinutes",
+  usageMaxPercent: "memoryUsageMaxPercent",
 } as const
 /** Ключ конфигурации (`memory.<ключ>`) каждого числа проходов. */
 export const CONFIG_KEYS = {
@@ -55,6 +67,9 @@ export const CONFIG_KEYS = {
   extractionMessages: "extraction_messages",
   extractionMaxSteps: "extraction_max_steps",
   extractionMaxChars: "extraction_max_chars",
+  idleMinutes: "idle_minutes",
+  minIntervalMinutes: "min_interval_minutes",
+  usageMaxPercent: "usage_max_percent",
 } as const satisfies Record<keyof typeof MACHINE_KEYS, keyof ConfigMemory.Info>
 
 const flag = (value: string | undefined) =>
@@ -85,6 +100,9 @@ export function settings(
     extractionMessages: number("extractionMessages"),
     extractionMaxSteps: number("extractionMaxSteps"),
     extractionMaxChars: number("extractionMaxChars"),
+    idleMinutes: number("idleMinutes"),
+    minIntervalMinutes: number("minIntervalMinutes"),
+    usageMaxPercent: number("usageMaxPercent"),
   }
 }
 
@@ -129,6 +147,8 @@ export function consolidate(input: {
   /** Чатов с прошлой уборки. */
   readonly chats: number
   readonly memories: number
+  /** Память менялась с прошлой уборки (уборки ещё не было — менялась). */
+  readonly changed: boolean
 }): Verdict {
   if (!input.settings.consolidation) return no("switched-off")
   if (input.memory !== "on") return no(`memory-${input.memory}`)
@@ -136,5 +156,36 @@ export function consolidate(input: {
   if (input.chats < input.settings.consolidationMinChats) return no("few-chats")
   if (input.last !== undefined && input.now - input.last < input.settings.consolidationMinHours * 3_600_000)
     return no("too-soon")
+  if (!input.changed) return no("unchanged")
+  return { run: true }
+}
+
+/**
+ * Когда будить проходы чата (#1147): после простоя от конца хода — и не раньше, чем через
+ * промежуток от его прошлого прохода.
+ */
+export function wakeAt(input: {
+  readonly settings: Settings
+  readonly turnEnded: number
+  readonly lastPass?: number | undefined
+}): number {
+  const idle = input.turnEnded + input.settings.idleMinutes * 60_000
+  if (input.lastPass === undefined) return idle
+  return Math.max(idle, input.lastPass + input.settings.minIntervalMinutes * 60_000)
+}
+
+/**
+ * Можно ли тратить на проходы (#1147): только модели подписки Buff и только пока окно её расхода
+ * не выбрано выше потолка. Свои ключи человека и неизвестный расход проходы не тратят.
+ */
+export function billing(input: {
+  readonly settings: Settings
+  readonly subscription: boolean
+  /** Наибольший расход окон подписки, в процентах; узнать не удалось — нет. */
+  readonly usedPct: number | undefined
+}): Verdict {
+  if (!input.subscription) return no("not-subscription")
+  if (input.usedPct === undefined) return no("usage-unknown")
+  if (input.usedPct > input.settings.usageMaxPercent) return no("usage-high")
   return { run: true }
 }

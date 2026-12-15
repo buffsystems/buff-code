@@ -133,7 +133,14 @@ export const Patch = Schema.Struct({
   memory: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)).pipe(optional),
   instruction_files: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)).pipe(optional),
   // Buff (#1142): switches of the experimental section by their config key; null removes the key.
-  experimental: Schema.Struct({ code_mode_only: Schema.NullOr(Schema.Boolean).pipe(optional) }).pipe(optional),
+  // Buff (#1145): the long-chat warnings and the length of the person's messages kept by a compression.
+  experimental: Schema.Struct({
+    code_mode_only: Schema.NullOr(Schema.Boolean).pipe(optional),
+    long_chat_warnings: Schema.NullOr(Schema.Boolean).pipe(optional),
+    long_chat_tokens: Schema.NullOr(NonNegativeInt).pipe(optional),
+    long_chat_idle_minutes: Schema.NullOr(NonNegativeInt).pipe(optional),
+    compress_user_message_tokens: Schema.NullOr(NonNegativeInt).pipe(optional),
+  }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

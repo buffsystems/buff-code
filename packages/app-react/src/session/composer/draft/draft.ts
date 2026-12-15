@@ -8,19 +8,26 @@ import {
   DEFAULT_PROMPT,
   contextItemKey,
   type AgentPart,
+  type BuffTextAttachmentPart,
   type ContextItem,
   type FileAttachmentPart,
   type FileContextItem,
+  type ImageAttachmentPart,
+  type PathAttachmentPart,
   type Prompt,
   type PromptModel,
   type SkillPart,
 } from "@opencode/app/react-reuse/composer-schema"
+import type { BuffI18n } from "@opencode/schema/buff-i18n"
 import { createPersistedDocument, type DocumentHost, type DocumentTarget } from "./document"
+import { attachMarked, dropAttachment } from "./marks"
+import { insertMention, insertText } from "./prompt-edit"
 
 export type ComposerDocument = ComposerStore
 export type ComposerMode = "normal" | "shell"
 export type ComposerRetry = NonNullable<ComposerStore["retry"]>
 export type Mention = FileAttachmentPart | AgentPart | SkillPart
+export type Attachment = ImageAttachmentPart | PathAttachmentPart | BuffTextAttachmentPart
 
 export function emptyComposer(): ComposerStore {
   return { prompt: clonePrompt(DEFAULT_PROMPT), context: { items: [] } }
@@ -119,8 +126,14 @@ export function createComposerDraft(input: { host: DocumentHost; target: Documen
       edit({ prompt: insertMention(prompt, end, end, mention), cursor: end + mention.content.length + 1 })
       clearRetry()
     },
+    /** Buff (#1146): an attachment with its mark at the caret, numbered with the others. */
+    attach(part: Attachment, locale: BuffI18n.Locale) {
+      const placed = attachMarked(state().prompt, state().cursor ?? promptLength(state().prompt), part, locale)
+      edit({ prompt: placed.prompt, cursor: placed.cursor, retry: undefined })
+    },
+    /** The attachment and its mark in the text. */
     removeAttachment(id: string) {
-      edit({ prompt: state().prompt.filter((part) => !isAttachment(part) || part.id !== id) })
+      edit({ prompt: dropAttachment(state().prompt, id) })
       clearRetry()
     },
     context: {
@@ -158,53 +171,3 @@ export function createComposerDraft(input: { host: DocumentHost; target: Documen
 }
 
 export type ComposerDraft = ReturnType<typeof createComposerDraft>
-
-function insertText(prompt: Prompt, cursor: number, content: string): Prompt {
-  let position = 0
-  let inserted = false
-  const parts = prompt.flatMap<Prompt[number]>((part) => {
-    if (isAttachment(part)) return [part]
-    const start = position
-    position += part.content.length
-    if (inserted) return [part]
-    if (part.type === "text" && cursor >= start && cursor <= position) {
-      inserted = true
-      const offset = cursor - start
-      return [{ ...part, content: part.content.slice(0, offset) + content + part.content.slice(offset) }]
-    }
-    if (cursor > start) return [part]
-    inserted = true
-    return [{ type: "text", content, start: 0, end: 0 }, part]
-  })
-  if (!inserted) parts.push({ type: "text", content, start: 0, end: 0 })
-  return withOffsets(parts)
-}
-
-function insertMention(prompt: Prompt, start: number, end: number, mention: Mention): Prompt {
-  if (start === 0 && end === 0) return withOffsets([mention, { type: "text", content: " ", start: 0, end: 0 }, ...prompt])
-  let position = 0
-  const parts = prompt.flatMap<Prompt[number]>((part) => {
-    if (isAttachment(part)) return [part]
-    const partStart = position
-    position += part.content.length
-    if (part.type !== "text" || start < partStart || end > position) return [part]
-    const before = part.content.slice(0, start - partStart)
-    const after = part.content.slice(end - partStart)
-    return [
-      ...(before ? [{ type: "text" as const, content: before, start: 0, end: 0 }] : []),
-      mention,
-      { type: "text" as const, content: ` ${after}`, start: 0, end: 0 },
-    ]
-  })
-  return withOffsets(parts)
-}
-
-function withOffsets(prompt: Prompt): Prompt {
-  let offset = 0
-  return prompt.map((part) => {
-    if (isAttachment(part)) return part
-    const next = { ...part, start: offset, end: offset + part.content.length }
-    offset = next.end
-    return next
-  })
-}

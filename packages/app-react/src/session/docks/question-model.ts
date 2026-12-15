@@ -10,6 +10,8 @@ export type Question = {
   question: string
   options: { value: string; label: string; description?: string }[]
   multiple: boolean
+  /** Whether an answer of one's own is offered; a form may close it (#1145: the long-chat question). */
+  custom: boolean
 }
 
 export type QuestionState = { tab: number; answers: string[][]; custom: string[]; customOn: boolean[] }
@@ -24,6 +26,7 @@ export function questionsOf(form: FormInfo): Question[] {
       question: field.description ?? field.title ?? "",
       options: field.type === "string" ? (field.options ?? []) : field.options,
       multiple: field.type === "multiselect",
+      custom: field.custom !== false,
     }))
 }
 

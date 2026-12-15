@@ -17,6 +17,7 @@ import { useServerData } from "../../../react/core"
 import { useStore } from "../../../react/use-store"
 import { showToast } from "../../../shell/notifications/toast"
 import type { ModelSelectionHandle } from "../models/use-selection"
+import { useLongChatSwitch } from "./long-chat"
 
 const PLAN = "plan"
 
@@ -60,6 +61,8 @@ export function useWorkChoice(props: {
   selection: ModelSelectionHandle
   server: Server
   sessionID?: string
+  /** #1145: «Start a new chat» from the long-chat warning. */
+  newChat?: () => void
 }): WorkChoice {
   const t = useI18n().buff.t
   const selection = props.selection.selection
@@ -70,6 +73,7 @@ export function useWorkChoice(props: {
   )
   const exists = useServerData(props.server, (state) => !!props.sessionID && !!state.session.info[props.sessionID])
   const remembered = useStore(preferredMode, (mode) => mode)
+  const guarded = useLongChatSwitch({ server: props.server, sessionID: props.sessionID, newChat: props.newChat })
   const mode = exists ? Mode.modeOf(permissions, plan) : remembered
 
   const apply = (next: Mode.Mode, planned: boolean) => {
@@ -98,15 +102,19 @@ export function useWorkChoice(props: {
     work,
     works,
     // The agent of the mode is picked, and the permission rules follow Plan in and out.
+    // #1145: in a long chat the person is warned first — the switch reads the whole chat again.
     onWork: (next) => {
       if (next === work) return
-      props.selection.setAgent(workAgent(next, selection.agents))
-      if (plan || next === "plan") apply(mode ?? remembered, next === "plan")
+      guarded(() => {
+        props.selection.setAgent(workAgent(next, selection.agents))
+        if (plan || next === "plan") apply(mode ?? remembered, next === "plan")
+      })
     },
-    pickAgent: (name) => {
-      props.selection.setAgent(name)
-      if (plan) apply(mode ?? remembered, false)
-    },
+    pickAgent: (name) =>
+      guarded(() => {
+        props.selection.setAgent(name)
+        if (plan) apply(mode ?? remembered, false)
+      }),
     mode: mode ?? "custom",
     // Custom rules are not picked here: they are made in the rules themselves.
     onMode: (next) => {

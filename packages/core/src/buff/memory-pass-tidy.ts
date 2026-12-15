@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { BuffMemoryPassLedger } from "./memory-pass-ledger.js"
 import type { BuffMemoryPassOnce } from "./memory-pass-once.js"
 import { BuffMemoryPassRoles } from "./memory-pass-roles.js"
+import { BuffMemoryPassSeen } from "./memory-pass-seen.js"
 import type { BuffMemoryPassRun } from "./memory-pass-run.js"
 import { BuffMemoryPasses } from "./memory-passes.js"
 
@@ -52,6 +53,8 @@ export function make(
           Effect.gen(function* () {
             const chats = (yield* deps.chatsSince.get(dir)).length
             const last = (yield* Effect.promise(() => BuffMemoryPassLedger.summary(dir))).lastConsolidation
+            const before = yield* deps.tidied.get(dir)
+            const now = yield* Effect.promise(() => BuffMemoryPassSeen.fingerprint(dir))
             const verdict = BuffMemoryPasses.consolidate({
               settings,
               memory,
@@ -59,6 +62,7 @@ export function make(
               last,
               chats,
               memories: index.memories,
+              changed: before !== now,
             })
             return { verdict, chats }
           }),
@@ -93,6 +97,8 @@ export function make(
             if (dir !== ledger) await BuffMemoryPassLedger.covered(dir, ledger, { started, finished })
         })
         yield* deps.chatsSince.reset(index.dirs)
+        // Отпечаток после уборки: следующая пойдёт, только когда память снова изменится.
+        for (const dir of index.dirs) yield* deps.tidied.set(dir, yield* Effect.promise(() => BuffMemoryPassSeen.fingerprint(dir)))
         return { ran: true }
       }),
     )

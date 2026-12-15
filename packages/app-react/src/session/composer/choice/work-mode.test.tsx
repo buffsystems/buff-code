@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import type { SessionMessageInfo } from "@opencode/client/promise"
 import { act } from "react"
 import { settle } from "../../../test/render"
 import type { ModelSelectionHandle } from "../models/use-selection"
@@ -78,4 +79,55 @@ test("a custom working agent reads as Work", async () => {
 test("without the setup or the plan agent its mode is not offered", async () => {
   expect((await mount("build", ["build", "plan"])).choice().works).toEqual(["work", "plan"])
   expect((await mount("build", ["build"])).choice().works).toEqual(["work"])
+})
+
+// #1145: a mode switch in a long chat reads the whole chat again; the window warns first.
+async function mountLong(contextTokens: number) {
+  const pick = selection("build", ["build", "plan"])
+  const seen: { choice?: WorkChoice; newChats: number } = { newChats: 0 }
+  function Probe() {
+    const { server, sessionID } = useSession()
+    seen.choice = useWorkChoice({ selection: pick.handle, server, sessionID, newChat: () => seen.newChats++ })
+    return null
+  }
+  const view = renderSessionSlot(<Probe />, { routes: { "config.get": () => [] } })
+  cleanup.push(view.unmount)
+  const answer = {
+    id: "msg_a",
+    type: "assistant",
+    time: { created: 1, completed: 2 },
+    tokens: { input: 1000, output: 500, reasoning: 0, cache: { read: contextTokens - 1500, write: 0 } },
+  } as unknown as SessionMessageInfo
+  act(() =>
+    view.server.data.state.set((state) => ({
+      ...state,
+      session: { ...state.session, message: { ...state.session.message, ses_test: [answer] } },
+    })),
+  )
+  await settle()
+  const button = (label: string) =>
+    [...document.body.querySelectorAll("button")].find((item) => item.textContent === label) as HTMLButtonElement
+  return { choice: () => seen.choice as WorkChoice, picked: pick.picked, seen, button }
+}
+
+test("in a long chat the switch waits for the person: switch anyway, or a new chat instead", async () => {
+  const view = await mountLong(150_000)
+  act(() => view.choice().onWork("plan"))
+  await settle()
+  expect(view.picked).toEqual([])
+  expect(document.body.textContent).toContain("Switching the mode in the middle of a long conversation")
+  act(() => view.button("Switch anyway").click())
+  expect(view.picked).toEqual(["plan"])
+
+  act(() => view.choice().onWork("plan"))
+  await settle()
+  act(() => view.button("Start a new chat").click())
+  expect(view.seen.newChats).toBe(1)
+  expect(view.picked).toEqual(["plan"])
+})
+
+test("in a short chat the mode switches at once", async () => {
+  const view = await mountLong(20_000)
+  act(() => view.choice().onWork("plan"))
+  expect(view.picked).toEqual(["plan"])
 })

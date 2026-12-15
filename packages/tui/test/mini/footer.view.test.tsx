@@ -265,7 +265,7 @@ test.skipIf(process.platform === "win32").each([
     try {
       await app.renderOnce()
       app.mockInput.pressKey("v", { ctrl: true })
-      await app.waitForFrame((frame) => frame.includes("[Image 1]"))
+      await app.waitForFrame((frame) => frame.includes("[Картинка 1]"))
       const image = app.renderer.root.findDescendantById("mini-prompt-image-0")
       if (!options.mono && options.preview) {
         expect(image).toBeInstanceOf(ImageRenderable)
@@ -286,20 +286,20 @@ test.skipIf(process.platform === "win32").each([
       app.mockInput.pressEnter()
       await app.waitFor(() => submitted.length === 1)
       expect(submitted[0]).toMatchObject({
-        text: "[Image 1] ",
+        text: "[Картинка 1] ",
         parts: [
           {
             type: "file",
             url: `data:image/png;base64,${data}`,
             filename: "clipboard",
             mime: "image/png",
-            source: { text: { start: 0, end: 9, value: "[Image 1]" } },
+            source: { text: { start: 0, end: 12, value: "[Картинка 1]" } },
           },
         ],
       })
       await app.waitFor(() => app.renderer.currentFocusedEditor?.plainText === "")
       app.mockInput.pressKey("ARROW_UP")
-      await app.waitForFrame((frame) => frame.includes("[Image 1]"))
+      await app.waitForFrame((frame) => frame.includes("[Картинка 1]"))
       app.mockInput.pressEnter()
       await app.waitFor(() => submitted.length === 2)
       expect(submitted[1].parts).toEqual(submitted[0].parts)
@@ -334,7 +334,7 @@ test("mini waits for image paste before submitting and drops a paste after editi
     expect(submitted).toHaveLength(0)
     pending.resolve({ mime: "image/png", data: Buffer.from(diffImageFixture).toString("base64") })
     await app.waitFor(() => submitted.length === 1)
-    expect(submitted[0].text).toBe("inspect [Image 1] ")
+    expect(submitted[0].text).toBe("inspect [Картинка 1] ")
     expect(submitted[0].parts).toHaveLength(1)
   } finally {
     app.cleanup()
@@ -382,8 +382,8 @@ test("mini replaces selected text with a tracked image attachment", async () => 
     app.mockInput.pressKey("v", { ctrl: true })
     app.mockInput.pressEnter()
     const prompt = await sent.promise
-    expect(prompt.text).toBe("[Image 1] ")
-    expect(prompt.parts).toMatchObject([{ type: "file", source: { text: { start: 0, end: 9, value: "[Image 1]" } } }])
+    expect(prompt.text).toBe("[Картинка 1] ")
+    expect(prompt.parts).toMatchObject([{ type: "file", source: { text: { start: 0, end: 12, value: "[Картинка 1]" } } }])
   } finally {
     app.cleanup()
   }
@@ -456,14 +456,14 @@ test("mini attaches dropped image paths and removes attachments with their label
     await app.mockInput.pasteBracketedText(`'${tmp.path}/one image.png' '${tmp.path}/two.png'`)
     app.mockInput.pressEnter()
     await sent.promise
-    expect(submitted[0].text).toBe("\u4e2d\u6587 [Image 1] [Image 2] ")
+    expect(submitted[0].text).toBe("\u4e2d\u6587 [Картинка 1] [Картинка 2] ")
     expect(submitted[0].parts).toMatchObject([
-      { type: "file", filename: "one image.png", source: { text: { start: 5, end: 14, value: "[Image 1]" } } },
-      { type: "file", filename: "two.png", source: { text: { start: 15, end: 24, value: "[Image 2]" } } },
+      { type: "file", filename: "one image.png", source: { text: { start: 5, end: 17, value: "[Картинка 1]" } } },
+      { type: "file", filename: "two.png", source: { text: { start: 18, end: 30, value: "[Картинка 2]" } } },
     ])
     await app.waitFor(() => app.renderer.currentFocusedEditor?.plainText === "")
     app.mockInput.pressKey("ARROW_UP")
-    await app.waitForFrame((frame) => frame.includes("[Image 2]"))
+    await app.waitForFrame((frame) => frame.includes("[Картинка 2]"))
     app.renderer.currentFocusedEditor?.setText("no attachments")
     app.mockInput.pressEnter()
     await app.waitFor(() => submitted.length === 2)

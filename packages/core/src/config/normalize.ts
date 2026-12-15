@@ -460,6 +460,17 @@ function normalizeExperimental(
         )
         if (value !== undefined) result.code_mode_only = value
       }
+      // Buff (#1145)
+      for (const key of [
+        "long_chat_warnings",
+        "long_chat_tokens",
+        "long_chat_idle_minutes",
+        "compress_user_message_tokens",
+      ] as const) {
+        if (!own(experimental, key)) continue
+        const value = decodeEncoded(ConfigExperimental.Info.fields[key], experimental[key], ["experimental", key], diagnostics)
+        if (value !== undefined) Object.assign(result, { [key]: value })
+      }
       native.push(
         ...decodeList(
           experimental.policies,

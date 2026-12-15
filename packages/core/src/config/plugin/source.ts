@@ -14,6 +14,7 @@ import { Location } from "../../location.js"
 import { PluginSourceDirectory } from "../../plugin/source-directory.js"
 import { Global } from "@opencode/util/global"
 import { BuffDcp } from "../../buff/dcp.js"
+import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 
 export type Operation =
   | {
@@ -43,6 +44,14 @@ export const layer = Layer.effect(
     const location = yield* Location.Service
     const configuredChanges = yield* PubSub.unbounded<void>()
     const watched = new Set<string>()
+    // Buff (#1145): the bundled pruning plugin takes the kept length of the person's messages as an
+    // option; a change of that setting loads it again with the new one.
+    const dcpOptions = (entries: readonly Entry[]) => ({
+      userMessageTokens: BuffLongChat.settings(
+        entries.flatMap((entry) => (entry.type === "document" ? [entry.info.experimental] : [])),
+      ).userMessageTokens,
+    })
+    let loadedDcpOptions = ""
 
     // Configured local plugins can live outside config roots, where the
     // config change feed cannot see them; watch those targets directly.
@@ -82,7 +91,9 @@ export const layer = Layer.effect(
           yield* Effect.try(() => BuffDcp.ensureSettings(process.env.OPENCODE_CONFIG_DIR ?? Global.Path.config)).pipe(
             Effect.catch((cause) => Effect.logWarning("context pruning settings were not written", { cause })),
           )
-        const operations = yield* scan(fs, location, entries, bundled)
+        const options = dcpOptions(entries)
+        loadedDcpOptions = JSON.stringify(options)
+        const operations = yield* scan(fs, location, entries, bundled, options)
         yield* watchConfiguredSources(entries, operations)
         return operations
       }),
@@ -90,7 +101,12 @@ export const layer = Layer.effect(
         Stream.merge(
           config.changes().pipe(
             Stream.filterEffect((update) =>
-              Effect.map(config.entries(), (entries) => isPluginSource(entries, update.path)),
+              Effect.map(
+                config.entries(),
+                (entries) =>
+                  isPluginSource(entries, update.path) ||
+                  (loadedDcpOptions !== "" && JSON.stringify(dcpOptions(entries)) !== loadedDcpOptions),
+              ),
             ),
             Stream.map(() => undefined),
           ),
@@ -132,6 +148,7 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
   location: Location.Interface,
   entries: readonly Entry[],
   bundled?: string,
+  bundledOptions?: Record<string, unknown>,
 ) {
   const discovered = yield* Effect.forEach(
     entries.filter((entry): entry is Directory => entry.type === "directory"),
@@ -165,7 +182,7 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
     }),
   ).pipe(Effect.map((operations) => operations.flatMap(Option.toArray)))
   // Explicit config is applied last so it can remove auto-discovered packages.
-  return yield* Effect.forEach(BuffDcp.withBundled<Operation>([...discovered, ...resolved], bundled), (operation) =>
+  return yield* Effect.forEach(BuffDcp.withBundled<Operation>([...discovered, ...resolved], bundled, bundledOptions), (operation) =>
     Effect.gen(function* () {
       if (operation.type === "remove" || !path.isAbsolute(operation.target)) return [operation]
       if (!(yield* fs.existsSafe(operation.target))) return [operation]

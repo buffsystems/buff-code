@@ -61,7 +61,45 @@ export const CHANGES = [
     from: 'return content.length === 1 && content[0]?.type === "text" ? content[0].text : structuredClone(content);',
     to: "return plainText(content) ?? structuredClone(content);",
   },
+  // #1145: сжатие сохраняет сообщения человека дословно, а сообщения от имени человека, которые
+  // пишет сама программа (вывод команд, отчёты помощников, смена каталога), — нет. Чтобы их
+  // различить, сообщение несёт вид записи в истории Buff.
+  {
+    what: "a message in the plugin's view carries the kind of its history entry",
+    from: 'summary: entry?.type === "compaction" && entry.status === "completed"\n  };',
+    to: 'summary: entry?.type === "compaction" && entry.status === "completed",\n    buffEntry: entry?.type\n  };',
+  },
+  {
+    what: "a compression keeps only the person's own messages word for word, each cut at the length set in Buff Code",
+    from: "if (part.type === \"text\" && typeof part.text === \"string\" && part.text.trim()) {\n        userTexts.push(part.text);",
+    to: "if (part.type === \"text\" && typeof part.text === \"string\" && part.text.trim()) {\n        const kept = verbatimUserText(message.info.buffEntry, part.text, buffUserMessageTokens);\n        if (kept !== undefined) userTexts.push(kept);",
+  },
+  {
+    what: "and the length comes with the plugin's options",
+    from: "  const config = getConfig({ directory: ctx.location.directory, client: warnings });",
+    to: "  const config = getConfig({ directory: ctx.location.directory, client: warnings });\n  buffUserMessageTokens = userMessageTokens(ctx.options);",
+  },
 ] as const
+
+/** Длина дословно сохраняемого сообщения человека по умолчанию, в токенах (#1145). */
+const USER_MESSAGE_TOKENS = 2000
+
+/** Длина из параметров плагина (их передаёт ядро из настроек Buff Code). Вписывается в сборку. */
+export function userMessageTokens(options: unknown): number {
+  const value = (options as { userMessageTokens?: unknown } | undefined)?.userMessageTokens
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : USER_MESSAGE_TOKENS
+}
+
+/**
+ * Что сжатие сохранит из сообщения дословно: только сообщение самого человека, обрезанное до
+ * `tokens` (около четырёх знаков на токен). Вписывается в сборку.
+ */
+export function verbatimUserText(entry: unknown, text: string, tokens: number): string | undefined {
+  if (entry !== "user") return undefined
+  const limit = Math.floor(tokens * 4)
+  if (text.length <= limit) return text
+  return `${text.slice(0, limit)}\n[the rest of this message was cut when the history was compressed]`
+}
 
 /**
  * Результат инструмента из одних текстовых кусков — одним текстом, как его получает модель
@@ -91,8 +129,11 @@ export function adapt(source: string): string {
     if (found !== 1) throw new Error(`dcp: замена «${change.what}» найдена ${found} раз, а нужна ровно одна`)
     return text.replace(change.from, () => change.to)
   }, source)
-  return `${adapted}\n${plainText.toString()}\n${chatWindow.toString()}\n${inputWindow.toString()}\n`
+  return [adapted, ...INLINED.map((inlined) => inlined.toString()), `const USER_MESSAGE_TOKENS = ${USER_MESSAGE_TOKENS};`, "let buffUserMessageTokens = USER_MESSAGE_TOKENS;", ""].join("\n")
 }
+
+/** Функции, которые вписываются в сборку как есть. */
+const INLINED = [plainText, chatWindow, inputWindow, userMessageTokens, verbatimUserText]
 
 export function notice(version: string): string {
   return [
@@ -145,7 +186,7 @@ async function build() {
   // Готовая сборка годится, пока не менялись замены: каталог назван по их отпечатку.
   const output = path.join(
     directory,
-    `out-${Bun.hash(JSON.stringify(CHANGES) + plainText.toString() + chatWindow.toString() + inputWindow.toString()).toString(16)}`,
+    `out-${Bun.hash(JSON.stringify(CHANGES) + INLINED.map(String).join("") + USER_MESSAGE_TOKENS).toString(16)}`,
   )
   if (await Bun.file(path.join(output, "NOTICE.md")).exists()) return output
   await rm(output, { recursive: true, force: true })

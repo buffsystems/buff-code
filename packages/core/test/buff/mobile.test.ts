@@ -512,6 +512,29 @@ describe("api", () => {
     expect(top.title).toBe("")
   })
 
+  // #1145: the phone and the web warn before a mode switch in a long chat; the machine tells them
+  // whether the chat is long, by the last answer and the threshold in its settings.
+  test("session.state marks a long chat by the last answer and the configured threshold", async () => {
+    const answer = (cacheRead: number) => ({
+      type: "assistant",
+      time: { created: 1, completed: 2 },
+      tokens: { input: 1000, output: 500, reasoning: 0, cache: { read: cacheRead, write: 0 } },
+    })
+    const stateOf = async (messages: unknown[], experimental: Record<string, unknown> = {}) =>
+      (await mobileApi(async (method, route) => {
+        if (route === "/api/session/s") return { data: { id: "s", location: { directory: "/w" } } }
+        if (route === "/api/rpc/buff.goal/get") return { output: {} }
+        if (route === "/api/session/s/message") return { data: messages }
+        if (route === "/api/config") return { data: [{ type: "document", info: { experimental } }] }
+        return { data: [] }
+      }).run(record, "session.state", { session: "s" })) as Record<string, unknown>
+    expect((await stateOf([answer(150_000), { type: "user", text: "next" }])).longChat).toBe(true)
+    expect((await stateOf([answer(50_000)])).longChat).toBeUndefined()
+    expect((await stateOf([answer(50_000)], { long_chat_tokens: 40_000 })).longChat).toBe(true)
+    expect((await stateOf([answer(150_000)], { long_chat_warnings: false })).longChat).toBeUndefined()
+    expect((await stateOf([])).longChat).toBeUndefined()
+  })
+
   // #760: the phone shows the session's permission mode, the one set in the window too.
   test("session.state carries the session's permission mode and the plan mark", async () => {
     const stateOf = async (info: Record<string, unknown>) =>
@@ -740,6 +763,40 @@ describe("api", () => {
     await expect(
       api.run(record, "session.prompt", { session: "s1", attachments: [{ upload_id: "u1" }] }),
     ).rejects.toBeInstanceOf(RefusalError)
+  })
+
+  // #1146: the phone puts «[Картинка 1]» in the text where the picture goes and names that mark on the file;
+  // the file carries its place in the text as sent (the text is trimmed first), so the model and the
+  // chat's history know which picture is which.
+  test("a file's mark from the phone becomes its mention at the mark's place in the sent text", async () => {
+    calls.length = 0
+    for (const id of ["m1", "m2"])
+      await api.run(record, "attachment_upload", { id, seq: 0, of: 1, name: `${id}.png`, mime: "image/png", data: "AB==" })
+    await api.run(record, "session.prompt", {
+      session: "s1",
+      text: "  на [Картинка 1] и на [Картинка 2] ",
+      attachments: [
+        { upload_id: "m1", mark: "[Картинка 1]" },
+        { upload_id: "m2", mark: "[Картинка 2]" },
+      ],
+    })
+    const files = (calls.at(-1)?.body as { files: { mention?: unknown }[] }).files
+    expect(files.map((f) => f.mention)).toEqual([
+      { start: 3, end: 15, text: "[Картинка 1]" },
+      { start: 21, end: 33, text: "[Картинка 2]" },
+    ])
+    expect(() => Schema.decodeUnknownSync(Schema.Array(PromptInput.FileAttachment))(files)).not.toThrow()
+  })
+
+  test("a mark the text no longer has is not invented: the file goes without a mention", async () => {
+    calls.length = 0
+    await api.run(record, "attachment_upload", { id: "m3", seq: 0, of: 1, name: "c.png", mime: "image/png", data: "AB==" })
+    await api.run(record, "session.prompt", {
+      session: "s1",
+      text: "просто текст",
+      attachments: [{ upload_id: "m3", mark: "[Картинка 1]" }],
+    })
+    expect((calls.at(-1)?.body as { files: { mention?: unknown }[] }).files[0]?.mention).toBeUndefined()
   })
 
   test("files only inside the session's project, read in parts; RPC only from the list", async () => {

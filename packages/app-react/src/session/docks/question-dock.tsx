@@ -272,7 +272,7 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
               </button>
             )
           })}
-          {editing ? (
+          {question?.custom === false ? null : editing ? (
             <form
               data-slot="question-option"
               data-custom="true"

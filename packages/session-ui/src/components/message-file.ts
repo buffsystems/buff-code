@@ -1,9 +1,18 @@
 import { bundledLanguagesInfo } from "shiki"
+import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
 import { getFilename } from "@opencode/util/path"
 import type { PromptFileAttachment } from "@opencode/client/promise"
 
+/** Buff (#1146): the number of the mark that stands for the file in the text — «1» for «[Картинка 1]». */
+export function markNumber(file: PromptFileAttachment): number | undefined {
+  const text = file.mention?.text
+  if (!text) return undefined
+  const mark = BuffComposerParts.findMarks(text)[0]
+  return mark?.label === text ? mark.n : undefined
+}
+
 export function attached(file: PromptFileAttachment) {
-  if (file.mention) return false
+  if (file.mention && markNumber(file) === undefined) return false
   if (file.source.type === "inline") return true
   return file.source.uri.startsWith("data:")
 }

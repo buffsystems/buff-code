@@ -1,0 +1,77 @@
+// #1144: что служба шлёт телефонам о списке чатов — строку чата после событий, меняющих её.
+import { describe, expect, test } from "bun:test"
+import type { ChatPush } from "../../src/buff/mobile/chat-row"
+import { chatsPusher } from "../../src/buff/mobile/chats-push"
+
+const row = (id: string, title = id): ChatPush => ({
+  type: "chat",
+  chat: { id, title, project: "p1", projectID: "p1", created: 1, updated: 2, origin: "window", running: false },
+})
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+function rig(answer: (session: string) => ChatPush | null) {
+  const built: Array<[string, boolean]> = []
+  const sent: ChatPush[] = []
+  const pusher = chatsPusher({
+    build: async (session, withProject) => {
+      built.push([session, withProject])
+      return answer(session)
+    },
+    send: (push) => sent.push(push),
+    delayMs: 5,
+  })
+  return { built, sent, pusher }
+}
+
+describe("chats pushed to phones (#1144)", () => {
+  test("a burst of a chat's events is one row; a new chat's row carries its project", async () => {
+    const { built, sent, pusher } = rig((session) => row(session))
+    pusher.event("session.created", "s1")
+    pusher.event("session.renamed", "s1")
+    pusher.event("session.execution.started", "s1")
+    await settle()
+    expect(built).toEqual([["s1", true]])
+    expect(sent).toEqual([row("s1")])
+  })
+
+  test("events that do not change the row are not told", async () => {
+    const { built, pusher } = rig((session) => row(session))
+    pusher.event("session.text.delta", "s1")
+    pusher.event("session.usage.updated", "s1")
+    await settle()
+    expect(built).toEqual([])
+  })
+
+  test("the same row is not sent twice; a changed one and a gone one are", async () => {
+    const answers = [row("s1"), row("s1"), row("s1", "Renamed"), { type: "gone", id: "s1" } as const]
+    const { sent, pusher } = rig(() => answers.shift()!)
+    for (const type of [
+      "session.execution.started",
+      "session.execution.succeeded",
+      "session.renamed",
+      "session.deleted",
+    ]) {
+      pusher.event(type, "s1")
+      await settle()
+    }
+    expect(sent).toEqual([row("s1"), row("s1", "Renamed"), { type: "gone", id: "s1" }])
+  })
+
+  test("a helper's event and its chat's own event fold into the chat's one row", async () => {
+    const { sent, pusher } = rig(() => row("s1"))
+    pusher.event("permission.asked", "helper")
+    pusher.event("session.execution.started", "s1")
+    await settle()
+    expect(sent).toEqual([row("s1")])
+  })
+
+  test("nobody to tell — nothing sent and nothing remembered", async () => {
+    const answers = [null, row("s1")]
+    const { sent, pusher } = rig(() => answers.shift()!)
+    pusher.event("session.renamed", "s1")
+    await settle()
+    pusher.event("session.renamed", "s1")
+    await settle()
+    expect(sent).toEqual([row("s1")])
+  })
+})

@@ -100,10 +100,13 @@ const messageEntries = Effect.fnUntraced(function* (
   // epoch: the baseline supersedes the chronological updates before it. Forks seed their baseline
   // at sequence 0 but retain parent sequences, so the copied checkpoint still retires them.
   const native = entries.findLast((entry) => SessionProviderContext.isCheckpoint(entry.message))
+  // Buff (#1145): a compression of the pruning plugin advances the epoch without a checkpoint in the
+  // history; its baseline likewise supersedes the update notes before it.
+  const epoch = yield* InstructionState.epochStart(db, sessionID)
+  const retired = Math.max(native?.seq ?? 0, epoch ?? 0)
   // Skipped native checkpoints are not textual summaries. Their original transcript remains available.
   return entries.filter(
-    (entry) =>
-      !(entry.message.type === "system" && native && entry.seq < native.seq) && replayable(entry.message, boundary),
+    (entry) => !(entry.message.type === "system" && entry.seq < retired) && replayable(entry.message, boundary),
   )
 })
 

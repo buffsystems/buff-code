@@ -751,15 +751,28 @@ const lowerMessages = Effect.fn("OpenResponses.lowerMessages")(function* (
   return input
 })
 
+/**
+ * Buff (#1145): the system part opens `input` as a developer message instead of riding in the
+ * top-level `instructions`. GPT-6.2 and later render `instructions` after the input and bill them
+ * uncached on every request; at the head of the input they belong to the cached prefix. Codex sends
+ * its base instructions the same way, and every Responses route here already takes developer
+ * messages (instruction updates mid-history are lowered to them).
+ *
+ * The standalone compaction endpoint keeps them in `instructions`: there they steer the compaction
+ * and stay out of the compacted window, which the next requests replay after their own system part.
+ */
 export const lowerConversation = Effect.fn("OpenResponses.lowerConversation")(function* (
   request: LLMRequest,
   adapter: ProviderAdapter,
+  system: "input" | "instructions" = "input",
 ) {
-  const instructions = ProviderShared.joinText(request.system)
+  const text = ProviderShared.joinText(request.system)
+  const input = yield* lowerMessages(request, adapter)
+  if (!text) return { model: request.model.id, input }
+  if (system === "instructions") return { model: request.model.id, input, instructions: text }
   return {
     model: request.model.id,
-    input: yield* lowerMessages(request, adapter),
-    ...(instructions ? { instructions } : {}),
+    input: [{ type: "message" as const, role: "developer" as const, content: text }, ...input],
   }
 })
 

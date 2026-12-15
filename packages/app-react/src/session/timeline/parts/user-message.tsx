@@ -7,7 +7,8 @@ import type {
   SessionMessageUser,
 } from "@opencode/client/promise"
 import type { SessionUserAttachmentReference, SessionUserComment } from "@opencode/session-ui/actions"
-import { attached, typeLabel } from "@opencode/session-ui/message-file"
+import { attached, markNumber, typeLabel } from "@opencode/session-ui/message-file"
+import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
 import { getFilename, getFilenameTruncated } from "@opencode/util/path"
 import { FileText } from "lucide-react"
 import { useState, type ReactNode } from "react"
@@ -17,7 +18,7 @@ import { MessageActionButton, useCopied, writeClipboard } from "./text"
 import { Markdown } from "../markdown/markdown"
 import { openMathFrom, splitMath } from "@opencode/ui/context/math-delimiters"
 
-function AttachmentCard(props: { title: string; hover?: string; onClick?: () => void; children: ReactNode }) {
+function AttachmentCard(props: { title: string; hover?: string; mark?: number; onClick?: () => void; children: ReactNode }) {
   return (
     <div
       data-component="attachment-card"
@@ -26,6 +27,7 @@ function AttachmentCard(props: { title: string; hover?: string; onClick?: () => 
       title={props.hover}
       onClick={props.onClick}
     >
+      {props.mark !== undefined && <MarkNumber n={props.mark} />}
       <span data-slot="attachment-card-title" className="timeline-attachment__title">
         {props.title}
       </span>
@@ -63,10 +65,53 @@ function Comments(props: { comments: SessionUserComment[]; bounded: boolean }) {
   )
 }
 
-function HighlightedText(props: { text: string; files: PromptFileAttachment[]; agents: PromptAgentAttachment[] }) {
-  const references = [
+type Reference = { start: number; end: number; type: "file" | "agent" } | MarkReference
+type MarkReference = { start: number; end: number; type: "mark"; mark: BuffComposerParts.MarkSpan; file?: PromptFileAttachment }
+
+/**
+ * Buff (#1146): where the attachments' marks stand in the text — a file by its mention, a file sent
+ * by path by the mark its reference names.
+ */
+export function markReferences(
+  text: string,
+  files: readonly PromptFileAttachment[],
+  references: readonly SessionUserAttachmentReference[],
+): MarkReference[] {
+  const marks = BuffComposerParts.findMarks(text)
+  const at = (start: number, label: string) => marks.find((mark) => mark.start === start && mark.label === label)
+  const byLabel = (label: string) => marks.find((mark) => mark.label === label)
+  return [
+    ...files.flatMap((file) => {
+      const mark = file.mention && markNumber(file) !== undefined ? at(file.mention.start, file.mention.text) : undefined
+      return mark ? [{ start: mark.start, end: mark.end, type: "mark" as const, mark, file }] : []
+    }),
+    ...references.flatMap((reference) => {
+      const mark = reference.mark ? byLabel(reference.mark) : undefined
+      return mark ? [{ start: mark.start, end: mark.end, type: "mark" as const, mark }] : []
+    }),
+  ]
+}
+
+/** What a mark is called on its press: «Картинка», «report.pdf», «Текст · 120 строк» (as @buff/ui). */
+export function markName(mark: BuffComposerParts.MarkSpan): string {
+  const word = mark.label.slice(1, mark.label.indexOf(" "))
+  if (!mark.detail) return word
+  return mark.kind === "file" ? mark.detail : `${word} · ${mark.detail}`
+}
+
+function HighlightedText(props: {
+  text: string
+  files: PromptFileAttachment[]
+  agents: PromptAgentAttachment[]
+  marks: MarkReference[]
+  onMark(file: PromptFileAttachment): void
+}) {
+  const references: Reference[] = [
+    ...props.marks,
     ...props.files.flatMap((file) =>
-      file.mention ? [{ start: file.mention.start, end: file.mention.end, type: "file" as const }] : [],
+      file.mention && markNumber(file) === undefined
+        ? [{ start: file.mention.start, end: file.mention.end, type: "file" as const }]
+        : [],
     ),
     ...props.agents.flatMap((agent) =>
       agent.mention ? [{ start: agent.mention.start, end: agent.mention.end, type: "agent" as const }] : [],
@@ -77,34 +122,80 @@ function HighlightedText(props: { text: string; files: PromptFileAttachment[]; a
       if (reference.start < result.last) return result
       const before = reference.start > result.last ? [{ text: props.text.slice(result.last, reference.start) }] : []
       return {
-        segments: [
-          ...result.segments,
-          ...before,
-          { text: props.text.slice(reference.start, reference.end), type: reference.type },
-        ],
+        segments: [...result.segments, ...before, { text: props.text.slice(reference.start, reference.end), reference }],
         last: reference.end,
       }
     },
-    { segments: [] as { text: string; type?: "file" | "agent" }[], last: 0 },
+    { segments: [] as { text: string; reference?: Reference }[], last: 0 },
   )
-  const all: { text: string; type?: "file" | "agent" }[] =
+  const all: { text: string; reference?: Reference }[] =
     last < props.text.length ? [...segments, { text: props.text.slice(last) }] : segments
   return (
     <>
-      {all.map((segment, index) => (
-        <span key={index} data-highlight={segment.type}>
-          {segment.type && segment.text.startsWith("@") ? (
-            <>
-              <span data-slot="user-message-mention-prefix">@</span>
-              {segment.text.slice(1)}
-            </>
-          ) : (
-            segment.text
-          )}
-        </span>
-      ))}
+      {all.map((segment, index) => {
+        const reference = segment.reference
+        if (reference?.type === "mark") return <Mark key={index} reference={reference} onOpen={props.onMark} />
+        return (
+          <span key={index} data-highlight={reference?.type}>
+            {reference && segment.text.startsWith("@") ? (
+              <>
+                <span data-slot="user-message-mention-prefix">@</span>
+                {segment.text.slice(1)}
+              </>
+            ) : (
+              segment.text
+            )}
+          </span>
+        )
+      })}
     </>
   )
+}
+
+/** Buff (#1146): an attachment's mark in a sent message — its number and word; a press opens it. */
+function Mark(props: { reference: MarkReference; onOpen(file: PromptFileAttachment): void }) {
+  const { mark, file } = props.reference
+  const face = (
+    <>
+      <span className="timeline-mark__n" aria-hidden>
+        {mark.n}
+      </span>
+      {markName(mark)}
+    </>
+  )
+  if (!file)
+    return (
+      <span className="timeline-mark" data-highlight="mark" title={mark.label.slice(1, -1)}>
+        {face}
+      </span>
+    )
+  return (
+    <button
+      type="button"
+      className="timeline-mark"
+      data-highlight="mark"
+      aria-label={mark.label.slice(1, -1)}
+      onClick={() => props.onOpen(file)}
+    >
+      {face}
+    </button>
+  )
+}
+
+function MarkNumber(props: { n: number }) {
+  return (
+    <span className="timeline-mark__n timeline-mark__n--corner" aria-hidden>
+      {props.n}
+    </span>
+  )
+}
+
+/** The text of an inline file sent as a data URL; none for any other source. */
+export function inlineText(url: string): string | undefined {
+  const match = /^data:[^,]*;base64,(.*)$/s.exec(url)
+  if (!match) return undefined
+  const bytes = Uint8Array.from(atob(match[1] ?? ""), (char) => char.charCodeAt(0))
+  return new TextDecoder().decode(bytes)
 }
 
 /**
@@ -157,8 +248,20 @@ export function UserMessage(props: {
   const [copied, markCopied] = useCopied()
   const [reverting, setReverting] = useState(false)
   const [preview, setPreview] = useState<{ src: string; alt: string }>()
+  const [textPreview, setTextPreview] = useState<{ title: string; text: string }>()
   const attachments = (props.message.files ?? []).filter(attached)
   const inlineFiles = (props.message.files ?? []).filter((file) => !!file.mention)
+  const marks = markReferences(props.text, inlineFiles, props.references)
+  const fileUrl = (file: PromptFileAttachment) =>
+    file.source.type === "uri" ? file.source.uri : `data:${file.mime};base64,${file.data}`
+  // Buff (#1146): a press on a mark or a card opens the attachment — a picture large, a text whole.
+  const open = (file: PromptFileAttachment) => {
+    const name = file.name ?? i18n.t("ui.message.attachment.alt")
+    if (file.mime.startsWith("image/")) return setPreview({ src: fileUrl(file), alt: name })
+    const text = file.mime === "text/plain" ? inlineText(fileUrl(file)) : undefined
+    if (text !== undefined) return setTextPreview({ title: getFilename(name), text })
+    timeline.actions.openAttachment?.(file)
+  }
   const head = [props.agent ? agentLabel(props.agent, i18n.buff.t) : "", props.modelName]
     .filter(Boolean)
     .join(" · ")
@@ -176,8 +279,14 @@ export function UserMessage(props: {
             className="timeline-user__text"
           >
             {/* Markdown like an answer (#1002); a prompt with mentions keeps them highlighted. */}
-            {inlineFiles.length || props.message.agents?.length ? (
-              <HighlightedText text={props.text} files={inlineFiles} agents={props.message.agents ?? []} />
+            {inlineFiles.length || marks.length || props.message.agents?.length ? (
+              <HighlightedText
+                text={props.text}
+                files={inlineFiles}
+                agents={props.message.agents ?? []}
+                marks={marks}
+                onMark={open}
+              />
             ) : (
               <Markdown
                 className="timeline-user__markdown"
@@ -194,13 +303,19 @@ export function UserMessage(props: {
       {(attachments.length > 0 || props.references.length > 0) && (
         <div data-slot="user-message-attachments" className="timeline-user__attachments">
           {props.references.map((file) => (
-            <AttachmentCard key={file.path} title={file.name} hover={file.path}>
+            <AttachmentCard
+              key={file.path}
+              title={file.name}
+              hover={file.path}
+              mark={file.mark ? BuffComposerParts.findMarks(file.mark)[0]?.n : undefined}
+            >
               {typeLabel(file.name, file.mime, i18n.t("ui.common.file"))}
             </AttachmentCard>
           ))}
           {attachments.map((file, index) => {
-            const url = file.source.type === "uri" ? file.source.uri : `data:${file.mime};base64,${file.data}`
+            const url = fileUrl(file)
             const name = file.name ?? i18n.t("ui.message.attachment.alt")
+            const mark = markNumber(file)
             if (file.mime.startsWith("image/"))
               return (
                 <div
@@ -209,18 +324,20 @@ export function UserMessage(props: {
                   data-type="image"
                   data-clickable="true"
                   className="timeline-user__image"
-                  onClick={() => setPreview({ src: url, alt: name })}
+                  onClick={() => open(file)}
                 >
+                  {mark !== undefined && <MarkNumber n={mark} />}
                   <img data-slot="user-message-attachment-image" src={url} alt={name} />
                 </div>
               )
-            const open = timeline.actions.openAttachment
+            const opens = !!timeline.actions.openAttachment || (file.mime === "text/plain" && url.startsWith("data:"))
             return (
               <AttachmentCard
                 key={index}
                 title={getFilename(name)}
                 hover={name}
-                onClick={open ? () => open(file) : undefined}
+                mark={mark}
+                onClick={opens ? () => open(file) : undefined}
               >
                 {typeLabel(name, file.mime, i18n.t("ui.common.file"))}
               </AttachmentCard>
@@ -264,6 +381,19 @@ export function UserMessage(props: {
             />
           )}
         </div>
+      )}
+      {textPreview && (
+        <Dialog
+          open
+          onOpenChange={(open) => !open && setTextPreview(undefined)}
+          title={textPreview.title}
+          size="lg"
+          closeLabel={i18n.t("ui.common.close")}
+        >
+          <DialogBody>
+            <pre className="ui-code-block timeline-user__text-preview">{textPreview.text}</pre>
+          </DialogBody>
+        </Dialog>
       )}
       {preview && (
         <Dialog open onOpenChange={(open) => !open && setPreview(undefined)} title={preview.alt} size="lg" closeLabel={i18n.t("ui.common.close")}>

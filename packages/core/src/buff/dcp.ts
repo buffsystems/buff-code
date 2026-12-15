@@ -33,30 +33,36 @@ export function current(): string | undefined {
 
 type Add = { readonly type: "add"; readonly target: string; readonly options: Record<string, unknown> }
 
-/** Плагин из сборки уступает объявленному в конфигурации: две копии обрезали бы историю дважды. */
+/**
+ * Плагин из сборки уступает объявленному в конфигурации: две копии обрезали бы историю дважды.
+ * Параметры — из настроек Buff Code (#1145: длина сообщения человека, сохраняемого дословно).
+ */
 export function withBundled<Operation extends { readonly type: string; readonly target: string }>(
   operations: readonly Operation[],
   bundled: string | undefined,
+  options: Record<string, unknown> = {},
 ) {
   if (!bundled) return [...operations]
   if (operations.some((operation) => operation.type === "add" && operation.target.includes("opencode-dcp")))
     return [...operations]
-  return [{ type: "add", target: bundled, options: {} } satisfies Add, ...operations]
+  return [{ type: "add", target: bundled, options } satisfies Add, ...operations]
 }
 
 /**
  * Настройки по умолчанию (#1142): плагин поджимает историю между 60% и 75% окна модели, молча и
  * без вопросов; выше 90% сжатие принудительное. Прежние 20–50% (#248) начинали сжимать, когда
  * окно ещё почти пустое. Проценты плагин считает от окна той модели, которой идёт чат.
+ * Сообщения человека сжатие сохраняет дословно (#1145): задачи, поставленные одна за другой, не
+ * теряются в пересказе.
  */
 export function defaultSettings(): string {
-  return settings("60%", "75%")
+  return settings("60%", "75%", { protectUserMessages: true })
 }
 
 /** Что мы записывали по умолчанию раньше: такой файл не правка человека, его можно обновить. */
-export const EARLIER_DEFAULTS: readonly string[] = [settings("20%", "50%")]
+export const EARLIER_DEFAULTS: readonly string[] = [settings("20%", "50%"), settings("60%", "75%")]
 
-function settings(minContextLimit: string, maxContextLimit: string): string {
+function settings(minContextLimit: string, maxContextLimit: string, extra: Record<string, unknown> = {}): string {
   return (
     JSON.stringify(
       {
@@ -71,6 +77,7 @@ function settings(minContextLimit: string, maxContextLimit: string): string {
           summaryBuffer: true,
           maxContextLimit,
           minContextLimit,
+          ...extra,
         },
         strategies: {
           deduplication: { enabled: true },

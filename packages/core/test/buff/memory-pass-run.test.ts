@@ -37,6 +37,7 @@ const world = async (over: Partial<BuffMemoryPassRun.Deps> = {}) => {
   }
   // Что «модель» прохода делает с каталогом памяти, пока идёт.
   const work: { run: (child: string) => Promise<void> } = { run: async () => undefined }
+  const tidied = new Map<string, string>()
   const roleOf = (child: string) => launched.find((item) => item.child === child)!.role
   const deps: BuffMemoryPassRun.Deps = {
     now: () => state.now,
@@ -61,6 +62,10 @@ const world = async (over: Partial<BuffMemoryPassRun.Deps> = {}) => {
     directory: "/work/shop",
     index: () => Effect.succeed({ text: INDEX, over: false, memories: 2, dirs: [dir] }),
     chatsSince: { get: () => Effect.succeed([]), add: () => Effect.void, reset: () => Effect.void },
+    tidied: {
+      get: (at) => Effect.sync(() => tidied.get(at)),
+      set: (at, print) => Effect.sync(() => void tidied.set(at, print)),
+    },
     launch: (input) =>
       Effect.sync(() => {
         const child = `child_${launched.length + 1}`
@@ -90,6 +95,7 @@ const world = async (over: Partial<BuffMemoryPassRun.Deps> = {}) => {
     state,
     work,
     deps,
+    tidied,
     run: BuffMemoryPassRun.make(deps),
   }
 }
@@ -295,6 +301,20 @@ test("consolidation waits for enough chats and enough time, takes the lock, and 
   expect(await BuffMemoryPassLedger.lock(w.dir, { now: w.state.now, pid: process.pid })).toBeDefined()
   seen.push("ses_a", "ses_b")
   expect(await Effect.runPromise(w.run.consolidate("ses_a"))).toMatchObject({ ran: false })
+})
+
+test("#1147: consolidation runs only when the memory changed since the last one", async () => {
+  const w = await world()
+  w.state.settings = { ...BuffMemoryPasses.DEFAULTS, consolidationMinChats: 0, consolidationMinHours: 1 }
+  await writeFile(path.join(w.dir, "a.md"), "---\nname: a\n---\nfirst\n")
+  expect(await Effect.runPromise(w.run.consolidate("ses_a"))).toEqual({ ran: true })
+  // Ничего не менялось: сутки спустя уборки нет.
+  w.state.now += 48 * 3_600_000
+  expect(await Effect.runPromise(w.run.consolidate("ses_a"))).toEqual({ ran: false, why: "unchanged" })
+  // Запись поменялась — уборка идёт.
+  await writeFile(path.join(w.dir, "a.md"), "---\nname: a\n---\nsecond\n")
+  expect(await Effect.runPromise(w.run.consolidate("ses_a"))).toEqual({ ran: true })
+  expect(w.passes().length).toBe(2)
 })
 
 test("consolidation covers the account's memory too: due by its own ledger and chats, under its own lock, marked as tidied", async () => {

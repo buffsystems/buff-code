@@ -12,6 +12,12 @@ import { Project } from "@opencode/core/project"
 import { ProjectTable } from "@opencode/core/project/sql"
 import { AbsolutePath } from "@opencode/core/schema"
 import { InstructionState } from "@opencode/core/session/instruction-state"
+import { SessionHistory } from "@opencode/core/session/history"
+import { SessionEvent } from "@opencode/core/session/event"
+import { SessionMessage } from "@opencode/core/session/message"
+import { Agent } from "@opencode/core/agent"
+import { Model } from "@opencode/core/model"
+import { Provider } from "@opencode/core/provider"
 import { SessionProjector } from "@opencode/core/session/projector"
 import { SessionSchema } from "@opencode/core/session/schema"
 import {
@@ -505,6 +511,55 @@ describe("InstructionState", () => {
           current_values: {},
         },
       ])
+    }),
+  )
+
+  // Buff (#1145): the context-pruning plugin is the only compaction in use. Each of its compressions
+  // already resets the provider cache, so the block at the head of the chat is rebuilt from the current
+  // instruction files and memory, and the update notes it supersedes leave the history.
+  it.effect("a completed compress call of the pruning plugin starts a new instruction epoch", () =>
+    Effect.gen(function* () {
+      const sessionID = SessionSchema.ID.make("ses_instruction_dcp_epoch")
+      const { db, events } = yield* setup(sessionID)
+      let value = "initial"
+      const instructions = source("test/context", Effect.sync(() => value))
+      yield* InstructionState.prepare(db, events, instructions, sessionID)
+      value = "changed"
+      yield* InstructionState.prepare(db, events, instructions, sessionID)
+      const notes = (messages: ReadonlyArray<SessionMessage.Info>) => messages.filter((message) => message.type === "system")
+      expect(notes(yield* SessionHistory.load(db, sessionID, "latest"))).toHaveLength(1)
+
+      const tool = (name: string, id: string) =>
+        Effect.gen(function* () {
+          const assistantMessageID = SessionMessage.ID.create()
+          const base = { sessionID, assistantMessageID, id }
+          yield* events.publish(SessionEvent.Step.Started, {
+            sessionID,
+            assistantMessageID,
+            agent: Agent.ID.make("build"),
+            model: { id: Model.ID.make("model"), providerID: Provider.ID.make("provider") },
+            started: 0,
+          })
+          yield* events.publish(SessionEvent.Tool.Input.Started, { ...base, name })
+          yield* events.publish(SessionEvent.Tool.Called, { ...base, input: {}, executed: false })
+          yield* events.publish(SessionEvent.Tool.Success, {
+            ...base,
+            content: [{ type: "text", text: "done" }],
+            executed: false,
+          })
+        })
+      const state = () => db.select().from(InstructionStateTable).get().pipe(Effect.orDie)
+
+      // Another tool leaves the epoch alone.
+      yield* tool("read", "call-read")
+      expect((yield* state())?.initial_values).toEqual({ "test/context": Instructions.hash("initial") })
+
+      yield* tool("compress", "call-compress")
+      const advanced = yield* state()
+      expect(advanced?.initial_values).toEqual({ "test/context": Instructions.hash("changed") })
+      expect(advanced?.epoch_start).toBeGreaterThan(0)
+      expect((yield* InstructionState.initial(db, sessionID, instructions)).initial).toContain("changed")
+      expect(notes(yield* SessionHistory.load(db, sessionID, "latest"))).toEqual([])
     }),
   )
 })

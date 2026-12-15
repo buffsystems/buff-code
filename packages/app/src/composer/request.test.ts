@@ -345,4 +345,86 @@ describe("buildPromptRequest", () => {
     expect(result.text).toBe("Посмотри\n\nстрока 1\nстрока 2\nстрока 3\n\n> так сказала модель")
     expect(result.displayText).toBe(result.text)
   })
+
+  // #1146: вложение стоит в тексте меткой; модель получает его с этой меткой, а не в конце текста.
+  test("a marked paste and quote go as text files mentioned where their marks stand", () => {
+    const text = "Посмотри [Текст 1: 3 строки] и [Цитата 2: 1 строка]"
+    const prompt: Prompt = [
+      { type: "text", content: text, start: 0, end: text.length },
+      { type: "buff-text", id: "c1", kind: "paste", text: "строка 1\nстрока 2\nстрока 3", mark: 1 },
+      { type: "buff-text", id: "c2", kind: "quote", text: "так сказала модель", mark: 2 },
+    ]
+    const result = buildPromptRequest({ prompt, context: [], images: [], text, sessionDirectory: "/repo" })
+    expect(result.text).toBe(text)
+    expect(result.displayText).toBe(text)
+    const decode = (uri: string) =>
+      new TextDecoder().decode(Uint8Array.from(atob(uri.split(",")[1] ?? ""), (c) => c.charCodeAt(0)))
+    expect(result.files.map((file) => ({ ...file, uri: file.uri.split(",")[0] }))).toEqual([
+      {
+        uri: "data:text/plain;base64",
+        mime: "text/plain",
+        name: "text-1.txt",
+        mention: { start: 9, end: 28, text: "[Текст 1: 3 строки]" },
+      },
+      {
+        uri: "data:text/plain;base64",
+        mime: "text/plain",
+        name: "quote-2.txt",
+        mention: { start: 31, end: 51, text: "[Цитата 2: 1 строка]" },
+      },
+    ])
+    expect(decode(result.files[0]!.uri)).toBe("строка 1\nстрока 2\nстрока 3")
+    expect(decode(result.files[1]!.uri)).toBe("> так сказала модель")
+  })
+
+  test("a marked picture is mentioned at its mark; a marked path names its mark", () => {
+    const text = "Сравни [Картинка 1] с [Файл 2: big.zip]"
+    const prompt: Prompt = [
+      { type: "text", content: text, start: 0, end: text.length },
+      { type: "path", id: "p1", filename: "big.zip", mime: "application/zip", path: "/tmp/big.zip", mark: 2 },
+    ]
+    const result = buildPromptRequest({
+      prompt,
+      context: [],
+      images: [inline("a.png", "image/png", { mark: 1 })],
+      text,
+      sessionDirectory: "/repo",
+    })
+    expect(result.files[0]?.mention).toEqual({ start: 7, end: 19, text: "[Картинка 1]" })
+    expect(result.attachments).toEqual([{ name: "big.zip", mime: "application/zip", path: "/tmp/big.zip", mark: "[Файл 2: big.zip]" }])
+    expect(result.text).toBe(`${text}\n[Файл 2: big.zip] Attached file: \`/tmp/big.zip\``)
+    expect(result.displayText).toBe(text)
+  })
+
+  test("an attachment whose mark left the text goes without a mention", () => {
+    const prompt: Prompt = [{ type: "text", content: "без метки", start: 0, end: 9 }]
+    const result = buildPromptRequest({
+      prompt,
+      context: [],
+      images: [inline("a.png", "image/png", { mark: 1 })],
+      text: "без метки",
+      sessionDirectory: "/repo",
+    })
+    expect(result.files[0]?.mention).toBeUndefined()
+  })
+
+  test("marked attachments reach the model in the order their marks stand in the text", () => {
+    const text = "Лог [Текст 2: 3 строки], потом [Картинка 1]"
+    const prompt: Prompt = [
+      { type: "text", content: text, start: 0, end: text.length },
+      { type: "buff-text", id: "c1", kind: "paste", text: "a\nb\nc", mark: 2 },
+    ]
+    const result = buildPromptRequest({
+      prompt,
+      context: [],
+      images: [inline("b.png", "image/png"), inline("a.png", "image/png", { mark: 1 })],
+      text,
+      sessionDirectory: "/repo",
+    })
+    expect(result.files.map((file) => file.mention?.text ?? file.name)).toEqual([
+      "b.png",
+      "[Текст 2: 3 строки]",
+      "[Картинка 1]",
+    ])
+  })
 })

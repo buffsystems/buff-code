@@ -14,6 +14,7 @@ import { SessionMessageUpdater } from "./message-updater.js"
 import { SessionInbox } from "./inbox.js"
 import { Workspace } from "@opencode/schema/workspace"
 import { InstructionState } from "./instruction-state.js"
+import { BuffDcpForced } from "../buff/dcp-forced.js"
 import { SessionInboxTable, SessionMessageTable, SessionTable } from "./sql.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import { Slug } from "../util/slug.js"
@@ -431,6 +432,27 @@ function projectIdle(
   })
 }
 
+/** Whether a settled tool call is the pruning plugin's `compress` (#1145). */
+const compressedByPlugin = Effect.fnUntraced(function* (
+  db: Database.Interface["db"],
+  event: { readonly data: { readonly assistantMessageID: SessionMessage.ID; readonly id: string } },
+) {
+  const row = yield* db
+    .select({ data: SessionMessageTable.data })
+    .from(SessionMessageTable)
+    .where(eq(SessionMessageTable.id, event.data.assistantMessageID))
+    .get()
+    .pipe(Effect.orDie)
+  const content: unknown = (row?.data as { content?: unknown } | undefined)?.content
+  return (
+    Array.isArray(content) &&
+    content.some(
+      (part: { type?: unknown; id?: unknown; name?: unknown }) =>
+        part.type === "tool" && part.id === event.data.id && part.name === BuffDcpForced.TOOL,
+    )
+  )
+})
+
 const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const bus = yield* Bus.Service
@@ -705,7 +727,16 @@ const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.Tool.Input.Started, (event) => run(db, event))
     yield* bus.project(SessionEvent.Tool.Input.Ended, (event) => run(db, event))
     yield* bus.project(SessionEvent.Tool.Called, (event) => run(db, event))
-    yield* bus.project(SessionEvent.Tool.Success, (event) => run(db, event))
+    yield* bus.project(SessionEvent.Tool.Success, (event) =>
+      Effect.gen(function* () {
+        yield* run(db, event)
+        // Buff (#1145): a compression of the pruning plugin rewrites the history the provider has
+        // cached, so the chat starts a new instruction epoch, as after the built-in compaction: the
+        // block at its head is rebuilt from the current instruction files and memory.
+        if (yield* compressedByPlugin(db, event))
+          yield* InstructionState.advanceEpoch(db, event.data.sessionID, event.durable.seq)
+      }),
+    )
     yield* bus.project(SessionEvent.Tool.Failed, (event) => run(db, event))
     yield* bus.project(SessionEvent.Reasoning.Started, (event) => run(db, event))
     yield* bus.project(SessionEvent.Reasoning.Ended, (event) => run(db, event))

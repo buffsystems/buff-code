@@ -108,6 +108,7 @@ import { PanelProvider, usePanel } from "./context/panel"
 import { SessionFrame } from "./component/session-frame"
 import { createTuiClipboard } from "./clipboard"
 import { t } from "./feature-plugins/buff/locale"
+import { useLongChatSwitch } from "./feature-plugins/buff/long-chat"
 import { currentLocale } from "./feature-plugins/buff/locale-state"
 
 registerOpencodeSpinner()
@@ -479,6 +480,7 @@ function App(props: { pair?: DialogPairCredentials }) {
   const renderer = useRenderer()
   const dialog = useDialog()
   const local = useLocal()
+  const longChatSwitch = useLongChatSwitch()
   const sessionTabs = useSessionTabs()
   const panels = usePanel()
   const keymap = Keymap.use()
@@ -907,9 +909,7 @@ function App(props: { pair?: DialogPairCredentials }) {
         title: t("Agent cycle"),
         category: t("Agent"),
         palette: undefined,
-        run: () => {
-          local.agent.move(1)
-        },
+        run: () => void longChatSwitch(() => local.agent.move(1)),
       },
       {
         name: "variant.cycle",
@@ -951,9 +951,7 @@ function App(props: { pair?: DialogPairCredentials }) {
         title: t("Agent cycle reverse"),
         category: t("Agent"),
         palette: undefined,
-        run: () => {
-          local.agent.move(-1)
-        },
+        run: () => void longChatSwitch(() => local.agent.move(-1)),
       },
       {
         name: "provider.connect",

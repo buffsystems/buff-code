@@ -91,6 +91,9 @@ export function machineOf(env: Record<string, string | undefined>, home: string)
       ...(whole(sent.thumbSourceMaxBytes, 0) ? { thumbSourceMaxBytes: whole(sent.thumbSourceMaxBytes, 0) } : {}),
       // Страница поиска (#1032): названа оператором — его число, иначе своё значение движка.
       ...(whole(sent.searchPageMax, 0) ? { searchPageMax: whole(sent.searchPageMax, 0) } : {}),
+      // Порог сворачивания вставки в «[Текст N]» (#1146): назван оператором — его число, иначе своё у клиентов.
+      ...(whole(sent.pasteFoldLines, 0) ? { pasteFoldLines: whole(sent.pasteFoldLines, 0) } : {}),
+      ...(whole(sent.pasteFoldChars, 0) ? { pasteFoldChars: whole(sent.pasteFoldChars, 0) } : {}),
     },
   }
 }

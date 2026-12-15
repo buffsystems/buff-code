@@ -153,6 +153,11 @@ export const advanceEpoch = Effect.fn("InstructionState.advanceEpoch")(function*
     .pipe(Effect.orDie)
 })
 
+/** Where the current epoch starts: the update notes before it are superseded by its baseline (#1145). */
+export const epochStart = Effect.fnUntraced(function* (db: DatabaseService, sessionID: SessionSchema.ID) {
+  return (yield* find(db, sessionID))?.epoch_start
+})
+
 export const reset = Effect.fn("InstructionState.reset")(function* (db: DatabaseService, sessionID: SessionSchema.ID) {
   yield* db
     .delete(InstructionStateTable)

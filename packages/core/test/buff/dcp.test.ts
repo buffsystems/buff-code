@@ -33,6 +33,13 @@ describe("the bundled context-pruning plugin", () => {
     expect(BuffDcp.withBundled([user], undefined)).toEqual([user])
   })
 
+  // #1145: длина сообщения человека, сохраняемого при сжатии дословно, — из настроек Buff Code.
+  test("carries the length of the person's messages kept word for word in its options", () => {
+    expect(BuffDcp.withBundled([], "/opt/buff/buff-plugins/dcp", { userMessageTokens: 500 })).toEqual([
+      { type: "add", target: "/opt/buff/buff-plugins/dcp", options: { userMessageTokens: 500 } },
+    ])
+  })
+
   // Конфигурации служб (пайплайн, «Спросить», прежний образ облачной машины) сами объявляют плагин.
   test("steps aside when the configuration already names the plugin — one copy, never two", () => {
     for (const target of ["@tarquinen/opencode-dcp@3.2.0", "/opt/buff-plugins/node_modules/@tarquinen/opencode-dcp"]) {
@@ -60,6 +67,11 @@ describe("the default settings of the plugin", () => {
     expect(settings.compress).toMatchObject({ permission: "allow", minContextLimit: "60%", maxContextLimit: "75%" })
   })
 
+  // #1145: задачи, которые человек ставил одну за другой, переживают сжатие дословно.
+  test("keep the person's messages word for word through a compression", () => {
+    expect(JSON.parse(BuffDcp.defaultSettings()).compress.protectUserMessages).toBe(true)
+  })
+
   // Команды плагина (/dcp, /dcp-compress) и их вывод — только на английском; в списке команд их нет.
   test("keep the plugin's own slash commands out of the command list", () => {
     expect(JSON.parse(BuffDcp.defaultSettings()).commands).toEqual({ enabled: false })
@@ -76,6 +88,8 @@ describe("the default settings of the plugin", () => {
       expect(readFileSync(file, "utf8")).toBe(BuffDcp.defaultSettings())
     }
     expect(BuffDcp.EARLIER_DEFAULTS[0]).toContain('"minContextLimit": "20%"')
+    expect(BuffDcp.EARLIER_DEFAULTS[1]).toContain('"minContextLimit": "60%"')
+    expect(BuffDcp.EARLIER_DEFAULTS[1]).not.toContain("protectUserMessages")
     expect(BuffDcp.ensureSettings(directory)).toBe(false)
   })
 

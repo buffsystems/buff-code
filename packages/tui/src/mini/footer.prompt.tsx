@@ -69,6 +69,7 @@ import type {
 } from "./types"
 import { EmptyBorder } from "../ui/border"
 import { t } from "../feature-plugins/buff/locale"
+import { currentLocale } from "../feature-plugins/buff/locale-state"
 
 const AUTOCOMPLETE_ROWS = FOOTER_MENU_ROWS
 
@@ -847,7 +848,7 @@ export function createPromptState(input: PromptInput): PromptState {
   const pasteAttachment = (file: { uri: string; filename?: string }) => {
     if (!area || area.isDestroyed) return
     syncDraft()
-    const value = promptAttachmentLabel(attachments(), { uri: file.uri, name: file.filename })
+    const value = promptAttachmentLabel(attachments(), { uri: file.uri, name: file.filename }, currentLocale())
     area.insertText(value + " ")
     const end = area.cursorOffset - 1
     const start = end - stringWidth(value)

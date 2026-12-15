@@ -13,6 +13,8 @@ export type PromptAttachmentReference = {
   name: string
   mime: string
   path: string
+  /** Buff (#1146): its mark in the text — «[Файл 2: report.pdf]». */
+  mark?: string
 }
 
 function selection(selection: unknown) {
@@ -74,7 +76,8 @@ export function readPromptPresentation(value: unknown) {
       const mime = (item as { mime?: unknown }).mime
       const path = (item as { path?: unknown }).path
       if (typeof name !== "string" || typeof mime !== "string" || typeof path !== "string") return []
-      return [{ name, mime, path }]
+      const mark = (item as { mark?: unknown }).mark
+      return [{ name, mime, path, ...(typeof mark === "string" ? { mark } : {}) }]
     }),
     comments: comments.flatMap((item): PromptComment[] => {
       if (!item || typeof item !== "object") return []
@@ -97,7 +100,8 @@ export function readPromptPresentation(value: unknown) {
 }
 
 export function formatAttachmentReference(input: PromptAttachmentReference) {
-  return `Attached file: \`${input.path}\``
+  const file = `Attached file: \`${input.path}\``
+  return input.mark ? `${input.mark} ${file}` : file
 }
 
 export function formatCommentNote(input: { path: string; selection?: FileSelection; comment: string }) {

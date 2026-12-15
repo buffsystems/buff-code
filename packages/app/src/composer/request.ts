@@ -115,20 +115,44 @@ export function buildPromptRequest(input: BuildPromptRequestInput): PromptReques
     return [file, ...mentions]
   })
 
+  // Buff (#1146): вложение с меткой — там, где его метка стоит в тексте; модель получает ту же метку.
+  const typedText = input.text.trim() ? input.text : ""
+  const marks = BuffComposerParts.findMarks(typedText)
+  const markOf = (n: number | undefined) => {
+    const mark = n === undefined ? undefined : marks.find((item) => item.n === n)
+    return mark ? { mention: { start: mark.start, end: mark.end, text: mark.label } } : {}
+  }
   const inline = input.images.map((attachment) => ({
     uri: attachment.dataUrl,
     mime: attachment.mime,
     name: attachment.sourcePath ?? attachment.filename,
+    ...markOf(attachment.mark),
   }))
   // Like comments, path references reach the model as text and the message UI through metadata.
-  const attachments = input.prompt
-    .filter(isPathAttachment)
-    .map((part) => ({ name: part.filename, mime: part.mime, path: part.path }))
+  const attachments = input.prompt.filter(isPathAttachment).map((part) => {
+    const mark = markOf(part.mark).mention?.text
+    return { name: part.filename, mime: part.mime, path: part.path, ...(mark ? { mark } : {}) }
+  })
 
-  // Buff (#459): вставленный текст и цитаты из ответа — целиком, сразу после набранного.
+  const chips = input.prompt.filter((part): part is BuffTextAttachmentPart => part.type === "buff-text")
+  // Свёрнутый текст и цитата с меткой — файлом text/plain в запросе, на месте своей метки.
+  const blocks = chips.flatMap((chip) => {
+    const placed = markOf(chip.mark)
+    if (!placed.mention) return []
+    const content = chip.kind === "quote" ? BuffComposerParts.quoteBlock(chip.text) : chip.text
+    return [
+      {
+        uri: textDataUrl(content),
+        mime: "text/plain",
+        name: `${chip.kind === "quote" ? "quote" : "text"}-${chip.mark}.txt`,
+        ...placed,
+      },
+    ]
+  })
+  // Buff (#459): вставленный текст и цитаты без метки — целиком, сразу после набранного.
   const typed = BuffComposerParts.appendTo(
-    input.text.trim() ? input.text : "",
-    input.prompt.filter((part): part is BuffTextAttachmentPart => part.type === "buff-text"),
+    typedText,
+    chips.filter((chip) => !markOf(chip.mark).mention),
   )
   return {
     text: [
@@ -137,10 +161,25 @@ export function buildPromptRequest(input: BuildPromptRequestInput): PromptReques
       ...comments.map(formatCommentNote),
     ].join("\n"),
     displayText: typed || input.text,
-    files: [...files, ...context, ...inline],
+    files: [...files, ...context, ...inOrderOfMarks([...inline, ...blocks])],
     agents,
     skills,
     comments,
     attachments,
   }
+}
+
+function textDataUrl(text: string) {
+  const bytes = new TextEncoder().encode(text)
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("")
+  return `data:text/plain;base64,${btoa(binary)}`
+}
+
+/** Buff (#1146): unmarked attachments first, as before; marked ones in the order their marks stand. */
+function inOrderOfMarks<T extends { mention?: { start: number } }>(files: T[]) {
+  const marked = files.filter((file) => file.mention)
+  return [
+    ...files.filter((file) => !file.mention),
+    ...marked.toSorted((a, b) => (a.mention?.start ?? 0) - (b.mention?.start ?? 0)),
+  ]
 }

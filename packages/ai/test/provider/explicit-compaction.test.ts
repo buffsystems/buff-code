@@ -407,7 +407,11 @@ for (const model of [
           )
         }
         expect(new URL(request.url).pathname.endsWith("/responses")).toBe(true)
-        expect(body.input).toEqual([...output, { type: "message", role: "user", content: [{ type: "input_text", text: "continue" }] }])
+        expect(body.input).toEqual([
+          { type: "message", role: "developer", content: "system" },
+          ...output,
+          { type: "message", role: "user", content: [{ type: "input_text", text: "continue" }] },
+        ])
         return respond(sseEvents({ type: "response.completed", response: { id: "resp_1", output: [] } }), {
           headers: { "content-type": "text/event-stream" },
         })

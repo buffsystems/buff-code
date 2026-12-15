@@ -29,3 +29,10 @@ test("an unknown chip changes nothing", () => {
   const prompt = [text("x")] as Prompt
   expect(expandChip(prompt, "nope")).toEqual(prompt)
 })
+
+// #1146: a folded text stands in the field as its mark — expanded, it opens right there.
+test("a marked chip expands in place of its mark", () => {
+  const chip = { ...chipPart("paste", "один\nдва\nтри", "c1"), mark: 2 }
+  const prompt = [text("до [Текст 2: 3 строки] после"), chip] as Prompt
+  expect(expandChip(prompt, "c1")).toEqual([text("до один\nдва\nтри после")])
+})

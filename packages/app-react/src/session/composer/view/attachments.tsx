@@ -52,7 +52,12 @@ export function AttachmentStrip(props: {
           </Item>
         ))}
         {props.attachments.map((attachment) => (
-          <Item key={attachment.id} removeLabel={remove} onRemove={() => props.onAttachmentRemove(attachment)}>
+          <Item
+            key={attachment.id}
+            mark={attachment.mark}
+            removeLabel={remove}
+            onRemove={() => props.onAttachmentRemove(attachment)}
+          >
             <AttachmentCard attachment={attachment} onClick={() => props.onAttachmentClick(attachment)} />
           </Item>
         ))}
@@ -76,9 +81,15 @@ export function AttachmentStrip(props: {
   )
 }
 
-function Item(props: { slot?: string; removeLabel: string; onRemove(): void; children: ReactNode }) {
+function Item(props: { slot?: string; mark?: number; removeLabel: string; onRemove(): void; children: ReactNode }) {
   return (
     <div className="composer-attachment" data-slot={props.slot}>
+      {/* Buff (#1146): the number its mark has in the text. */}
+      {props.mark !== undefined && (
+        <span className="composer-attachment__n" aria-hidden>
+          {props.mark}
+        </span>
+      )}
       {props.children}
       <button
         type="button"

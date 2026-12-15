@@ -4,6 +4,7 @@
 // upload into the server's temporary directory, shown as a chip with its progress.
 
 import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
+import type { BuffI18n } from "@opencode/schema/buff-i18n"
 import { createBlobReference } from "@opencode/app/react-reuse/drafts"
 import type { ImageAttachmentPart, PathAttachmentPart } from "@opencode/app/react-reuse/composer-schema"
 import { createStore } from "../../../core/store"
@@ -21,6 +22,8 @@ export type AttachmentDestination = {
 
 export type AttachmentsInput = {
   draft: ComposerDraft
+  /** The window's language: a new attachment's mark is said in it (#1146). */
+  locale(): BuffI18n.Locale
   destination(): AttachmentDestination
   directory(): string
   picker?(options: { defaultPath?: string; multiple?: boolean }, onFile: (file: File) => Promise<unknown>): Promise<void>
@@ -75,7 +78,7 @@ export function createAttachments(input: AttachmentsInput) {
       return true
     }
     const attachment: ImageAttachmentPart = { type: "image", id: crypto.randomUUID(), filename: file.name, sourcePath, mime, blob }
-    draft.set([...draft.current(), attachment], draft.cursor())
+    draft.attach(attachment, input.locale())
     return true
   }
 
@@ -86,7 +89,7 @@ export function createAttachments(input: AttachmentsInput) {
     }
     const id = crypto.randomUUID()
     if (file) pickedFiles.set(id, file)
-    draft.set([...draft.current(), { type: "path", id, ...attachment }], draft.cursor())
+    draft.attach({ type: "path", id, ...attachment }, input.locale())
     return true
   }
 

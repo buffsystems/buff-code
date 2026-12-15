@@ -58,6 +58,8 @@ const ImageFields = {
   filename: Schema.String,
   sourcePath: Persistence.optional(Schema.String),
   mime: Schema.String,
+  // Buff (#1146): номер метки вложения в тексте — «1» у «[Картинка 1]».
+  mark: Persistence.optional(Schema.Number),
 }
 const Image = Persistence.struct({
   ...ImageFields,
@@ -84,6 +86,7 @@ export const ImageAttachmentPart = Schema.Struct({
         filename: value.filename,
         sourcePath: value.sourcePath,
         mime: value.mime,
+        mark: value.mark,
         blob: {
           id,
           url: url?.startsWith("blob:") || url?.startsWith("data:") ? url : id.startsWith("data:") ? id : "",
@@ -104,6 +107,7 @@ export const PathAttachmentPart = Persistence.struct({
   path: Schema.String,
   // Buff (#459): почему файл уходит путём, а не в запросе — говорится у плашки.
   note: Persistence.optional(Schema.String),
+  mark: Persistence.optional(Schema.Number),
 })
 export type PathAttachmentPart = typeof PathAttachmentPart.Type
 
@@ -113,6 +117,7 @@ export const BuffTextAttachmentPart = Persistence.struct({
   id: Schema.String,
   kind: Schema.Literals(["paste", "quote"]),
   text: Schema.String,
+  mark: Persistence.optional(Schema.Number),
 })
 export type BuffTextAttachmentPart = typeof BuffTextAttachmentPart.Type
 

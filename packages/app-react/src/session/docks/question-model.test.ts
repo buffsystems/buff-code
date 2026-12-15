@@ -26,3 +26,10 @@ test("an own answer in a multi-question replaces its previous text, not the pick
   const typed = setCustom(setCustom(state, "fir", true), "first", true)
   expect(typed.answers[1]).toEqual(["x", "first"])
 })
+
+// #1145: the long-chat question offers two answers only; a form that closes the own answer is obeyed.
+test("an own answer is offered unless the form closes it", () => {
+  expect(questionsOf(form).map((question) => question.custom)).toEqual([true, true])
+  const closed = { ...form, fields: [{ ...form.fields[0], custom: false }] } as unknown as FormInfo
+  expect(questionsOf(closed)[0]?.custom).toBe(false)
+})

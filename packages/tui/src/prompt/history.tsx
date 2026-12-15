@@ -9,6 +9,8 @@ import { appendText, readText, writeText } from "../util/persistence"
 
 export type PastedText = {
   text: string
+  /** Buff (#1146): a pasted file's name — its mark says it, the model gets the file by it. */
+  name?: string
   source: {
     start: number
     end: number

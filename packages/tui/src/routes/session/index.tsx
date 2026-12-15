@@ -84,7 +84,7 @@ import { useToast } from "../../ui/toast"
 import stripAnsi from "strip-ansi"
 import { usePromptRef } from "../../context/prompt"
 import { projectedPromptInput } from "../../prompt/codec"
-import { deduplicateVisibleImages } from "../../prompt/attachment"
+import { deduplicateVisibleImages, markNumber, messagePieces } from "../../prompt/attachment"
 import { useEpilogue } from "../../context/epilogue"
 import { normalizePath } from "../../util/path"
 import { PermissionPrompt } from "./permission"
@@ -2426,7 +2426,22 @@ function UserMessage(props: { message: SessionMessageUser }) {
           backgroundColor={hover() ? theme.decrease(theme.background.raised.base) : theme.background.raised.base}
           flexShrink={0}
         >
-          <text fg={theme.text.base}>{props.message.text}</text>
+          {/* Buff (#1146): the marks of the message's attachments stand out among its words. */}
+          <text fg={theme.text.base}>
+            <For each={messagePieces(props.message.text, props.message.files ?? [])}>
+              {(piece) => (
+                <span
+                  style={
+                    piece.mark === undefined
+                      ? {}
+                      : { bg: theme.hue.accent[mode() === "light" ? 300 : 200], fg: theme.background.raised.base }
+                  }
+                >
+                  {piece.text}
+                </span>
+              )}
+            </For>
+          </text>
           <Show when={skills().length}>
             <box flexDirection="row" paddingTop={1} gap={1} flexWrap="wrap">
               <For each={skills()}>
@@ -2453,7 +2468,10 @@ function UserMessage(props: { message: SessionMessageUser }) {
             <box flexDirection="row" paddingTop={1} gap={1} flexWrap="wrap">
               <For each={files()}>
                 {(file) => {
-                  const label = file.mime === "application/x-directory" ? t("dir") : t("file")
+                  // Buff (#1146): a file put among the words shows the number of its mark.
+                  const mark = markNumber(file.mention?.text)
+                  const label =
+                    mark !== undefined ? String(mark) : file.mime === "application/x-directory" ? t("dir") : t("file")
                   return (
                     <text fg={theme.text.base}>
                       <span

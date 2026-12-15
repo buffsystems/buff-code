@@ -71,6 +71,11 @@ export interface Deps {
     readonly add: (sessionID: string) => Effect.Effect<void>
     readonly reset: (dirs: readonly string[]) => Effect.Effect<void>
   }
+  /** Отпечаток каталога памяти после прошлой уборки (#1147): не изменился — убирать нечего. Хранится между запусками. */
+  readonly tidied: {
+    readonly get: (dir: string) => Effect.Effect<string | undefined>
+    readonly set: (dir: string, print: string) => Effect.Effect<void>
+  }
   /** Завести чат роли и дать ему задание; ответ — его номер. */
   readonly launch: (input: {
     readonly role: BuffMemoryPassRoles.Role

@@ -12,18 +12,35 @@ export type DialogConfirmProps = {
   message: string
   onConfirm?: () => void
   onCancel?: () => void
+  /** Buff (#1145): a third way out between cancel and confirm; shown only with its label. */
+  onSecondary?: () => void
   label?: {
     confirm?: string
     cancel?: string
+    secondary?: string
   }
 }
+
+type Choice = "confirm" | "cancel" | "secondary"
 
 export function DialogConfirm(props: DialogConfirmProps) {
   const dialog = useDialog()
   const theme = useTheme().surface("dialog")
   const [store, setStore] = createStore({
-    active: "confirm" as "confirm" | "cancel",
+    active: "confirm" as Choice,
   })
+  const choices = (): Choice[] =>
+    props.onSecondary && props.label?.secondary ? ["cancel", "secondary", "confirm"] : ["cancel", "confirm"]
+  const choose = (key: Choice) => {
+    if (key === "confirm") props.onConfirm?.()
+    if (key === "cancel") props.onCancel?.()
+    if (key === "secondary") props.onSecondary?.()
+    dialog.clear()
+  }
+  const step = (direction: 1 | -1) => {
+    const list = choices()
+    setStore("active", list[(list.indexOf(store.active) + direction + list.length) % list.length]!)
+  }
 
   Keymap.createLayer(() => ({
     mode: "modal",
@@ -32,27 +49,19 @@ export function DialogConfirm(props: DialogConfirmProps) {
         bind: "return",
         title: t("Confirm dialog selection"),
         group: t("Dialog"),
-        run: () => {
-          if (store.active === "confirm") props.onConfirm?.()
-          if (store.active === "cancel") props.onCancel?.()
-          dialog.clear()
-        },
+        run: () => choose(store.active),
       },
       {
         bind: "left",
         title: t("Previous dialog option"),
         group: t("Dialog"),
-        run: () => {
-          setStore("active", store.active === "confirm" ? "cancel" : "confirm")
-        },
+        run: () => step(-1),
       },
       {
         bind: "right",
         title: t("Next dialog option"),
         group: t("Dialog"),
-        run: () => {
-          setStore("active", store.active === "confirm" ? "cancel" : "confirm")
-        },
+        run: () => step(1),
       },
     ],
   }))
@@ -70,17 +79,13 @@ export function DialogConfirm(props: DialogConfirmProps) {
         <text fg={theme.text.muted}>{props.message}</text>
       </box>
       <box flexDirection="row" justifyContent="flex-end" paddingBottom={1}>
-        <For each={["cancel", "confirm"] as const}>
+        <For each={choices()}>
           {(key) => (
             <box
               paddingLeft={1}
               paddingRight={1}
               backgroundColor={key === store.active ? theme.background.action.primary.focused : undefined}
-              onMouseUp={() => {
-                if (key === "confirm") props.onConfirm?.()
-                if (key === "cancel") props.onCancel?.()
-                dialog.clear()
-              }}
+              onMouseUp={() => choose(key)}
             >
               <text fg={key === store.active ? theme.text.action.primary.focused : theme.text.muted}>
                 {Locale.titlecase(props.label?.[key] ?? (key === "confirm" ? t("Confirm") : t("Cancel")))}

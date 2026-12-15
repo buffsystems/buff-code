@@ -21,6 +21,8 @@ import { machineOf } from "./mobile/api-machine.js"
 import { filesDoorOf } from "./mobile/files-door.js"
 import { liveText } from "./mobile/live-text.js"
 import { lookupHome, type SignedIn } from "./mobile/home.js"
+import { CHATS_STREAM } from "./mobile/chat-row.js"
+import { chatsPusher } from "./mobile/chats-push.js"
 import { goalNoticeOf, machineNotice, noticeKindOf, noticeTarget, type NoticeKind } from "./mobile/notify.js"
 import { fileStore } from "./mobile/store.js"
 import { prefsFile, readPrefs } from "./model-prefs.js"
@@ -326,6 +328,18 @@ const make = Effect.gen(function* () {
     const id = (data as { sessionID?: unknown } | null)?.sessionID
     return typeof id === "string" ? id : undefined
   }
+  // Списки чатов на телефонах (#1144): строка изменившегося чата — всем сопряжённым, данными.
+  const chats = chatsPusher({
+    build: async (session, withProject) => {
+      const a = agent
+      if (!a || !api || !(await a.phones()).some((phone) => phone.online)) return null
+      return api.chat(session, withProject)
+    },
+    send: (push) =>
+      void agent?.broadcast(CHATS_STREAM, push).catch((err: unknown) => log.warn("mobile: chat row not told", { err: String(err) })),
+    delayMs: SETTLE_MS,
+    onError: (session, err) => log.warn("mobile: chat row not built", { session, err: String(err) }),
+  })
   const need = () => {
     if (!agent) throw phoneRefusal("The Buff Code service is not running — the phone works through it.")
     return agent
@@ -445,6 +459,7 @@ const make = Effect.gen(function* () {
                   const session = sessionOf(event.data) ?? sessionOf((event.data as { form?: unknown } | null)?.form)
                   if (!session) return
                   changed(session)
+                  chats.event(event.type, session)
                   const kind = noticeKindOf(event.type)
                   if (kind) notice(kind, session)
                 }),

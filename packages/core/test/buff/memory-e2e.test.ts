@@ -29,6 +29,7 @@ import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Provider } from "@opencode/core/provider"
+import { BuffBackgroundModel } from "../../src/buff/background-model"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
@@ -129,13 +130,22 @@ const engine = (home: string) => {
   )
 }
 
-const world = async (config: object = {}) => {
+// #1147: проходы идут только на подписке Buff — провайдер «test» здесь её изображает; расход окна низкий.
+const usage = { pct: 10 as number | undefined }
+BuffBackgroundModel.register("test", { model: () => undefined, usedPct: async () => usage.pct })
+
+const world = async (config: { readonly memory?: object; readonly [key: string]: unknown } = {}) => {
+  usage.pct = 10
   script.reset()
   for (const key of ["disabled-memory", "paused-memory"]) BuffShared.forget(key)
   const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "memory-e2e-")))
   const project = path.join(home, "project")
   await fs.mkdir(project, { recursive: true })
-  await fs.writeFile(path.join(project, "buffcode.json"), JSON.stringify(config))
+  // Проходы — сразу после хода, без промежутка: ожидание простоя проверяют модульные тесты.
+  await fs.writeFile(
+    path.join(project, "buffcode.json"),
+    JSON.stringify({ ...config, memory: { idle_minutes: 0, min_interval_minutes: 0, ...config.memory } }),
+  )
   const account = BuffMemoryFiles.accountDir(path.join(home, "config"))
   // Журнал проходов — в памяти проекта (она в данных Buff).
   const memory = BuffMemoryFiles.projectDir(path.join(home, "data"), project)
@@ -303,18 +313,21 @@ test("extraction end to end: a finished turn, the gate, a restricted pass, its t
       expect(said(script.of("gate").at(-1)!)).toContain("The user is an analyst")
       expect(said(second)).toContain("] role (user) — The user is an analyst")
 
-      // Модель сохранила сама — прохода нет; после — только то, что было позже.
+      // #1147: модель в отрезке сохранила сама — прохода нет; следующий видит только то, что было позже.
       const gates = script.of("gate").length
       script.replies.main = (_request, step) =>
         step === 0 || !said(_request).includes("call_own")
           ? TestLLM.tool("call_own", "memory_save", { ...SAVE, name: "fridays", description: "Reports on Fridays" })
           : answer("Saved.")
       yield* s.turn(chat.id, "Remember that.")
+      yield* Effect.promise(() => Bun.sleep(300))
+      expect(script.of("gate").length).toBe(gates)
+      expect((yield* Effect.promise(w.ledger)).length).toBe(2)
       script.replies.main = () => answer("ok")
-      yield* s.turn(chat.id, "And what about Mondays?")
+      yield* s.turn(chat.id, "And Tuesdays are free.")
       yield* s.passes(3)
       expect(script.of("gate").length).toBe(gates + 1)
-      expect(newPart(script.of("gate").at(-1)!)).toContain("Mondays")
+      expect(newPart(script.of("gate").at(-1)!)).toContain("Tuesdays")
       expect(newPart(script.of("gate").at(-1)!)).not.toContain("Remember that")
     }),
   )
@@ -678,3 +691,25 @@ test("compaction: the summary request carries the scope rule, and the chat's sta
   )
 }, 60_000)
 
+
+// #1147: проходы тратят подписку человека — выше потолка расхода окна их нет.
+test("the subscription window is used above the ceiling: no background pass at all", async () => {
+  const w = await world()
+  usage.pct = 90
+  await run(w, (s) =>
+    Effect.gen(function* () {
+      const chat = yield* s.sessions.create({ location: s.location, model })
+      yield* s.open
+      script.replies.gate = () => answer(YES)
+      yield* s.turn(chat.id, "I am an analyst; always answer briefly.")
+      yield* Effect.promise(() => Bun.sleep(300))
+      expect(script.of("gate")).toEqual([])
+      expect(yield* Effect.promise(w.ledger)).toEqual([])
+      // Окно сбросилось — следующий ход ведёт проход и видит всё, что не просмотрено.
+      usage.pct = 20
+      yield* s.turn(chat.id, "Reports are due on Fridays.")
+      yield* s.passes(1)
+      expect(newPart(script.of("gate")[0]!)).toContain("I am an analyst")
+    }),
+  )
+})

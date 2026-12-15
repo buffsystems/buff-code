@@ -138,6 +138,12 @@ describe("machine.info", () => {
     // #1032: how many chats one search answer may bring — the operator's number, else the engine's own.
     expect(machineOf({ BUFF_CLOUD_LIMITS: '{"searchPageMax":30}' }, HOME).limits.searchPageMax).toBe(30)
     expect(machineOf({}, HOME).limits.searchPageMax).toBeUndefined()
+    // #1146: when a paste folds into a «[Текст N]» block — the operator's lines and characters, else the clients' own.
+    expect(machineOf({ BUFF_CLOUD_LIMITS: '{"pasteFoldLines":5,"pasteFoldChars":400}' }, HOME).limits).toMatchObject({
+      pasteFoldLines: 5,
+      pasteFoldChars: 400,
+    })
+    expect(machineOf({}, HOME).limits.pasteFoldLines).toBeUndefined()
   })
 
   // #1052: the operator names the cloud tiers; the clients take the words from machine.info.

@@ -109,7 +109,7 @@ test("past the line limit the chat gets the first lines and a notice: how much w
   expect(text).toContain("line 200\n")
   expect(text).not.toContain("line 201\n")
   expect(text).toEndWith(
-    "Only the first 200 of the 260 lines of this index are loaded: a chat gets at most 200 lines, and the rest (60) was cut. Read the whole list with memory_read and an empty note. Then shorten the index to 140 lines or fewer: merge memories on one subject into one, and remove those that no longer hold.\n",
+    "Only the first 200 of the 260 lines of this index are loaded: a chat gets at most 200 lines, and the rest (60) was cut. The memories past the cut are kept: read the whole list with memory_read and an empty note when the task may need them. To bring the index toward 140 lines, merge memories that state the same fact — not those that merely share a subject — into one. Remove a memory only when it is wrong now, never to make room.\n",
   )
 })
 
@@ -130,7 +130,7 @@ test("the header of the index and its comments do not count against the limits",
 
 test("a write that leaves the index over the limit is told to bring it down to the target", () => {
   expect(advice(index(205))).toBe(
-    "The index of project memory is now 205 lines, over the 200 a chat gets: the lines past the limit are not loaded, so those memories are not seen. Before going on, bring it down to 140 lines or fewer: read the list with memory_read and an empty note, merge memories on one subject into one with memory_update, and remove with memory_forget those that no longer hold.",
+    "The index of project memory is now 205 lines, over the 200 a chat gets: the lines past the limit are not loaded, but those memories are kept — memory_read with an empty note lists them all. Before going on, read that list and merge memories that state the same fact — not those that merely share a subject — into one, toward 140 lines: carry every detail of the others into one with memory_update, then remove the others with memory_forget. Remove nothing else unless it is wrong now, never to make room; if the index is still over after that, leave it and go on.",
   )
   expect(advice(index(150, " ".concat("x".repeat(180))))).toMatch(
     /^The index of project memory is now \d+ bytes, over the 25000 a chat gets/,
@@ -140,7 +140,7 @@ test("a write that leaves the index over the limit is told to bring it down to t
 
 test("near the limit a write gets a softer reminder; long index lines are named with the length to keep", () => {
   expect(advice(index(185))).toBe(
-    `The index of project memory is close to what a chat gets: 185 of 200 lines, ${new TextEncoder().encode(index(185)).length} of 25000 bytes. When this task allows, merge memories on one subject and remove those that no longer hold, down to about 140 lines.`,
+    `The index of project memory is close to what a chat gets: 185 of 200 lines, ${new TextEncoder().encode(index(185)).length} of 25000 bytes. When this task allows, shorten long descriptions and merge memories that state the same fact — not those that merely share a subject — into one, toward about 140 lines. Remove a memory only when it is wrong now, never to make room.`,
   )
   expect(advice(index(179))).toBe("")
   expect(advice(index(3) + `- [long](long.md) — ${"д".repeat(200)}\n`)).toBe(

@@ -1,7 +1,8 @@
 // #1002: the person's message reads as Markdown; their own line breaks stay.
 import { expect, test } from "bun:test"
 import { createMarkdownParser } from "@opencode/ui/context/marked-parser"
-import { typedMath, withBreaks } from "./user-message"
+import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
+import { inlineText, markName, markReferences, typedMath, withBreaks } from "./user-message"
 
 test("a single break becomes a hard one; paragraphs and code fences stay as written", () => {
   expect(withBreaks("**Проверь:**\n1. Воронка\n2. Цены\n\nИтог")).toBe("**Проверь:**  \n1. Воронка  \n2. Цены\n\nИтог")
@@ -35,4 +36,37 @@ test("a formula left open is typed text too; prices, code and the rest of Markdo
     "см. \\[1\\]",
   ])
     expect(typedMath(text)).toBe(text)
+})
+
+// #1146: an attachment's mark in a sent message is found by the file's mention or the path's reference.
+test("marks are placed by the files' mentions and the path references' marks", () => {
+  const text = "Сравни [Картинка 1] и [Файл 2: big.zip], [Текст 3: 3 строки]; @a.ts"
+  const image = {
+    data: "",
+    mime: "image/png",
+    source: { type: "uri" as const, uri: "data:image/png;base64,AAA" },
+    mention: { start: 7, end: 19, text: "[Картинка 1]" },
+  }
+  const mentioned = {
+    data: "",
+    mime: "text/plain",
+    source: { type: "uri" as const, uri: "file:///a.ts" },
+    mention: { start: 61, end: 66, text: "@a.ts" },
+  }
+  const found = markReferences(text, [image, mentioned], [
+    { name: "big.zip", mime: "application/zip", path: "/tmp/big.zip", mark: "[Файл 2: big.zip]" },
+  ])
+  expect(found.map((item) => [item.start, item.end, item.mark.n, item.file === image])).toEqual([
+    [7, 19, 1, true],
+    [22, 39, 2, false],
+  ])
+  expect(markName(found[0]!.mark)).toBe("Картинка")
+  expect(markName(found[1]!.mark)).toBe("big.zip")
+  expect(markName(BuffComposerParts.findMarks(text)[2]!)).toBe("Текст · 3 строки")
+})
+
+test("a text file sent inline is read back from its data URL", () => {
+  const data = `data:text/plain;base64,${btoa(String.fromCharCode(...new TextEncoder().encode("строка")))}`
+  expect(inlineText(data)).toBe("строка")
+  expect(inlineText("file:///a.txt")).toBeUndefined()
 })

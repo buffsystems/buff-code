@@ -444,6 +444,63 @@ Recent work
     ])
   })
 
+  // #1146: a mark in the text — «[Картинка 1]» — names its attachment, so «on picture 1» points at one thing.
+  test("labels an attachment with the mark that stands for it in the text", () => {
+    const picture = (n: number, data: string) =>
+      FileAttachment.make({
+        data: Base64.make(data),
+        mime: "image/png",
+        source: { type: "inline" },
+        name: `shot-${n}.png`,
+        mention: { start: 0, end: 0, text: `[Картинка ${n}]` },
+      })
+    const messages = toLLMMessages(
+      [
+        SessionMessage.User.make({
+          id: id("user-marked"),
+          type: "user",
+          text: "На [Картинка 1] кнопка уезжает, на [Картинка 2] нет",
+          files: [picture(1, "aGVsbG8="), picture(2, "d29ybGQ=")],
+          time: { created },
+        }),
+      ],
+      model,
+    )
+
+    expect(messages[0]?.content.map((part) => (part.type === "text" ? part.text : part.type === "media" ? part.filename : part.type))).toEqual([
+      "На [Картинка 1] кнопка уезжает, на [Картинка 2] нет",
+      "[Картинка 1]",
+      "shot-1.png",
+      "[Картинка 2]",
+      "shot-2.png",
+    ])
+  })
+
+  test("leaves an @-mentioned file without a label: its path already names it", () => {
+    const messages = toLLMMessages(
+      [
+        SessionMessage.User.make({
+          id: id("user-mention"),
+          type: "user",
+          text: "look at @a.png",
+          files: [
+            FileAttachment.make({
+              data: Base64.make("aGVsbG8="),
+              mime: "image/png",
+              source: { type: "inline" },
+              name: "a.png",
+              mention: { start: 8, end: 14, text: "@a.png" },
+            }),
+          ],
+          time: { created },
+        }),
+      ],
+      model,
+    )
+
+    expect(messages[0]?.content.map((part) => part.type)).toEqual(["text", "media"])
+  })
+
   test("omits empty prompt text before an attachment", () => {
     const directory = path.resolve("/project/src")
     const messages = toLLMMessages(
@@ -670,7 +727,10 @@ Recent work
 
     expect(messages[0]?.content).toEqual([
       { type: "text", text: "[Image 1] [Image 1] [Image 2]" },
+      // #1146: each picture the model gets comes after its mark.
+      { type: "text", text: "[Image 1]" },
       { type: "media", mediaType: "image/png", data, filename: "image.png" },
+      { type: "text", text: "[Image 2]" },
       {
         type: "media",
         mediaType: "image/png",

@@ -2166,6 +2166,9 @@ export type ConfigEntry =
           consolidation?: boolean
           consolidation_min_hours?: number
           consolidation_min_chats?: number
+          idle_minutes?: number
+          min_interval_minutes?: number
+          usage_max_percent?: number
         }
         instruction_files?: {
           compat?: "fallback" | "both" | "none"
@@ -2251,6 +2254,10 @@ export type ConfigEntry =
           subagent_depth?: number
           shell_timeout_ms?: number
           code_mode_only?: boolean
+          long_chat_warnings?: boolean
+          long_chat_tokens?: number
+          long_chat_idle_minutes?: number
+          compress_user_message_tokens?: number
           policies?: Array<{ action: "provider.use" | "permission"; resource: string; effect: "allow" | "deny" }>
         }
       }
@@ -6689,7 +6696,13 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
-    readonly experimental?: { readonly code_mode_only?: boolean | null }
+    readonly experimental?: {
+      readonly code_mode_only?: boolean | null
+      readonly long_chat_warnings?: boolean | null
+      readonly long_chat_tokens?: number | null
+      readonly long_chat_idle_minutes?: number | null
+      readonly compress_user_message_tokens?: number | null
+    }
   }["shell"]
   readonly thinking?: {
     readonly shell?: string | null
@@ -6697,7 +6710,13 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
-    readonly experimental?: { readonly code_mode_only?: boolean | null }
+    readonly experimental?: {
+      readonly code_mode_only?: boolean | null
+      readonly long_chat_warnings?: boolean | null
+      readonly long_chat_tokens?: number | null
+      readonly long_chat_idle_minutes?: number | null
+      readonly compress_user_message_tokens?: number | null
+    }
   }["thinking"]
   readonly context?: {
     readonly shell?: string | null
@@ -6705,7 +6724,13 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
-    readonly experimental?: { readonly code_mode_only?: boolean | null }
+    readonly experimental?: {
+      readonly code_mode_only?: boolean | null
+      readonly long_chat_warnings?: boolean | null
+      readonly long_chat_tokens?: number | null
+      readonly long_chat_idle_minutes?: number | null
+      readonly compress_user_message_tokens?: number | null
+    }
   }["context"]
   readonly memory?: {
     readonly shell?: string | null
@@ -6713,7 +6738,13 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
-    readonly experimental?: { readonly code_mode_only?: boolean | null }
+    readonly experimental?: {
+      readonly code_mode_only?: boolean | null
+      readonly long_chat_warnings?: boolean | null
+      readonly long_chat_tokens?: number | null
+      readonly long_chat_idle_minutes?: number | null
+      readonly compress_user_message_tokens?: number | null
+    }
   }["memory"]
   readonly instruction_files?: {
     readonly shell?: string | null
@@ -6721,7 +6752,13 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
-    readonly experimental?: { readonly code_mode_only?: boolean | null }
+    readonly experimental?: {
+      readonly code_mode_only?: boolean | null
+      readonly long_chat_warnings?: boolean | null
+      readonly long_chat_tokens?: number | null
+      readonly long_chat_idle_minutes?: number | null
+      readonly compress_user_message_tokens?: number | null
+    }
   }["instruction_files"]
   readonly experimental?: {
     readonly shell?: string | null
@@ -6729,7 +6766,13 @@ export type ConfigUpdateInput = {
     readonly context?: number | null
     readonly memory?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
     readonly instruction_files?: { readonly [x: string]: number | "Infinity" | "-Infinity" | "NaN" | null }
-    readonly experimental?: { readonly code_mode_only?: boolean | null }
+    readonly experimental?: {
+      readonly code_mode_only?: boolean | null
+      readonly long_chat_warnings?: boolean | null
+      readonly long_chat_tokens?: number | null
+      readonly long_chat_idle_minutes?: number | null
+      readonly compress_user_message_tokens?: number | null
+    }
   }["experimental"]
 }
 

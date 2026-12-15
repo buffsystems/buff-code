@@ -1,6 +1,7 @@
 export * as BuffMemoryPassSeen from "./memory-pass-seen.js"
 
 import { readdir, readFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
 import path from "node:path"
 import { BuffMemoryPassRoles } from "./memory-pass-roles.js"
 
@@ -64,4 +65,12 @@ export async function snapshot(dirs: readonly string[]): Promise<Record<string, 
     }
   }
   return files
+}
+
+/** Отпечаток каталога памяти (#1147): меняется с любой записью и оглавлением, служебные файлы не в счёт. */
+export async function fingerprint(dir: string): Promise<string> {
+  const files = await snapshot([dir])
+  const hash = createHash("sha256")
+  for (const name of Object.keys(files).toSorted()) hash.update(`${name}\0${files[name]}\0`)
+  return hash.digest("hex")
 }

@@ -6436,3 +6436,84 @@ describe("SessionRunnerLLM", () => {
     expect(defect.message).toBe("Tool input delta before start: call-1")
   })
 })
+
+// Buff (#1145): a long chat continued after a pause is read again in full. The person is asked
+// first; «Shorten and continue» makes the model call the pruning plugin's `compress` before the
+// new message, which follows the shortened history.
+describe("SessionRunnerLLM long chat after a pause", () => {
+  const compressTool = (s: Scenario) =>
+    Effect.gen(function* () {
+      const registry = yield* Tool.Service
+      yield* transformTools(
+        registry,
+        {
+          compress: {
+            name: "compress",
+            description: "Compress a range of the history",
+            input: Schema.Struct({}),
+            output: Schema.Struct({}),
+            execute: () => Effect.sync(() => void s.executions.push("compress")).pipe(Effect.as({ output: {}, content: "compressed" })),
+          },
+        },
+        { codemode: false },
+      )
+    })
+
+  const longChatAfterPause = (s: Scenario) =>
+    Effect.gen(function* () {
+      yield* compressTool(s)
+      yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-earlier", 150_000))
+      yield* s.runPrompt("Earlier question")
+      yield* TestClock.adjust("31 minutes")
+      s.requests.length = 0
+    })
+
+  const answerQuestion = (value: string) =>
+    Effect.gen(function* () {
+      const forms = yield* Form.Service
+      const [question] = yield* Effect.eventually(forms.list({ sessionID }).pipe(Effect.filterOrFail((list) => list.length > 0)))
+      expect(question?.metadata).toEqual({ kind: "question", buffLongChat: true })
+      yield* forms.reply({ id: question!.id, answer: { q0: value } })
+    })
+
+  scenario("asks first, then compresses the history before the new message", function* (s) {
+    yield* longChatAfterPause(s)
+    yield* s.llm.push(TestLLM.tool("call-compress", "compress", {}), TestLLM.text("Next answer", "text-next"))
+    yield* s.admit("Next question")
+    const run = yield* s.resume.pipe(Effect.forkChild)
+    yield* answerQuestion("compress")
+    yield* Fiber.join(run)
+
+    expect(s.requests).toHaveLength(2)
+    expect(s.requests[0]?.toolChoice).toMatchObject({ type: "tool", name: "compress" })
+    expect(userTexts(s.requests[0]!).join("\n")).not.toContain("Next question")
+    expect(s.requests[1]?.toolChoice).toBeUndefined()
+    expect(userTexts(s.requests[1]!).join("\n")).toContain("Next question")
+    expect(s.executions).toContain("compress")
+  })
+
+  scenario("continuing as is sends the new message straight away", function* (s) {
+    yield* longChatAfterPause(s)
+    yield* s.llm.push(TestLLM.text("Next answer", "text-next"))
+    yield* s.admit("Next question")
+    const run = yield* s.resume.pipe(Effect.forkChild)
+    yield* answerQuestion("continue")
+    yield* Fiber.join(run)
+
+    expect(s.requests).toHaveLength(1)
+    expect(s.requests[0]?.toolChoice).toBeUndefined()
+    expect(userTexts(s.requests[0]!).join("\n")).toContain("Next question")
+  })
+
+  scenario("does not ask after a short pause", function* (s) {
+    yield* compressTool(s)
+    yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-earlier", 150_000))
+    yield* s.runPrompt("Earlier question")
+    yield* TestClock.adjust("5 minutes")
+    yield* s.llm.push(TestLLM.text("Next answer", "text-next"))
+    yield* s.runPrompt("Next question")
+    const forms = yield* Form.Service
+    expect(yield* forms.list({ sessionID })).toEqual([])
+    expect(s.requests.at(-1)?.toolChoice).toBeUndefined()
+  })
+})

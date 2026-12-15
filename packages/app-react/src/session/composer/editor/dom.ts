@@ -4,6 +4,7 @@
 
 import type { ComposerAttachment, ComposerPrompt } from "@opencode/app/react-reuse/composer-types"
 import { isAttachment } from "@opencode/app/react-reuse/composer-prompt-parts"
+import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
 import { Skill } from "@opencode/schema/skill"
 
 type MentionPart = Exclude<ComposerPrompt[number], ComposerAttachment | { type: "text" }>
@@ -13,10 +14,11 @@ const mentionParts = new WeakMap<HTMLElement, MentionPart>()
 /** Replace the element's content with the prompt; a focused editor keeps its caret at the end. */
 export function renderEditor(editor: HTMLElement, prompt: ComposerPrompt) {
   const active = document.activeElement === editor
+  const held = new Set(prompt.flatMap((part) => (isAttachment(part) && part.mark !== undefined ? [part.mark] : [])))
   editor.replaceChildren(
     ...prompt.flatMap<Node>((part) => {
       if (isAttachment(part)) return []
-      if (part.type === "text") return [document.createTextNode(part.content)]
+      if (part.type === "text") return textNodes(part.content, held)
       const mention = document.createElement("span")
       mentionParts.set(mention, part)
       mention.textContent = part.content
@@ -44,6 +46,28 @@ export function renderEditor(editor: HTMLElement, prompt: ComposerPrompt) {
   range.collapse(false)
   selection?.removeAllRanges()
   selection?.addRange(range)
+}
+
+/**
+ * Text with the marks of its attachments (#1146): each mark a tinted span that the caret steps over
+ * and Backspace takes whole; the prompt reads it back as plain text.
+ */
+function textNodes(content: string, held: ReadonlySet<number>): Node[] {
+  const nodes: Node[] = []
+  let at = 0
+  for (const mark of BuffComposerParts.findMarks(content)) {
+    if (!held.has(mark.n)) continue
+    if (mark.start > at) nodes.push(document.createTextNode(content.slice(at, mark.start)))
+    const span = document.createElement("span")
+    span.textContent = mark.label
+    span.contentEditable = "false"
+    span.className = "composer-mark"
+    span.dataset.mark = String(mark.n)
+    nodes.push(span)
+    at = mark.end
+  }
+  if (at < content.length || nodes.length === 0) nodes.push(document.createTextNode(content.slice(at)))
+  return nodes
 }
 
 /** The prompt the element shows (without attachments, which live beside the text). */
@@ -101,6 +125,10 @@ export function parseEditor(editor: HTMLElement): ComposerPrompt {
     }
     if (!(node instanceof HTMLElement)) return
     if (node.dataset.mention) return mention(node)
+    if (node.dataset.mark) {
+      state.buffer += node.textContent ?? ""
+      return
+    }
     if (node.tagName === "BR") {
       state.buffer += "\n"
       return

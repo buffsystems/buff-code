@@ -137,4 +137,37 @@ describe("deliver with files the backend kept (#1092)", () => {
     const body = posts(calls, "/api/session/ses_existing/prompt")[0]?.body as { files?: { uri: string }[] }
     expect(body.files?.[0]?.uri).toBe("data:image/png;base64,iVBO")
   })
+
+  // A kept message with a gateway file too: the gateway file is not dropped for the kept one. This
+  // machine has no file door, so taking it is refused — the message is never sent without it.
+  test("a kept message does not drop its gateway file for the kept one", async () => {
+    const { calls, api } = await setup(["ses_existing"])
+    const got = await api
+      .deliver(record, "cmd_g", {
+        kind: "prompt",
+        session: "ses_existing",
+        text: "x",
+        attachments: [{ file_id: "f1", name: "a.png", mime: "image/png" }],
+        files: [{ name: "t.txt", mime: "text/plain", data: "YQ==" }],
+      })
+      .then(
+        () => null,
+        (e: unknown) => String(e),
+      )
+    expect(got).toMatch(/Файл не догрузился|did not upload/)
+    expect(posts(calls, "/api/session/ses_existing/prompt")).toHaveLength(0)
+  })
+
+  // #1146: a kept file keeps the mark that stands for it in the text — it reaches the model labelled.
+  test("a kept file's mark becomes its mention", async () => {
+    const { calls, api } = await setup(["ses_existing"])
+    await api.deliver(record, "cmd_m", {
+      kind: "prompt",
+      session: "ses_existing",
+      text: "Что на [Картинка 1]?",
+      files: [{ name: "a.png", mime: "image/png", data: "iVBO", mark: "[Картинка 1]" }],
+    })
+    const body = posts(calls, "/api/session/ses_existing/prompt")[0]?.body as { files?: { mention?: unknown }[] }
+    expect(body.files?.[0]?.mention).toEqual({ start: 7, end: 19, text: "[Картинка 1]" })
+  })
 })

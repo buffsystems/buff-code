@@ -7,6 +7,9 @@ import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { BuffDcpForced } from "../../buff/dcp-forced.js"
+import { BuffLongChatGate } from "../../buff/long-chat-gate.js"
+import { Config } from "../../config.js"
+import { Form } from "../../form.js"
 import { LocationLifecycle } from "../../location-lifecycle.js"
 import { InstructionState } from "../instruction-state.js"
 import { SessionCompaction } from "../compaction.js"
@@ -49,6 +52,8 @@ const layer = Layer.effect(
     const plugins = yield* Plugin.Service
     const title = yield* SessionTitle.Service
     const steps = yield* SessionStep.make
+    const config = yield* Config.Service
+    const forms = yield* Form.Service
     // Title generation starts once input is visible and must not delay model execution.
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
@@ -68,6 +73,8 @@ const layer = Layer.effect(
       yield* plugins.awaitActivation
       yield* settleStaleCompactions(sessionID)
       yield* settleStaleToolCalls(sessionID)
+      // Buff (#1145): each new message of the person is checked once for a long chat after a pause.
+      const checked = new Set<string>()
 
       const advanceToStep = Effect.fn("SessionRunner.advanceToStep")(() =>
         Effect.uninterruptibleMask((restore) =>
@@ -162,6 +169,10 @@ const layer = Layer.effect(
               }
               if (!force && !continuing && (!pending || (pending.delivery === "queue" && promotable === "steer")))
                 return DrainResult.Complete()
+              if (entering && !continuing && pending?.type === "user" && !checked.has(pending.id)) {
+                checked.add(pending.id)
+                yield* restore(shortenLongChat(sessionID))
+              }
               const ready = yield* restore(
                 Effect.gen(function* () {
                   const selected = yield* prepareContext(sessionID)
@@ -197,6 +208,21 @@ const layer = Layer.effect(
       }
     })
 
+    /**
+     * Buff (#1145): a long chat continued after a pause is read again in full. Asked first, the
+     * person may have it shortened: one request makes the model call the pruning plugin's
+     * `compress`, and the new message follows the shortened history.
+     */
+    const shortenLongChat = Effect.fn("SessionRunner.shortenLongChat")(function* (sessionID: SessionSchema.ID) {
+      const session = yield* store.get(sessionID)
+      if (!session || session.parentID) return
+      const due = yield* BuffLongChatGate.due({ entries: yield* config.entries(), messages: yield* store.context(sessionID) })
+      if (!due) return
+      const loaded = yield* prepareContext(sessionID).pipe(Effect.flatMap(context.load))
+      if (!loaded.tools.definitions.some((tool) => tool.name === BuffDcpForced.TOOL)) return
+      if (yield* BuffLongChatGate.ask(forms, sessionID)) yield* runStep(loaded, 1, true)
+    })
+
     const prepareContext = Effect.fn("SessionRunner.prepareContext")(function* (sessionID: SessionSchema.ID) {
       const selected = yield* context.select(sessionID)
       // A blocked initial instruction baseline must leave admitted input pending.
@@ -205,7 +231,12 @@ const layer = Layer.effect(
     })
 
     /** Owns logical Step policy; each attempt owns its streaming, tools, and durable settlement. */
-    const runStep = Effect.fn("SessionRunner.runStep")(function* (first: SessionContext.Loaded, step: number) {
+    const runStep = Effect.fn("SessionRunner.runStep")(function* (
+      first: SessionContext.Loaded,
+      step: number,
+      // Buff (#1145): only the compression the person asked for, then back to the waiting message.
+      shortenOnly = false,
+    ) {
       const sessionID = first.session.id
       let assistantMessageID = SessionMessage.ID.create()
       const retry = yield* SessionRunnerRetry.make(bus, sessionID)
@@ -225,8 +256,9 @@ const layer = Layer.effect(
         const overflowing = compaction.requiredBy({ messages: loaded.messages, resolved: loaded.model, context: loaded })
         // Buff (#1142): a filled window is first compressed by the pruning plugin, through the model;
         // pictures over the request's budget are not something it can shrink.
-        const backstop =
-          overflowing === undefined
+        const backstop = shortenOnly
+          ? "compress"
+          : overflowing === undefined
             ? undefined
             : overflowing === "pictures" || compressionFailed
               ? "summarise"
@@ -258,6 +290,7 @@ const layer = Layer.effect(
           model: loaded.model,
           tools: loaded.tools,
           system: transcript.system,
+          opening: transcript.opening,
           messages: stepLimitReached
             ? [...transcript.messages, Message.assistant(MAX_STEPS_PROMPT)]
             : transcript.messages,
@@ -297,6 +330,7 @@ const layer = Layer.effect(
           ),
         )
         if (attempted === undefined) {
+          if (shortenOnly) return false
           compressionFailed = true
           assistantMessageID = SessionMessage.ID.create()
           continue
@@ -327,7 +361,7 @@ const layer = Layer.effect(
             recoverContinuation = false
           }),
         })
-        if (completed !== undefined) return completed
+        if (completed !== undefined) return shortenOnly ? false : completed
       }
     })
 
@@ -403,6 +437,8 @@ export const node = makeLocationNode({
     SessionCompaction.node,
     Plugin.node,
     SessionTitle.node,
+    Config.node,
+    Form.node,
     Snapshot.node,
     ToolOutput.node,
     Database.node,

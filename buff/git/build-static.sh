@@ -28,14 +28,22 @@ install_built() {
 # Собранный раз бинарь берётся из кэша: сборка выпуска не пересобирает git под каждую цель.
 [ -f "$BUILT" ] && { install_built; exit 0; }
 
-fetch() { # url sha256 file
-  [ -f "$CACHE/$3" ] && return
-  curl -fsSL -o "$CACHE/$3.part" "$1"
-  echo "$2  $CACHE/$3.part" | sha256sum -c - >/dev/null || { echo "контрольная сумма $3 не сошлась" >&2; exit 1; }
-  mv "$CACHE/$3.part" "$CACHE/$3"
+# Источник за источником: зеркало может не иметь файла (12-15 зеркало kernel.org отдало 404 на git 2.56.0),
+# подлинность держит контрольная сумма, а не адрес.
+fetch() { # sha256 file url...
+  local sum=$1 file=$2; shift 2
+  [ -f "$CACHE/$file" ] && return
+  for url in "$@"; do curl -fsSL -o "$CACHE/$file.part" "$url" && break; rm -f "$CACHE/$file.part"; done
+  [ -f "$CACHE/$file.part" ] || { echo "$file не скачался ни из одного источника" >&2; exit 1; }
+  echo "$sum  $CACHE/$file.part" | sha256sum -c - >/dev/null || { echo "контрольная сумма $file не сошлась" >&2; exit 1; }
+  mv "$CACHE/$file.part" "$CACHE/$file"
 }
-fetch "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$GIT_VERSION.tar.xz" "$GIT_SHA256" "git-$GIT_VERSION.tar.xz"
-fetch "https://zlib.net/fossils/zlib-$ZLIB_VERSION.tar.gz" "$ZLIB_SHA256" "zlib-$ZLIB_VERSION.tar.gz"
+fetch "$GIT_SHA256" "git-$GIT_VERSION.tar.xz" \
+  "https://www.kernel.org/pub/software/scm/git/git-$GIT_VERSION.tar.xz" \
+  "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$GIT_VERSION.tar.xz"
+fetch "$ZLIB_SHA256" "zlib-$ZLIB_VERSION.tar.gz" \
+  "https://zlib.net/fossils/zlib-$ZLIB_VERSION.tar.gz" \
+  "https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz"
 
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 CC="$ZIG cc -target $TRIPLE"

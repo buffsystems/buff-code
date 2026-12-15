@@ -73,7 +73,17 @@ const directoryAttachment = (file: FileAttachment): ContentPart => ({
   },
 })
 
-const attachmentContent = (file: FileAttachment): ContentPart[] => {
+// #1146: an attachment put among the words stands there as a mark — «[Картинка 1]», «[Файл 2: a.pdf]».
+// The model gets the same mark right before the attachment, so it knows which picture «picture 1» is.
+// An @-mention names a file by its path in the text already: it needs no label.
+const markOf = (file: FileAttachment): ContentPart[] => {
+  const mark = file.mention?.text
+  return mark && mark.startsWith("[") ? [Message.text(mark)] : []
+}
+
+const attachmentContent = (file: FileAttachment): ContentPart[] => [...markOf(file), ...attachmentBody(file)]
+
+const attachmentBody = (file: FileAttachment): ContentPart[] => {
   // #1075: приложенный текст без копии на диске уходит файлом — запрос модели его сохраняет и решает по
   // размеру, целиком он пойдёт или путём (SessionModelRequest.unsupportedParts).
   if (file.mime === "text/plain") return [file.source.type === "inline" ? media(file) : textAttachment(file)]

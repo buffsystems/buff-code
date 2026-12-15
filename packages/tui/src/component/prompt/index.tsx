@@ -28,7 +28,7 @@ import { useEvent } from "../../context/event"
 import { editorSelectionKey, useEditorContext, type EditorSelection } from "../../context/editor"
 import { normalizePromptContent, openEditor } from "../../editor"
 import { useExit } from "../../context/exit"
-import { promptOffsetWidth } from "../../prompt/display"
+import { displayCharAt, promptOffsetWidth } from "../../prompt/display"
 import { expandPromptInputPastedText, realignPromptInputMentions } from "../../prompt/mention"
 import { parseSlashHead } from "../../prompt/parse"
 import { stringWidth } from "../../util/string-width"
@@ -64,6 +64,11 @@ import type { SessionInbox } from "@opencode/schema/session-inbox"
 import { enterDelivery } from "./delivery"
 import {
   deduplicatePromptImages,
+  heldMarks,
+  isMarkedPaste,
+  pastedFiles,
+  pasteMark,
+  placeMarkMentions,
   preserveMentionlessPromptAttachments,
   promptAttachmentLabel,
 } from "../../prompt/attachment"
@@ -73,7 +78,8 @@ import { directoryRecentValue } from "../../prompt/directory-completion"
 import { useWorkingDirectoryActions } from "../../ui/working-directory-actions"
 import { truncateFilePath } from "../../ui/file-path"
 import { PromptMetadataRow } from "./metadata"
-import { n, t } from "../../feature-plugins/buff/locale"
+import { t } from "../../feature-plugins/buff/locale"
+import { currentLocale } from "../../feature-plugins/buff/locale-state"
 import { BuffSetup } from "@opencode/schema/buff-setup"
 
 export type PromptProps = {
@@ -1150,13 +1156,15 @@ export function Prompt(props: PromptProps) {
     if (!trimmed && (!props.sessionID || store.mode === "shell" || delivery === "queue"))
       return delivery === "steer" ? (await props.onEmptySubmit?.()) === true : false
     const exitWord = trimmed === "exit" || trimmed === "quit" || trimmed === ":q"
+    // Buff (#1146): a folded paste stands in the text as its mark and goes as a text file; only an
+    // older draft's placeholder is expanded into the text.
     const inputText = expandTrackedPastedText(
       store.prompt.text,
       input.extmarks.getAllForTypeId(promptPartTypeId).flatMap((extmark) => {
         const ref = store.extmarkToPart.get(extmark.id)
         if (ref?.type !== "pasted") return []
         const part = store.prompt.pasted[ref.index]
-        if (!part) return []
+        if (!part || isMarkedPaste(part)) return []
         return [{ start: extmark.start, end: extmark.end, text: part.text }]
       }),
     )
@@ -1216,6 +1224,8 @@ export function Prompt(props: PromptProps) {
     // snapshot unless the user has started typing something new.
     const currentMode = store.mode
     const entry = { ...store.prompt, mode: currentMode }
+    const sentFiles = placeMarkMentions(inputText, [...(entry.files ?? []), ...pastedFiles(entry.pasted)])
+    const files = sentFiles.length ? sentFiles : entry.files
     if (trimmed) {
       resetComposer()
       props.onSubmit?.()
@@ -1356,7 +1366,7 @@ export function Prompt(props: PromptProps) {
           sessionID: target,
           name: slashHead.name,
           text: slashHead.arguments,
-          files: entry.files,
+          files,
           agents: entry.agents,
           skills: entry.skills?.length ? entry.skills : undefined,
           delivery,
@@ -1397,7 +1407,7 @@ export function Prompt(props: PromptProps) {
         .prompt({
           sessionID: target,
           text: inputText,
-          files: entry.files,
+          files,
           agents: entry.agents,
           skills: entry.skills?.length ? entry.skills : undefined,
           delivery,
@@ -1434,12 +1444,20 @@ export function Prompt(props: PromptProps) {
     return true
   }
 
-  function pasteText(text: string, virtualText: string) {
-    const currentOffset = input.cursorOffset
-    const extmarkStart = currentOffset
-    const extmarkEnd = extmarkStart + promptOffsetWidth(virtualText)
+  // Buff (#1146): a mark goes in at the cursor, a space between it and the words it would touch.
+  function insertMarkText(label: string) {
+    const before = input.cursorOffset > 0 ? displayCharAt(input.plainText, input.cursorOffset - 1) : undefined
+    if (before && !/\s/.test(before)) input.insertText(" ")
+    const start = input.cursorOffset
+    const after = displayCharAt(input.plainText, start)
+    input.insertText(after && /\s/.test(after) ? label : label + " ")
+    return { start, end: start + promptOffsetWidth(label) }
+  }
 
-    input.insertText(virtualText + " ")
+  // Buff (#1146): a large paste folds into «[Текст N: M строк]», a pasted SVG into «[Файл N: name]».
+  function pasteText(text: string, name?: string) {
+    const label = pasteMark(text, heldMarks(store.prompt.files, store.prompt.pasted), currentLocale(), name)
+    const { start: extmarkStart, end: extmarkEnd } = insertMarkText(label)
 
     const extmarkId = input.extmarks.create({
       start: extmarkStart,
@@ -1454,7 +1472,8 @@ export function Prompt(props: PromptProps) {
         const index = draft.prompt.pasted.length
         draft.prompt.pasted.push({
           text,
-          source: { start: extmarkStart, end: extmarkEnd, text: virtualText },
+          ...(name ? { name } : {}),
+          source: { start: extmarkStart, end: extmarkEnd, text: label },
         })
         draft.extmarkToPart.set(extmarkId, { type: "pasted", index })
       }),
@@ -1482,7 +1501,7 @@ export function Prompt(props: PromptProps) {
     if (attachments) {
       attachments.forEach((attachment) => {
         if (attachment.type === "text") {
-          pasteText(attachment.content, `[SVG: ${attachment.filename || "image"}]`)
+          pasteText(attachment.content, attachment.filename || "image.svg")
           return
         }
         pasteAttachment(attachment)
@@ -1501,7 +1520,7 @@ export function Prompt(props: PromptProps) {
         )
       })
       if (extmark && expandPastedText(extmark.id)) return
-      pasteText(pastedContent, `[${BuffComposerParts.pasteLabel(pastedContent, t, n)}]`)
+      pasteText(pastedContent)
       return
     }
 
@@ -1515,13 +1534,13 @@ export function Prompt(props: PromptProps) {
   }
 
   function pasteAttachment(file: { filename?: string; uri: string }) {
-    const currentOffset = input.cursorOffset
-    const extmarkStart = currentOffset
-    const virtualText = promptAttachmentLabel(store.prompt.files, { uri: file.uri, name: file.filename })
-    const extmarkEnd = extmarkStart + virtualText.length
-    const textToInsert = virtualText + " "
-
-    input.insertText(textToInsert)
+    const virtualText = promptAttachmentLabel(
+      store.prompt.files,
+      { uri: file.uri, name: file.filename },
+      currentLocale(),
+      heldMarks([], store.prompt.pasted),
+    )
+    const { start: extmarkStart, end: extmarkEnd } = insertMarkText(virtualText)
 
     const extmarkId = input.extmarks.create({
       start: extmarkStart,

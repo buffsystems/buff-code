@@ -15,6 +15,8 @@ export type SessionUserAttachmentReference = {
   name: string
   mime: string
   path: string
+  /** Buff (#1146): its mark in the text — «[Файл 2: report.pdf]». */
+  mark?: string
 }
 
 /** Buff (#458): отказ хода — что пришло от модели и на какое сообщение человека она отвечала. */

@@ -20,10 +20,12 @@ import { harnessImport } from "./ru-harness-import.js"
 import { share } from "./ru-share.js"
 import { subscription } from "./ru-subscription.js"
 import { invite } from "./ru-invite.js"
+import { longChat } from "./ru-long-chat.js"
 import { session } from "./ru-session.js"
 import { sessions } from "./ru-sessions.js"
 import { workflows } from "./ru-workflows.js"
 import { windowsTools } from "./ru-windows-tools.js"
+import { attachmentMarks } from "./ru-attachment-marks.js"
 
 /** Русский каталог Buff (#472) по областям; ключ — английская строка из кода. */
 export const AREAS: Readonly<Record<string, Catalog>> = {
@@ -46,12 +48,14 @@ export const AREAS: Readonly<Record<string, Catalog>> = {
   phone,
   share,
   subscription,
+  longChat,
   invite,
   desktop,
   chatImport,
   harnessImport,
   windowsTools,
   memory,
+  attachmentMarks,
 }
 
 export const RU: Catalog = Object.assign({}, ...Object.values(AREAS))

@@ -23,6 +23,8 @@ import type { ContextItem } from "@opencode/app/react-reuse/composer-schema"
 import { usePaneSession } from "../panes/session"
 import { tabsOf } from "../panes/layout"
 import { showToast } from "../../shell/notifications/toast"
+import { useTabs } from "../../shell/tabs/provider"
+import { tabServer } from "../../shell/tabs/tabs"
 import { promptContextActions, usePromptContextMirror } from "./prompt-context"
 import { createSessionRevert } from "./revert"
 import { BuffBalanceChip, BuffFundsStrip } from "../../buff/billing/billing"
@@ -88,7 +90,13 @@ function ActiveComposer(props: { directory: string }) {
   })
   const selection = useModelSelection({ server, directory: props.directory, sessionID })
   const contextLimit = useSessionContextLimit(server, sessionID)
-  const work = useWorkChoice({ selection, server, sessionID })
+  const tabs = useTabs()
+  const work = useWorkChoice({
+    selection,
+    server,
+    sessionID,
+    newChat: () => tabs.newDraft({ server: tabServer(server.key), directory: props.directory }),
+  })
   const working = useServerData(server, (state) => state.session.active[sessionID] === "running")
   const behavior = useSettings((settings) => settings.general.followUpBehavior)
   const editor = useRef<HTMLElement | undefined>(undefined)

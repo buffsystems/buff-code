@@ -15,6 +15,9 @@ test("both passes are on by default; the config and the operator's environment t
     extractionMessages: 20,
     extractionMaxSteps: 6,
     extractionMaxChars: 24_000,
+    idleMinutes: 15,
+    minIntervalMinutes: 60,
+    usageMaxPercent: 75,
   })
   expect(
     BuffMemoryPasses.settings(
@@ -46,6 +49,38 @@ test("both passes are on by default; the config and the operator's environment t
     consolidation: true,
   })
   expect(BuffMemoryPasses.settings([{ consolidation_min_hours: 2 }], {}).consolidationMinHours).toBe(2)
+  // #1147: простой, промежуток и потолок расхода подписки — из конфигурации, числа машины главнее.
+  expect(
+    BuffMemoryPasses.settings([{ idle_minutes: 5, min_interval_minutes: 30, usage_max_percent: 50 }], {}, {
+      memoryIdleMinutes: 20,
+    }),
+  ).toMatchObject({ idleMinutes: 20, minIntervalMinutes: 30, usageMaxPercent: 50 })
+})
+
+const MINUTE = 60_000
+
+test("#1147: a pass waits for the chat to be idle and comes at most once per interval", () => {
+  // Ход кончился в 10:00 — проход в 10:15.
+  expect(BuffMemoryPasses.wakeAt({ settings: on, turnEnded: 600 * MINUTE })).toBe(615 * MINUTE)
+  // Прошлый проход этого чата в 9:30 — следующий не раньше 10:30, хотя простой набрался в 10:15.
+  expect(BuffMemoryPasses.wakeAt({ settings: on, turnEnded: 600 * MINUTE, lastPass: 570 * MINUTE })).toBe(
+    630 * MINUTE,
+  )
+  // Прошлый проход давно — решает простой.
+  expect(BuffMemoryPasses.wakeAt({ settings: on, turnEnded: 600 * MINUTE, lastPass: 300 * MINUTE })).toBe(
+    615 * MINUTE,
+  )
+})
+
+test("#1147: background passes run only on the subscription and below its usage ceiling", () => {
+  const paid = { settings: on, subscription: true, usedPct: 40 }
+  expect(BuffMemoryPasses.billing(paid)).toEqual({ run: true })
+  expect(BuffMemoryPasses.billing({ ...paid, usedPct: 75 })).toEqual({ run: true })
+  expect(BuffMemoryPasses.billing({ ...paid, usedPct: 76 })).toEqual({ run: false, why: "usage-high" })
+  // Расход не узнать — проход не тратит то, чего не видно.
+  expect(BuffMemoryPasses.billing({ ...paid, usedPct: undefined })).toEqual({ run: false, why: "usage-unknown" })
+  // Модели не из подписки: своих ключей человека фоновые проходы не тратят.
+  expect(BuffMemoryPasses.billing({ ...paid, subscription: false })).toEqual({ run: false, why: "not-subscription" })
 })
 
 const turn = {
@@ -85,8 +120,11 @@ test("consolidation needs both: enough time since the last one and enough chats 
     last: 70 * HOUR,
     chats: 5,
     memories: 12,
+    changed: true,
   }
   expect(BuffMemoryPasses.consolidate(base)).toEqual({ run: true })
+  // #1147: память не менялась с прошлой уборки — убирать нечего.
+  expect(BuffMemoryPasses.consolidate({ ...base, changed: false })).toEqual({ run: false, why: "unchanged" })
   expect(BuffMemoryPasses.consolidate({ ...base, last: 90 * HOUR })).toEqual({ run: false, why: "too-soon" })
   expect(BuffMemoryPasses.consolidate({ ...base, chats: 4 })).toEqual({ run: false, why: "few-chats" })
   expect(BuffMemoryPasses.consolidate({ ...base, last: undefined })).toEqual({ run: true })

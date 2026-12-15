@@ -16,6 +16,7 @@ import { BuffAccountCall } from "./account/call.js"
 import { BuffAccountLink } from "./account/link.js"
 import { BuffAccountPkce } from "./account/pkce.js"
 import { BuffAccountUpload } from "./account/upload.js"
+import { BuffBackgroundModel } from "./background-model.js"
 import { BuffLocale } from "./locale.js"
 import { BuffLogin } from "./login.js"
 import { BuffModels } from "./models.js"
@@ -573,6 +574,26 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
       )
       return BuffSubscription.usage(reply, label(me.credential) ?? null)
     })
+    // Фоновая работа на подписке (#1147): проходы памяти идут на её малом уровне и только ниже
+    // потолка расхода окна — расход берётся тем же вызовом, что у страницы расхода.
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        BuffBackgroundModel.register(providerID, {
+          model: () => {
+            const id = loaded.models?.small ?? loaded.models?.default
+            return id ? { providerID, id: Model.ID.make(id) } : undefined
+          },
+          usedPct: () =>
+            runPromise(
+              usage.pipe(
+                Effect.map((used) => BuffBackgroundModel.highest(used.windows)),
+                Effect.catch(() => Effect.succeed(undefined)),
+              ),
+            ),
+        }),
+      ),
+      (remove) => Effect.sync(remove),
+    )
     // «Пригласить друга» (#976): те же команды службы, что у сайта и телефона, со входом человека.
     const invite = (op: string, fields: Reply) =>
       Effect.gen(function* () {

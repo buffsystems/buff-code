@@ -24,6 +24,7 @@ export function PreparingComposer(props: { tabKey: string }) {
         searchContextFiles: () => [],
         attach: () => undefined,
         draftOnly: true,
+        locale: () => (i18n.locale === "ru" ? "ru" : "en"),
         submit: { available: () => false, working: () => false, onSubmit: () => undefined, onStop: () => undefined },
       })),
     [draft],

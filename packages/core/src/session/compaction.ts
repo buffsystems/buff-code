@@ -545,6 +545,7 @@ export const layer = Layer.effect(
         model: context.model,
         tools: context.tools,
         system: transcript.system,
+        opening: transcript.opening,
         messages: [
           ...transcript.messages,
           ...(input.instructionUpdate ? [Message.system(input.instructionUpdate)] : []),

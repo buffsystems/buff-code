@@ -19,8 +19,10 @@ import type {
   ComposerSuggestion,
 } from "@opencode/app/react-reuse/composer-types"
 import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
+import type { BuffI18n } from "@opencode/schema/buff-i18n"
 import { createStore } from "../../../core/store"
 import type { ComposerDraft } from "../draft/draft"
+import { keepMarked } from "../draft/marks"
 import { createFilteredList } from "../suggestions/filtered"
 import { editorCursor, parseEditor, renderEditor, setTextCursor } from "./dom"
 import { setCursorPosition } from "@opencode/app/react-reuse/composer-dom"
@@ -66,6 +68,8 @@ export type ComposerControllerInput = {
   onModeChange?(mode: "normal" | "shell"): void
   /** Only writes the draft: no suggestions, no shell mode on "!" (a session being prepared). */
   draftOnly?: boolean
+  /** The window's language: a folded paste's mark is said in it (#1146). */
+  locale(): BuffI18n.Locale
 }
 
 export type ComposerInteraction = ComposerInteractionState
@@ -290,7 +294,8 @@ export function createComposerController(draft: ComposerDraft, read: () => Compo
     const editor = element.editor
     if (!editor) return
     const cursor = editorCursor(editor)
-    const prompt = [...parseEditor(editor), ...draft.current().filter(isAttachment)]
+    // Buff (#1146): a mark deleted from the text takes its attachment away.
+    const prompt = keepMarked([...parseEditor(editor), ...draft.current().filter(isAttachment)])
     local.prompt = prompt
     draft.setPrompt(prompt, cursor)
     if (read().draftOnly) return
@@ -311,9 +316,11 @@ export function createComposerController(draft: ComposerDraft, read: () => Compo
     if (!text) return
     event.preventDefault()
     const normalized = text.replace(/\r\n?/g, "\n")
-    // Buff (#459): a large paste becomes a chip beside the field; the model still gets all of it.
+    // Buff (#459, #1146): a large paste folds into a «[Текст N: M строк]» mark at the caret; the model
+    // still gets all of it.
     if (draft.mode() !== "shell" && BuffComposerParts.isLargePaste(normalized)) {
-      draft.setPrompt([...draft.current(), chipPart("paste", normalized, crypto.randomUUID())], draft.cursor())
+      if (editor) draft.setCursor(editorCursor(editor))
+      draft.attach(chipPart("paste", normalized, crypto.randomUUID()), read().locale())
       return
     }
     // insertText emits input per line, re-parsing the draft each time; escaped HTML inserts
@@ -349,6 +356,9 @@ export function createComposerController(draft: ComposerDraft, read: () => Compo
     if (prompt === local.prompt) return
     local.prompt = prompt
     renderEditor(editor, prompt)
+    // Buff (#1146): an attachment's mark went in at the caret — the caret stays after it.
+    const cursor = draft.cursor()
+    if (document.activeElement === editor && cursor !== undefined) setCursorPosition(editor, cursor)
   }
   const followDraft = () => {
     render()

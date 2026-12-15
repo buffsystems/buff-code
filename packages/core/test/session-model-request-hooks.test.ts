@@ -1,4 +1,5 @@
 import { describe, expect } from "bun:test"
+import { Message } from "@opencode/ai"
 import { OpenAIChat } from "@opencode/ai/protocols"
 import { Agent } from "@opencode/schema/agent"
 import { Money } from "@opencode/schema/money"
@@ -192,5 +193,37 @@ describe("SessionModelRequest HTTP hooks", () => {
         "receive:primary:created",
       ])
     }),
+  )
+
+  // Buff (#1145): a context-pruning plugin works on the history alone. The instruction files and memory
+  // join the first user message after the hooks, so the plugin can neither fold them into a summary nor
+  // change the bytes the cached prefix starts with.
+  it.effect("the opening block joins the first user message after the context hook", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const seen: string[][] = []
+      yield* hooks.register("session", "context", (event) =>
+        Effect.sync(() => {
+          seen.push(event.messages.flatMap((message) => message.content.flatMap((part) => (part.type === "text" ? [part.text] : []))))
+          event.messages.splice(0, 1)
+        }),
+      )
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer.pipe(Layer.provide(Layer.merge(tempGlobalLayer, textAttachmentDefault)))))
+      const prepared = yield* requests.primary({
+        session,
+        agent: Agent.ID.make("build"),
+        model,
+        system: [],
+        messages: [Message.user("First task"), Message.assistant("Done"), Message.user("Second task")],
+        opening: "MEMORY BLOCK",
+      })
+
+      expect(seen).toEqual([["First task", "Done", "Second task"]])
+      const texts = prepared.request.messages.map((message) =>
+        message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])),
+      )
+      // The plugin dropped the first task; the block moved to the next user message, still the head.
+      expect(texts).toEqual([["Done"], ["MEMORY BLOCK", "Second task"]])
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
   )
 })

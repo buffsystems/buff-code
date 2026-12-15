@@ -1,9 +1,11 @@
 export * as BuffMemoryBackground from "./memory-background.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
-import { Effect, Option, Stream } from "effect"
+import { Duration, Effect, Fiber, Option, Semaphore, Stream } from "effect"
 import type { Scope } from "effect"
 import { Bus } from "../bus.js"
+import { ModelResolver } from "../model-resolver.js"
+import { BuffBackgroundModel } from "./background-model.js"
 import { Session } from "../session.js"
 import { SessionEvent } from "../session/event.js"
 import { BuffMemoryPassChat } from "./memory-pass-chat.js"
@@ -12,7 +14,7 @@ import { BuffMemoryPassRun } from "./memory-pass-run.js"
 import { BuffMemoryPasses } from "./memory-passes.js"
 
 /**
- * Фоновые проходы памяти в движке (#1137): роли-агенты и запуск после хода.
+ * Фоновые проходы памяти в движке (#1137): роли-агенты и запуск после простоя чата (#1147).
  * Как идёт проход — memory-pass-run.ts; его чат в движке — memory-pass-chat.ts.
  */
 export interface Options {
@@ -32,6 +34,8 @@ const CURSORS = "memory-pass-cursors"
 const CHATS = "memory-pass-chats"
 const OWED = "memory-pass-owed"
 const OPTED_OUT = "memory-pass-opted-out"
+const LAST = "memory-pass-last"
+const TIDIED = "memory-pass-tidied"
 
 export interface Wired {
   /** Чат фонового прохода: он получает только своё задание — без файлов инструкций и оглавления чата. */
@@ -68,9 +72,25 @@ export const wire: (ctx: Context, options: Options) => Effect.Effect<Wired, neve
         })
     })
 
+    // Облачная машина называет свою подписку окружением (#1147): на компьютере её называет аккаунт Buff.
+    const cloud = BuffBackgroundModel.fromEnv(process.env)
+    if (cloud)
+      yield* Effect.acquireRelease(
+        Effect.sync(() => BuffBackgroundModel.register(cloud.providerID, cloud.source)),
+        (remove) => Effect.sync(remove),
+      )
+
     const sessions: Option.Option<BuffMemoryPassChat.Sessions> = yield* Effect.serviceOption(Session.Service)
     const bus = yield* Effect.serviceOption(Bus.Service)
-    const chat = Option.isSome(sessions) ? BuffMemoryPassChat.make(sessions.value) : undefined
+    const resolver = yield* Effect.serviceOption(ModelResolver.Service)
+    const fallback = () =>
+      Option.isSome(resolver)
+        ? resolver.value.resolve().pipe(
+            Effect.map((resolved) => resolved?.ref),
+            Effect.catchCause(() => Effect.succeed(undefined)),
+          )
+        : Effect.succeed(undefined)
+    const chat = Option.isSome(sessions) ? BuffMemoryPassChat.make(sessions.value, fallback) : undefined
 
     // Вызов, которому нужно подтверждение человека, в чате прохода получает отказ: ответить некому.
     yield* ctx.permission.hook("evaluate", (event) =>
@@ -136,6 +156,10 @@ export const wire: (ctx: Context, options: Options) => Effect.Effect<Wired, neve
                   ...Object.fromEntries(dirs.map((dir) => [dir, []])),
                 })),
             },
+            tidied: {
+              get: (dir) => stored<Record<string, string>>(TIDIED, {}).pipe(Effect.map((all) => all[dir])),
+              set: (dir, print) => keep<Record<string, string>>(TIDIED, {}, (all) => ({ ...all, [dir]: print })),
+            },
             launch: chat.launch,
             wait: chat.wait,
             interrupt: chat.interrupt,
@@ -149,23 +173,83 @@ export const wire: (ctx: Context, options: Options) => Effect.Effect<Wired, neve
         Effect.forkScoped,
         Effect.asVoid,
       )
-    // Завершённый ход чата — повод для извлечения, а за ним, если пришло время, для уборки.
-    // Каждый проход — своим волокном: следующий ход человека его не ждёт.
-    const afterTurn = (sessionID: string) =>
+    // Извлечение, а за ним, если пришло время, уборка. Каждый проход — своим волокном.
+    const passes = (sessionID: string) =>
       Effect.gen(function* () {
         if (!run) return
         const done = yield* run.afterTurn(sessionID)
         if (!done.ran && (done.why === "subagent-chat" || done.why === "no-chat")) return
         yield* run.consolidate(sessionID)
       })
+    // #1147: проходы тратят подписку человека — только её модели и только ниже потолка расхода окна.
+    const paid = (sessionID: string) =>
+      Effect.gen(function* () {
+        if (!chat) return false
+        const source = yield* chat.subscription(sessionID)
+        const usedPct = source ? yield* Effect.promise(() => source.usedPct().catch(() => undefined)) : undefined
+        const verdict = BuffMemoryPasses.billing({ settings: settings(), subscription: source !== undefined, usedPct })
+        if (!verdict.run) yield* Effect.logDebug(`memory passes of ${sessionID} skipped: ${verdict.why}`)
+        return verdict.run
+      })
+    // Запуски одного чата — по очереди: пришедший, пока идёт прежний, ждёт его, а не теряется.
+    const queues = new Map<string, Semaphore.Semaphore>()
+    const queue = (sessionID: string) => {
+      const known = queues.get(sessionID)
+      if (known) return known
+      const made = Semaphore.makeUnsafe(1)
+      queues.set(sessionID, made)
+      return made
+    }
+    const fire = (sessionID: string) =>
+      queue(sessionID).withPermit(
+        Effect.gen(function* () {
+          const current = settings()
+          if (!run || !chat || (!current.extraction && !current.consolidation)) return
+          // Чат субагента и чат самого прохода ведёт другой чат: их ход проходов не будит.
+          if ((yield* chat.chat(sessionID))?.parentID !== undefined) return
+          if (!(yield* paid(sessionID))) return
+          // Промежуток отсчитывается от прохода, который дошёл до модели: пропуск без неё его не занимает.
+          const before = chat.launches(sessionID)
+          yield* passes(sessionID)
+          if (chat.launches(sessionID) > before)
+            yield* keep<Record<string, number>>(LAST, {}, (all) => ({ ...all, [sessionID]: Date.now() }))
+        }),
+      )
+    // #1147: проходы чата ждут простоя — ход кончился, и столько-то минут человек ничего не делал, —
+    // и идут не чаще раза в промежуток. Новый ход снимает ожидание, его конец ставит заново.
+    const timers = new Map<string, Fiber.Fiber<void>>()
+    const disarm = (sessionID: string) =>
+      Effect.suspend(() => {
+        const timer = timers.get(sessionID)
+        timers.delete(sessionID)
+        return timer ? Fiber.interrupt(timer).pipe(Effect.asVoid) : Effect.void
+      })
+    const arm = (sessionID: string) =>
+      Effect.gen(function* () {
+        yield* disarm(sessionID)
+        const lastPass = (yield* stored<Record<string, number>>(LAST, {}))[sessionID]
+        const now = Date.now()
+        const at = BuffMemoryPasses.wakeAt({ settings: settings(), turnEnded: now, lastPass })
+        const timer = yield* Effect.sleep(Duration.millis(Math.max(0, at - now))).pipe(
+          // Начатый проход новым ходом не прерывается: его ожидание уже снято.
+          Effect.andThen(Effect.sync(() => void timers.delete(sessionID))),
+          Effect.andThen(background(fire(sessionID))),
+          Effect.forkScoped,
+        )
+        timers.set(sessionID, timer)
+      })
     if (run && Option.isSome(bus)) {
-      yield* bus.value.subscribe([SessionEvent.Execution.Succeeded]).pipe(
-        Stream.runForEach((event) => background(afterTurn(String(event.data.sessionID)))),
+      yield* bus.value.subscribe([SessionEvent.Execution.Started, SessionEvent.Execution.Succeeded]).pipe(
+        Stream.runForEach((event) =>
+          event.type === SessionEvent.Execution.Started.type
+            ? disarm(String(event.data.sessionID))
+            : arm(String(event.data.sessionID)),
+        ),
         Effect.forkScoped({ startImmediately: true }),
       )
       // Проходы, прерванные остановкой движка, идут сейчас: курсор их чатов не сдвинут.
       const owed = yield* stored<Record<string, string>>(OWED, {})
-      for (const [sessionID, dir] of Object.entries(owed)) if (dir === ledger) yield* background(afterTurn(sessionID))
+      for (const [sessionID, dir] of Object.entries(owed)) if (dir === ledger) yield* background(fire(sessionID))
     }
 
     return {

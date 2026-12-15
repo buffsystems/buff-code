@@ -103,6 +103,7 @@ export function Composer(props: ComposerProps) {
       return keybind ? formatKeybindParts(keybind, i18n.t) : undefined
     }
     return createComposerController(props.draft, () => ({
+      locale: () => localeRef.current,
       history: {
         entries: (mode) => history.entries(mode).map((entry) => ({ prompt: entry.prompt, metadata: entry.comments })),
         add: (prompt, mode) => history.add(prompt, mode, mode === "shell" ? [] : historyComments(props.draft.contextItems())),
@@ -185,6 +186,7 @@ export function Composer(props: ComposerProps) {
     () =>
       createAttachments({
         draft: props.draft,
+        locale: () => localeRef.current,
         directory: () => latest.current.directory,
         destination: () => {
           const server = latest.current.server

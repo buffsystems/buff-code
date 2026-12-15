@@ -1,7 +1,7 @@
 export * as ConfigMemory from "./memory.js"
 
 import { Schema } from "effect"
-import { PositiveInt, optional } from "../schema.js"
+import { NonNegativeInt, PositiveInt, optional } from "../schema.js"
 
 /**
  * Buff (#1137): limits of the memory index — the one file of memory a chat starts with. Each has a
@@ -57,4 +57,17 @@ export class Info extends Schema.Class<Info>("Config.Memory")({
   consolidation_min_chats: PositiveInt.pipe(optional).annotate({
     description: "Consolidation runs only after this many chats since the last one (default 5)",
   }),
+  idle_minutes: NonNegativeInt.pipe(optional).annotate({
+    description: "Background passes of a chat run after it has been idle this many minutes; 0 — right after the turn (default 15)",
+  }),
+  min_interval_minutes: NonNegativeInt.pipe(optional).annotate({
+    description:
+      "Background passes of one chat run no more often than once in this many minutes; 0 — no interval (default 60)",
+  }),
+  usage_max_percent: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))
+    .pipe(optional)
+    .annotate({
+      description:
+        "Background passes run only while the Buff subscription window is used up to this percent (default 75)",
+    }),
 }) {}

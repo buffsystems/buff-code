@@ -20,6 +20,22 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description:
       "Offer the built-in file, search, shell and edit tools only inside Code Mode (`execute`), not as direct tools. Defaults to false: both ways are offered.",
   }),
+  // Buff (#1145)
+  long_chat_warnings: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Warn before continuing a long chat after a pause and before switching the mode of a long chat. Defaults to true.",
+  }),
+  long_chat_tokens: NonNegativeInt.pipe(optional).annotate({
+    description: "From what context size, in tokens, a chat counts as long for those warnings. Defaults to 100000.",
+  }),
+  long_chat_idle_minutes: NonNegativeInt.pipe(optional).annotate({
+    description:
+      "After how many minutes without an answer continuing a long chat is warned about: the provider's cache is gone by then. Defaults to 30.",
+  }),
+  compress_user_message_tokens: NonNegativeInt.pipe(optional).annotate({
+    description:
+      "How many tokens of each of the person's messages a compression of the history keeps word for word. Defaults to 2000.",
+  }),
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Ordered policies controlling access to configured resources",
   }),

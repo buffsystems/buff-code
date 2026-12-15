@@ -36,6 +36,10 @@ export interface MachineLimits {
   thumbSourceMaxBytes?: number
   /** Сколько чатов самое большее отдаёт один ответ поиска (#1032); не задано — 50. */
   searchPageMax?: number
+  /** Вставка от стольких строк сворачивается в блок «[Текст N]» (#1146); не задано — своё у клиента (3). */
+  pasteFoldLines?: number
+  /** Вставка длиннее стольких знаков сворачивается в блок «[Текст N]» (#1146); не задано — своё у клиента (150). */
+  pasteFoldChars?: number
 }
 
 /** Что машина знает о себе: домашний каталог, облачная ли она и её пределы. */
@@ -93,6 +97,13 @@ export const isProjectOf = (
 /** Имя папки нового чата (#1049): день и шесть случайных знаков — `2026-12-01-k3x9q2`. */
 export const chatFolderName = (now: Date, random: () => number = Math.random): string =>
   `${now.toISOString().slice(0, 10)}-${Array.from({ length: 6 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(random() * 36)]).join("")}`
+
+/** Где начата сессия (#861): телефон, терминал (TUI) или окно — у прочих сессий метки нет. Чат
+ *  веб-клиента (#969) в списках — телефонный: приложения, не знающие «web», он не ломает. */
+export function sessionOrigin(value: unknown): "phone" | "console" | "window" {
+  if (value === "web") return "phone"
+  return value === "phone" || value === "console" ? value : "window"
+}
 
 export const data = <T>(reply: unknown): T => (reply as { data: T }).data
 

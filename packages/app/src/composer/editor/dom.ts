@@ -30,7 +30,10 @@ export function setCursorPosition(parent: HTMLElement, position: number) {
   while (node) {
     const length = getNodeLength(node)
     const isText = node.nodeType === Node.TEXT_NODE
-    const isPill = node.nodeType === Node.ELEMENT_NODE && !!(node as HTMLElement).dataset.mention
+    // Buff (#1146): an attachment's mark is a pill too — the caret goes beside it, never inside.
+    const isPill =
+      node.nodeType === Node.ELEMENT_NODE &&
+      (!!(node as HTMLElement).dataset.mention || !!(node as HTMLElement).dataset.mark)
     const isBreak = node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).tagName === "BR"
 
     if (isText && remaining <= length) {

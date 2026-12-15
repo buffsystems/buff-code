@@ -1,6 +1,16 @@
 // Сборка плагина обрезки контекста (#1127): каталоги opencode в нём переименованы в каталоги Buff.
 import { describe, expect, test } from "bun:test"
-import { adapt, CHANGES, chatWindow, inputWindow, notice, plainText, relocate } from "../script/dcp"
+import {
+  adapt,
+  CHANGES,
+  chatWindow,
+  inputWindow,
+  notice,
+  plainText,
+  relocate,
+  userMessageTokens,
+  verbatimUserText,
+} from "../script/dcp"
 
 const upstream = CHANGES.map((change) => `before ${change.from} after`).join("\n")
 
@@ -76,6 +86,39 @@ describe("the Buff build of the context-pruning plugin", () => {
     expect(built).toContain("state.modelContextLimit = chatWindow(inputWindow((await ctx.model.list())")
     expect(built).toContain("?.limit) ?? limits.get(")
     expect(built).toContain(", session2.limit?.context);")
+  })
+
+  // #1145: сжатие сохраняет сообщения человека дословно — задачи, поставленные одна за другой, не
+  // теряются в пересказе. Служебные сообщения (вывод команд, отчёты помощников, смена каталога) в
+  // этот список не идут, а длинное сообщение обрезается по настройке.
+  test("keeps only the person's own messages word for word, cut at the configured length", () => {
+    expect(verbatimUserText("user", "fix the login", 2000)).toBe("fix the login")
+    for (const entry of ["synthetic", "skill", "shell", "location-switched", undefined])
+      expect(verbatimUserText(entry, "service text", 2000)).toBeUndefined()
+    const long = "x".repeat(10_000)
+    const kept = verbatimUserText("user", long, 100)!
+    expect(kept.startsWith("x".repeat(400))).toBe(true)
+    expect(kept.length).toBeLessThan(500)
+    expect(kept).toContain("cut")
+  })
+
+  test("reads the length from the plugin's options, two thousand tokens by default", () => {
+    expect(userMessageTokens({ userMessageTokens: 500 })).toBe(500)
+    expect(userMessageTokens({})).toBe(2000)
+    expect(userMessageTokens({ userMessageTokens: 0 })).toBe(2000)
+    expect(userMessageTokens({ userMessageTokens: "5" })).toBe(2000)
+    expect(userMessageTokens(undefined)).toBe(2000)
+  })
+
+  test("the built plugin protects the person's messages with that filter and length", () => {
+    const built = adapt(upstream)
+    for (const name of ["function verbatimUserText(", "function userMessageTokens(", "let buffUserMessageTokens"])
+      expect(built.split(name).length - 1).toBe(1)
+    expect(built).toContain("buffEntry: entry?.type")
+    expect(built).toContain("verbatimUserText(message.info.buffEntry, part.text, buffUserMessageTokens)")
+    expect(built).toContain("buffUserMessageTokens = userMessageTokens(ctx.options);")
+    const inlined = new Function(`${built.slice(built.indexOf("function plainText("))}\nreturn userMessageTokens`)()
+    expect(inlined({})).toBe(2000)
   })
 
   test("stops when a new plugin version no longer has the text to replace", () => {

@@ -74,6 +74,12 @@ export interface Input {
   readonly tools?: Tool.Snapshot
   readonly system: Array<SystemPart>
   readonly messages: Array<Message>
+  /**
+   * Buff (#1137, #1145): instruction files and memory for the head of the first user message. They join
+   * the messages after the plugin hooks: a context-pruning plugin never sees them, so it can neither
+   * fold them into a summary nor shift the bytes the cached prefix starts with.
+   */
+  readonly opening?: string
   readonly toolChoice?: LLM.RequestInput["toolChoice"]
   /** Форматы файлов, которые человек решил больше не отправлять модели в этой сессии, и как (#757). */
   readonly omitMedia?: SessionMediaFiles.Omitted
@@ -101,7 +107,9 @@ export const baseTranscript = (input: {
     ]
       .filter((part) => part.length > 0)
       .map(SystemPart.make),
-    messages: withOpening(toLLMMessages(input.messages, input.model.ref, providerMetadataKey), input.opening ?? ""),
+    messages: toLLMMessages(input.messages, input.model.ref, providerMetadataKey),
+    /** Joins the messages in `prepare`, after the plugin hooks (#1145). */
+    opening: input.opening ?? "",
   }
 }
 
@@ -333,6 +341,7 @@ export const layer = Layer.effect(
         { sessionID: session.id, model: model.ref, system: input.system, messages: input.messages, options: {} },
         Object.fromEntries(Array.from(given, ([d, t]) => [t.name, d])),
       )
+      const messages = withOpening(shaped.messages, input.opening ?? "")
       // Match by identity first, then by key. Entries matching neither were invented by a
       // hook and are dropped. `t.name` stays the real name so execution can map renames back.
       const byName = new Map(tools.definitions.map((t) => [t.name, t]))
@@ -350,7 +359,7 @@ export const layer = Layer.effect(
       const omitted: SessionMediaFiles.Omitted = input.omitMedia ?? new Map()
       const saved = yield* Effect.tryPromise(() =>
         SessionMediaFiles.save(
-          SessionMediaFiles.replaced(shaped.messages, model.capabilities, omitted),
+          SessionMediaFiles.replaced(messages, model.capabilities, omitted),
           path.join(global.tmp, "attachments", session.id),
         ),
       ).pipe(
@@ -379,7 +388,7 @@ export const layer = Layer.effect(
         // the model's name) goes with it, so the request starts with the same bytes every time.
         system: BuffMemoryPassRoles.isRole(String(input.agent)) ? shaped.system.slice(0, 1) : shaped.system,
         messages: boundImages(
-          unsupportedParts(shaped.messages, model.capabilities, { omitted, saved, textInlineMaxBytes }),
+          unsupportedParts(messages, model.capabilities, { omitted, saved, textInlineMaxBytes }),
           pictures,
         ),
         tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
