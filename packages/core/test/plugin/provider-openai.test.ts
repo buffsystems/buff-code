@@ -43,7 +43,7 @@ const http = HttpClient.make((request) =>
 
 const addPlugin = Effect.fn(function* () {
   const plugin = yield* Plugin.Service
-  const host = yield* PluginHost.make(plugin)
+  const host = yield* PluginHost.make(plugin, OpenAIPlugin.id)
   yield* OpenAIPlugin.effect(host).pipe(Effect.provideService(HttpClient.HttpClient, http))
 })
 
@@ -80,6 +80,13 @@ const LISTED = {
       context_window: 272_000,
       supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }],
       additional_speed_tiers: [],
+    },
+    {
+      slug: "gpt-6.2-luna",
+      display_name: "GPT-6.2-Luna",
+      visibility: "list",
+      supported_reasoning_levels: [{ effort: "low" }],
+      additional_speed_tiers: ["fast"],
     },
     { slug: "codex-auto-review", display_name: "Codex Auto Review", visibility: "hide", context_window: 272_000 },
   ],
@@ -135,65 +142,22 @@ describe("OpenAIPlugin", () => {
     }),
   )
 
-  it.effect("filters the OpenAI catalog to codex-eligible models under a ChatGPT connection", () =>
+  it.effect("routes a ChatGPT connection to the subscription server, and offers nothing it has not listed", () =>
     Effect.gen(function* () {
-      // The subscription server does not answer here: the catalogue rule is what is left.
+      // The subscription server does not answer and has never answered: there is no list to offer.
       remote.body = undefined
       const catalog = yield* Provider.Service
       const models = yield* Model.Service
-      const credentials = yield* Credential.Service
       yield* catalog.transform((catalog) => {
         catalog.update(Provider.ID.openai, (draft) => {
           draft.package = "@opencode/ai/providers/openai"
         })
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.5"), (model) => {
-          model.limit = { context: 1_050_000, input: 922_000, output: 128_000 }
-          model.cost = [
-            {
-              input: Money.USDPerMillionTokens.make(1),
-              output: Money.USDPerMillionTokens.make(2),
-              cache: {
-                read: Money.USDPerMillionTokens.make(0.1),
-                write: Money.USDPerMillionTokens.zero,
-              },
-            },
-          ]
-        })
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.5-pro"), () => {})
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.4"), (model) => {
-          model.limit = { context: 1_050_000, input: 922_000, output: 64_000 }
-        })
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.4-pro"), (model) => {
-          model.modelID = Model.ID.make("gpt-5.4")
-          model.body = { reasoning: { mode: "pro" } }
-        })
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.6"), () => {})
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.6-sol"), (model) => {
-          model.limit = { context: 1_050_000, input: 922_000, output: 128_000 }
-        })
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-4.1"), () => {})
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-6-astra"), (model) => {
-          model.limit = { context: 1_050_000, input: 922_000, output: 128_000 }
-        })
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.10"), (model) => {
-          model.limit = { context: 1_050_000, input: 922_000, output: 128_000 }
-        })
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5"), () => {})
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.04-astra"), () => {})
-        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-4.99"), () => {})
+        // A model kept from an API-key list is no model of the subscription.
+        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.5"), () => {})
       })
-      yield* credentials.create({
-        integrationID: Integration.ID.make("openai"),
-        value: Credential.OAuth.make({
-          type: "oauth",
-          methodID: Integration.MethodID.make("chatgpt-browser"),
-          access: "chatgpt-token",
-          refresh: "refresh",
-          expires: Date.now() + 60_000,
-          metadata: { accountID: "acct_123" },
-        }),
-      })
+      yield* chatgpt()
       yield* addPlugin()
+      yield* drain
 
       const direct = yield* request(Provider.ID.openai, "https://api.openai.com/v1")
       const custom = yield* request(Provider.ID.make("custom-openai"), "https://custom.example/v1")
@@ -213,25 +177,65 @@ describe("OpenAIPlugin", () => {
       expect(custom.headers).not.toHaveProperty("originator")
       expect(proxy.baseURL).toBe("https://proxy.example/v1?region=us")
       expect(proxy.headers).toMatchObject({ originator: "opencode", "session-id": "ses_test" })
-      const eligible = required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.5")))
-      expect(eligible.package).toBe("@opencode/ai/providers/openai")
-      expect(eligible.headers).toMatchObject({ originator: "opencode", "chatgpt-account-id": "acct_123" })
-      expect(eligible.cost).toEqual([])
-      expect(eligible.limit).toEqual({ context: 400_000, input: 272_000, output: 128_000 })
-      expect(eligible.enabled).toBe(true)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.5-pro"))).enabled).toBe(false)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.4-pro"))).enabled).toBe(false)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.4"))).enabled).toBe(false)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.6"))).enabled).toBe(false)
-      const gpt56 = required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.6-sol")))
-      expect(gpt56.enabled).toBe(true)
-      expect(gpt56.limit).toEqual({ context: 400_000, input: 272_000, output: 128_000 })
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-4.1"))).enabled).toBe(false)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-6-astra"))).enabled).toBe(true)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.10"))).enabled).toBe(true)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5"))).enabled).toBe(false)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.04-astra"))).enabled).toBe(false)
-      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-4.99"))).enabled).toBe(false)
+      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.5"))).enabled).toBe(false)
+    }),
+  )
+
+  it.effect("opens on the last list the subscription server sent while it does not answer (#1143)", () =>
+    Effect.gen(function* () {
+      remote.body = LISTED
+      const catalog = yield* Provider.Service
+      yield* catalog.transform((catalog) => {
+        catalog.update(Provider.ID.openai, (draft) => {
+          draft.package = "@opencode/ai/providers/openai"
+        })
+      })
+      yield* chatgpt()
+      yield* addPlugin()
+      yield* drain
+      // The next start: the server is down, the window opens on what it sent last.
+      remote.body = undefined
+      yield* addPlugin()
+      yield* drain
+      const models = yield* Model.Service
+      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-6.2-sol")))).toMatchObject({
+        name: "GPT-6.2-Sol",
+        enabled: true,
+      })
+    }),
+  )
+
+  it.effect("no faster or cheaper copy unless the subscription server names that tier (#1143)", () =>
+    Effect.gen(function* () {
+      remote.body = LISTED
+      const catalog = yield* Provider.Service
+      const models = yield* Model.Service
+      // Copies some other source holds for a listed model: flex and priority processing.
+      yield* catalog.transform((catalog) => {
+        catalog.update(Provider.ID.openai, (draft) => {
+          draft.package = "@opencode/ai/providers/openai"
+        })
+        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-6.2-sol-flex"), (model) => {
+          model.modelID = Model.ID.make("gpt-6.2-sol")
+          model.name = "GPT-6.2-Sol Flex"
+          model.body = { service_tier: "flex" }
+        })
+        catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-6.2-luna-flex"), (model) => {
+          model.modelID = Model.ID.make("gpt-6.2-luna")
+          model.body = { service_tier: "flex" }
+        })
+      })
+      yield* chatgpt()
+      yield* addPlugin()
+      yield* drain
+      const enabled = (id: string) =>
+        models.get(Provider.ID.openai, Model.ID.make(id)).pipe(Effect.map((model) => model?.enabled ?? false))
+      // The server names no flex tier for any model, and «fast» only for Luna.
+      expect(yield* enabled("gpt-6.2-sol-flex")).toBe(false)
+      expect(yield* enabled("gpt-6.2-luna-flex")).toBe(false)
+      expect(yield* enabled("gpt-6.2-sol-fast")).toBe(false)
+      expect(yield* enabled("gpt-6.2-luna-fast")).toBe(true)
+      expect(yield* enabled("gpt-6.2-sol")).toBe(true)
     }),
   )
 
@@ -290,6 +294,16 @@ describe("OpenAIPlugin", () => {
       expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-6-astra"))).enabled).toBe(false)
       // A model the server hides is not offered either.
       expect((yield* models.get(Provider.ID.openai, Model.ID.make("codex-auto-review")))?.enabled ?? false).toBe(false)
+      // The faster tier the server names for a model is offered as its own copy on priority processing.
+      const fast = required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-6.2-luna-fast")))
+      expect(fast).toMatchObject({ modelID: "gpt-6.2-luna", name: "GPT-6.2-Luna Fast", enabled: true })
+      expect(fast.body).toEqual({ service_tier: "priority" })
+      // A model it names no window for gets the assumed one, and says so.
+      expect(required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-6.2-luna"))).limit).toEqual({
+        context: 500_000,
+        output: 128_000,
+        assumed: true,
+      })
     }),
   )
 

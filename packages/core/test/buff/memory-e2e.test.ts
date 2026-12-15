@@ -35,7 +35,6 @@ import { Session } from "@opencode/core/session"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRestart } from "@opencode/core/session/execution/restart"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { offlineModels } from "../fixture/models"
 
 const model = Model.Ref.make({ id: Model.ID.make("fake"), providerID: Provider.ID.make("test") })
 type Role = "title" | "gate" | "extraction" | "consolidation" | "main"
@@ -110,7 +109,6 @@ const engine = (home: string) => {
       ),
       // База — файл в том же доме: следующий запуск движка видит те же чаты и то же хранилище.
       Database.node.replace(Database.configured({ path: path.join(data, "e2e.db") })),
-      offlineModels,
       LayerNodePlatform.llmClient.replace(TestLLM.testLayer({ fallback: respond as never })),
       SessionRunnerModel.node.replace(
         Layer.succeed(SessionRunnerModel.Service, {

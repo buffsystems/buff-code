@@ -56,8 +56,6 @@ interface ModelInfo {
   modelID: string
   providerID: string
   name: string
-  family?: string
-  time?: { released?: number }
   limit?: { context?: number; assumed?: boolean }
   capabilities?: { input?: string[] }
   variants?: { id: string }[]
@@ -415,26 +413,22 @@ export function mobileApi(
       await new Promise((r) => setTimeout(r, SETTLE_STEP_MS))
     }
   }
-  // Модели — как в композере окна (#743): по отметкам человека, иначе новейшие в семействе и без даты.
+  // Модели — как в композере окна (#743, #1143): по отметкам человека; без них — названные им и короткие
+  // списки; `current` — модель последнего чата, она остаётся в списке.
   const allModels = (directory: string) =>
     settled(
       async () =>
         data<ModelInfo[]>(await call("GET", "/api/model", { query: { "location[directory]": directory } })) ?? [],
     )
-  const models = async (directory: string) => {
+  const models = async (directory: string, current?: { providerID: string; modelID: string }) => {
     const all = await allModels(directory)
     const choices = (await extra?.modelPrefs?.().catch(() => [])) ?? []
     // The window's choices name the catalogue id (`id`), not the API model (`modelID`): the
     // «fast» variant of a model shares its API id and must be told apart.
     return BuffModelPrefs.filter(
-      all.map((m) => ({
-        providerID: m.providerID,
-        modelID: m.id,
-        family: m.family,
-        released: m.time?.released,
-        model: m,
-      })),
+      all.map((m) => ({ providerID: m.providerID, modelID: m.id, model: m })),
       choices,
+      current,
     ).map((c) => c.model)
   }
   const modelKey = (m: { providerID: string; modelID?: string; id: string }) => `${m.providerID}/${m.modelID ?? m.id}`
@@ -1078,10 +1072,9 @@ export function mobileApi(
     "models.list": async (args) => {
       const p = await place(args)
       // #757: `all` — every model, hidden ones too: after a refusal with files the phone looks for one that reads them.
-      const [list, last] = await Promise.all([
-        args.all === true ? allModels(p.canonical) : models(p.canonical),
-        lastWhere(args, p),
-      ])
+      const last = await lastWhere(args, p)
+      const current = last?.model && { providerID: last.model.providerID, modelID: last.model.id }
+      const list = args.all === true ? await allModels(p.canonical) : await models(p.canonical, current)
       const keys = list.map(modelKey)
       const recent = last?.model ? modelKey(last.model) : undefined
       const fallback = async () => {

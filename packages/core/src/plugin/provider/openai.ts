@@ -8,6 +8,8 @@ import { Credential } from "../../credential.js"
 import { Bus } from "../../bus.js"
 import { Integration } from "../../integration.js"
 import { Model } from "../../model.js"
+import { ModelList } from "../../model-list.js"
+import { ModelListRefresh } from "../../model-list-refresh.js"
 import { OauthCallbackPage } from "../../oauth/page.js"
 import { Provider } from "../../provider.js"
 import { Variant } from "../../variant.js"
@@ -23,9 +25,6 @@ const pollingSafetyMargin = 3000
 const codexBaseURL = "https://chatgpt.com/backend-api/codex"
 const browserMethodID = Integration.MethodID.make("chatgpt-browser")
 const headlessMethodID = Integration.MethodID.make("chatgpt-headless")
-// ChatGPT accounts lost gpt-5.4 and gpt-5.4-mini in Codex on 2026-08-31 (replacements: gpt-5.6-terra, gpt-5.6-luna).
-const codexAllowed = new Set(["gpt-5.5", "gpt-5.3-codex-spark"])
-const codexDisallowed = new Set(["gpt-5.5-pro", "gpt-5.6"])
 // The subscription server lists the models of the account itself (#1142); it answers for a client version and leaves
 // out what needs a newer one, so this names the release of OpenAI's own client the list was read against.
 const codexClientVersion = "0.177.4"
@@ -38,22 +37,26 @@ const Listed = Schema.Struct({
   display_name: Schema.optional(Schema.NullOr(Schema.String)),
   visibility: Schema.optional(Schema.NullOr(Schema.String)),
   context_window: Schema.optional(Schema.NullOr(Schema.Number)),
-  supported_reasoning_levels: Schema.optional(
-    Schema.NullOr(Schema.Array(Schema.Struct({ effort: Schema.String }))),
-  ),
+  supported_reasoning_levels: Schema.optional(Schema.NullOr(Schema.Array(Schema.Struct({ effort: Schema.String })))),
   input_modalities: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
   additional_speed_tiers: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
 })
 type Listed = typeof Listed.Type
 const ListResponse = Schema.Struct({ models: Schema.Array(Listed) })
+const Stored = Schema.Array(Listed)
+/** Where the last list the server sent is kept (#1143): the window opens on it, and it stays while the server is down. */
+const STORED = "chatgpt-models"
 
-/** The window of a listed model the way the catalogue holds one: input as the server names it, output on top. */
+/**
+ * The window of a listed model: input as the server names it, output on top. A model it names no
+ * window for gets the assumed one, marked so (#1143).
+ */
 function listedLimit(item: Listed, output: number) {
-  const input = item.context_window ?? 272_000
-  return { context: input + output, input, output }
+  if (!item.context_window) return { context: ModelList.ASSUMED_CONTEXT, output, assumed: true }
+  return { context: item.context_window + output, input: item.context_window, output }
 }
 
-/** A model the server lists but the bundled catalogue has never heard of, as the catalogue would hold it. */
+/** A model the server lists, whole from its answer. */
 export function listedModel(item: Listed, draft: Model.MutableInfo, packageName: Model.Info["package"]) {
   draft.name = item.display_name || item.slug
   draft.package = packageName
@@ -280,9 +283,11 @@ export const OpenAIPlugin = define({
     const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
     const loading = Semaphore.makeUnsafe(1)
     let chatgpt: Credential.OAuth | undefined
-    // What the subscription server offers this account, by model id; undefined until it has answered once, and then
-    // the catalogue rule below is what is left. The last good list stays through a failed refresh.
-    let listed: ReadonlyMap<string, Listed> | undefined
+    // What the subscription server offers this account, by model id: the last list it sent, kept in the database.
+    // Until it has answered once nothing is offered.
+    const byID = (items: readonly Listed[]) => new Map(items.map((item) => [item.slug, item]))
+    const stored = Option.getOrUndefined(Schema.decodeUnknownOption(Stored)(yield* ctx.storage.get(STORED)))
+    let listed: ReadonlyMap<string, Listed> | undefined = stored && byID(stored)
 
     const load = Effect.fn("OpenAIPlugin.load")(function* () {
       const connection = yield* ctx.integration.connection.active("openai")
@@ -297,8 +302,9 @@ export const OpenAIPlugin = define({
       if (!chatgpt) listed = undefined
     })
 
-    const list = Effect.fn("OpenAIPlugin.list")(function* () {
-      if (!chatgpt) return
+    /** Asks the subscription server for the account's list; the reason in words when it did not come. */
+    const list = Effect.fn("OpenAIPlugin.list")(function* (): Effect.fn.Return<string | undefined> {
+      if (!chatgpt) return undefined
       const account = chatgpt.metadata?.accountID
       const result = yield* http
         .execute(
@@ -317,13 +323,16 @@ export const OpenAIPlugin = define({
           Effect.flatMap(HttpClientResponse.schemaBodyJson(ListResponse)),
           Effect.timeout("15 seconds"),
           Effect.catch((cause) =>
-            Effect.logWarning("failed to list ChatGPT models", { cause }).pipe(Effect.as(undefined)),
+            Effect.logWarning("failed to list ChatGPT models", { cause }).pipe(
+              Effect.as({ error: ModelListRefresh.reason(cause) }),
+            ),
           ),
         )
-      if (!result) return
-      listed = new Map(
-        result.models.filter((item) => (item.visibility ?? "list") === "list").map((item) => [item.slug, item]),
-      )
+      if ("error" in result) return result.error
+      const offered = result.models.filter((item) => (item.visibility ?? "list") === "list")
+      listed = byID(offered)
+      yield* ctx.storage.set(STORED, offered)
+      return undefined
     })
 
     yield* ctx.integration.transform((editor) => {
@@ -348,53 +357,43 @@ export const OpenAIPlugin = define({
         })
       })
       for (const entry of listed?.values() ?? []) {
-        if (item.models.has(Model.ID.make(entry.slug))) continue
-        providers.models.update(item.provider.id, entry.slug, (draft) =>
-          listedModel(entry, draft, item.provider.package),
-        )
+        if (!item.models.has(Model.ID.make(entry.slug)))
+          providers.models.update(item.provider.id, entry.slug, (draft) =>
+            listedModel(entry, draft, item.provider.package),
+          )
+        // The faster tier, where the server names it for the account: the same model on priority processing.
+        const fast = `${entry.slug}-fast`
+        if (!entry.additional_speed_tiers?.includes("fast") || item.models.has(Model.ID.make(fast))) continue
+        providers.models.update(item.provider.id, fast, (draft) => {
+          listedModel(entry, draft, item.provider.package)
+          draft.modelID = Model.ID.make(entry.slug)
+          draft.name = `${draft.name} Fast`
+          draft.body = { service_tier: "priority" }
+        })
       }
     })
     yield* ctx.model.transform((models) => {
       for (const model of models.list(Provider.ID.openai)) {
-        // ChatGPT-plan tokens only authorize codex-eligible models, and the
+        // ChatGPT-plan tokens only authorize what the subscription server lists for the account, and the
         // subscription covers usage, so hide the rest and zero the cost.
         models.update(model.providerID, model.id, (draft) => {
           if (!chatgpt) return
-          if (Schema.is(Schema.Struct({ mode: Schema.Literal("pro") }))(draft.body?.reasoning)) {
+          const entry = listed?.get(draft.modelID ?? draft.id)
+          if (!entry) {
             draft.enabled = false
             return
           }
-          const apiID = draft.modelID ?? draft.id
-          if (listed) {
-            const entry = listed.get(apiID)
-            if (!entry) {
-              draft.enabled = false
-              return
-            }
-            // The catalogue's faster copy of a model goes only where the server names that speed for the account.
-            if (draft.body?.service_tier === "priority" && !entry.additional_speed_tiers?.includes("fast")) {
-              draft.enabled = false
-              return
-            }
-            const levels = entry.supported_reasoning_levels?.map((level) => level.effort)
-            if (levels?.length) draft.variants = draft.variants.filter((variant) => levels.includes(variant.id))
-            draft.cost = []
-            draft.limit = listedLimit(entry, draft.limit.output || codexOutput)
-            return
-          }
-          const match = apiID.match(/^gpt-(\d+)(?:\.(\d+))?/)
-          const major = Number(match?.[1])
-          const minor = Number(match?.[2] ?? 0)
-          if (
-            !codexAllowed.has(apiID) &&
-            (codexDisallowed.has(apiID) || !match || !(major > 5 || (major === 5 && minor > 4)))
-          ) {
+          // A copy on another processing tier goes only where the server names that tier for the account: it
+          // names «fast» (priority processing) and nothing else, so a flex copy never goes.
+          const tier = draft.body?.service_tier
+          if (tier !== undefined && !(tier === "priority" && entry.additional_speed_tiers?.includes("fast"))) {
             draft.enabled = false
             return
           }
+          const levels = entry.supported_reasoning_levels?.map((level) => level.effort)
+          if (levels?.length) draft.variants = draft.variants.filter((variant) => levels.includes(variant.id))
           draft.cost = []
-          // Match Codex CLI so context consumption and subscription usage stay consistent between clients.
-          draft.limit = { ...draft.limit, context: 400_000, input: 272_000 }
+          draft.limit = listedLimit(entry, draft.limit.output || codexOutput)
         })
       }
     })
@@ -411,7 +410,18 @@ export const OpenAIPlugin = define({
       { providerID: Provider.ID.openai },
     )
     const refresh = () =>
-      loading.withPermit(load().pipe(Effect.andThen(list()), Effect.andThen(ctx.provider.reload())))
+      loading.withPermit(
+        load().pipe(
+          Effect.andThen(list()),
+          Effect.tap(() => ctx.provider.reload()),
+        ),
+      )
+    // «Refresh models» (#1143) for a ChatGPT account; with an API key the model lists plugin answers.
+    yield* ModelListRefresh.answer({
+      bus,
+      accepts: (providerID) => Effect.sync(() => providerID === Provider.ID.openai && chatgpt !== undefined),
+      refresh: () => refresh(),
+    })
     yield* bus.subscribe(Credential.Event.Switched).pipe(
       Stream.filter((event) => event.data.integrationID === Integration.ID.make("openai")),
       Stream.runForEach(refresh),

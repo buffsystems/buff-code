@@ -100,7 +100,7 @@ try {
     ),
     Bun.write(
       join(consumer, "worker.js"),
-      `import { bodyDigest } from "@opencode/core/models-dev"
+      `import { Hash } from "@opencode/util/hash"
 import { OpenCodeWorkerd } from "@opencode/sdk/workerd"
 
 export class OpenCodeDO {
@@ -109,7 +109,6 @@ export class OpenCodeDO {
     this.opencode = state.blockConcurrencyWhile(() => OpenCodeWorkerd.create({
       storage: state.storage,
       app: { version: "packed-workerd" },
-      models: { fetch: false },
       instances: {
         key: session => String(session.metadata.thread),
         configure: key => {
@@ -133,7 +132,7 @@ export class OpenCodeDO {
   }
 
   async fetch() {
-    if (bodyDigest("packed-workerd") !== "5fc174bf63e8dd108ebb6c53d85e7bbc4525b2f4c1c43280364cdbfd9b37aaf5") {
+    if (Hash.sha256("packed-workerd") !== "5fc174bf63e8dd108ebb6c53d85e7bbc4525b2f4c1c43280364cdbfd9b37aaf5") {
       throw new Error("Packed workerd SHA-256 mismatch")
     }
     const opencode = await this.opencode

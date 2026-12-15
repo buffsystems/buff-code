@@ -1,8 +1,11 @@
 import { LLM } from "@opencode/ai"
 import { LLMClient, RequestExecutor } from "@opencode/ai/route"
+import { BuffLocale } from "../../src/buff/locale"
+import { Bus } from "@opencode/core/bus"
 import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
 import { Model } from "@opencode/core/model"
+import { ModelListRefresh } from "@opencode/core/model-list-refresh"
 import { ModelResolver } from "@opencode/core/model-resolver"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
@@ -10,7 +13,7 @@ import { ProviderPlugins } from "@opencode/core/plugin/provider"
 import { QwenPlugin } from "@opencode/core/plugin/provider/qwen"
 import { Provider } from "@opencode/core/provider"
 import { expect } from "bun:test"
-import { Clock, Effect, Layer, Stream } from "effect"
+import { Clock, Effect, Fiber, Layer, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
 import { testEffect } from "../lib/effect"
@@ -39,12 +42,28 @@ const tokens = (suffix: string) => ({
 })
 const pending = () => Response.json({ error: "authorization_pending" }, { status: 400 })
 
+const listURL = "https://api.qwen.ai/compatible-mode/v1/models"
+const LIST = {
+  object: "list",
+  data: [
+    { id: "qwen4-max", object: "model", created: 1_761_436_800, owned_by: "qwen" },
+    { id: "qwen3.8-max", object: "model", created: 1_754_179_200, owned_by: "qwen" },
+  ],
+}
+
 const fixture = Effect.gen(function* () {
   const requests: Request[] = []
   const replies: Response[] = []
+  // Qwen's own list (#1143): asked apart from the sign-in, and answered from here.
+  const list = { reply: () => Response.json(LIST), asked: [] as Request[] }
   const http = HttpClient.make((request) =>
     Effect.gen(function* () {
-      requests.push(yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie))
+      const web = yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie)
+      if (web.url === listURL) {
+        list.asked.push(web)
+        return HttpClientResponse.fromWeb(request, list.reply())
+      }
+      requests.push(web)
       const response = replies.shift()
       if (!response) throw new Error(`Unexpected request: ${request.url}`)
       return HttpClientResponse.fromWeb(request, response)
@@ -70,10 +89,10 @@ const fixture = Effect.gen(function* () {
         expires,
       }),
     })
-  return { requests, replies, http, integrations, credentials, form, status, connect, stored }
+  return { requests, replies, list, http, integrations, credentials, form, status, connect, stored }
 })
 
-it.effect("registers the Qwen subscription login and its models without fetching", () =>
+it.effect("registers the Qwen subscription login; its models come from Qwen's own list (#1143)", () =>
   Effect.gen(function* () {
     const test = yield* fixture
     expect(ProviderPlugins).toContain(QwenPlugin)
@@ -81,27 +100,64 @@ it.effect("registers the Qwen subscription login and its models without fetching
     expect(integration?.name).toBe("Qwen")
     expect(integration?.methods).toEqual([{ id: methodID, type: "oauth", label: "Qwen Plus/Pro" }])
 
-    // Without a signed-in account the models stay out of the picker.
+    // Without a signed-in account there is nothing to ask and no models.
     const models = yield* Model.Service
-    expect((yield* models.available()).filter((model) => model.providerID === providerID)).toEqual([])
+    yield* TestClock.adjust("3 seconds")
+    expect(test.list.asked).toHaveLength(0)
+    expect((yield* models.all()).filter((model) => model.providerID === providerID)).toEqual([])
 
     yield* test.stored("one", (yield* Clock.currentTimeMillis) + 900_000)
+    yield* TestClock.adjust("1 second")
     const provider = yield* (yield* Provider.Service).get(providerID)
     expect(provider?.name).toBe("Qwen")
     expect(provider?.package).toBe("@opencode/ai/providers/alibaba/chat")
     expect(provider?.settings?.baseURL).toBe("https://api.qwen.ai/compatible-mode/v1")
 
+    // Asked with the connection's own token, like any OpenAI-compatible provider.
+    expect(test.list.asked.at(-1)?.headers.get("authorization")).toBe("Bearer access-one")
     const available = (yield* models.available()).filter((model) => model.providerID === providerID)
-    expect(available.map((model) => String(model.id)).toSorted()).toEqual(["qwen3.8-flash", "qwen3.8-max", "qwen4-max"])
+    expect(available.map((model) => String(model.id)).toSorted()).toEqual(["qwen3.8-max", "qwen4-max"])
     for (const model of available) {
-      // The subscription covers usage.
+      // The subscription covers usage; the list names no window, so it is assumed and the person may set it.
       expect(model.cost).toEqual([])
-      expect(model.capabilities).toEqual({ tools: true, input: ["text", "image", "video"], output: ["text"] })
-      expect(model.limit.context).toBe(1_000_000)
+      expect(model.limit).toMatchObject({ context: 500_000, assumed: true })
       expect(model.compatibility?.reasoningField).toBe("reasoning_content")
-      expect(model.variants.map((variant) => String(variant.id))).toEqual(["none", "low", "medium", "xhigh"])
+      expect(model.variants.length).toBeGreaterThan(0)
     }
     expect(test.requests).toHaveLength(0)
+  }),
+)
+
+it.effect("keeps Qwen's last list, and says why a list did not come (#1143)", () =>
+  Effect.gen(function* () {
+    const bus = yield* Bus.Service
+    const models = yield* Model.Service
+    const qwen = () =>
+      models
+        .all()
+        .pipe(
+          Effect.map((all) => all.filter((model) => model.providerID === providerID).map((model) => String(model.id))),
+        )
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const test = yield* fixture
+        yield* test.stored("one", (yield* Clock.currentTimeMillis) + 900_000)
+        yield* TestClock.adjust("3 seconds")
+        expect(yield* qwen()).toHaveLength(2)
+      }),
+    )
+    expect(yield* qwen()).toEqual([])
+
+    const test = yield* fixture
+    test.list.reply = () => new Response("unavailable", { status: 503 })
+    yield* TestClock.adjust("3 seconds")
+    expect(test.list.asked.length).toBeGreaterThan(0)
+    expect((yield* qwen()).toSorted()).toEqual(["qwen3.8-max", "qwen4-max"])
+    const asked = yield* ModelListRefresh.request(bus, providerID).pipe(Effect.scoped, Effect.forkChild)
+    yield* TestClock.adjust("1 second")
+    expect(yield* Fiber.join(asked)).toBe(
+      BuffLocale.t("The provider answered with an error ({status}).", { status: 503 }),
+    )
   }),
 )
 

@@ -3,7 +3,6 @@
 // Solid's store) and of useProviders / the models list. Shared by settings, dialogs and the composer.
 
 import type { AgentInfo, ModelInfo, ProviderInfo } from "@opencode/client/promise"
-import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { matchesModelSearch } from "@opencode/app/react-reuse/model-search"
 import { popularProviders } from "@opencode/app/react-reuse/provider-order"
 import type { Agent, Model, Provider, ProviderListResponse } from "@opencode/app/react-reuse/server-types"
@@ -133,31 +132,6 @@ export function catalogModels(catalog: ProviderListResponse): CatalogModel[] {
 
 export function modelKey(model: ModelKey) {
   return `${model.providerID}:${model.modelID}`
-}
-
-// The rule itself lives in the schema (#743): the service applies the same one for the phone.
-const candidate = (model: Pick<CatalogModel, "id" | "release_date" | "provider"> & { family?: string }) => ({
-  providerID: model.provider.id,
-  modelID: model.id,
-  family: model.family,
-  released: Date.parse(model.release_date),
-})
-
-/** The newest model of each family per provider, released within six months: shown by default. */
-export function latestModels(models: CatalogModel[], now = Date.now()) {
-  return BuffModelPrefs.latest(models.map(candidate), now)
-}
-
-/**
- * Whether a model shows in the pickers: the person's choice first; otherwise the newest of its
- * family, and models without a readable release date.
- */
-export function modelVisible(
-  model: Pick<CatalogModel, "id" | "release_date" | "provider">,
-  choice: "show" | "hide" | undefined,
-  latest: ReadonlySet<string>,
-) {
-  return BuffModelPrefs.visible(candidate(model), choice, latest)
 }
 
 export type ModelGroup = { provider: string; name: string; items: CatalogModel[] }

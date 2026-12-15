@@ -76,7 +76,6 @@ for (const selection of ["explicit", "default"] as const) {
                   },
                 }),
               },
-              models: { fetch: false },
               fs: { filewatcher: false },
             },
             {

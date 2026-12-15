@@ -819,15 +819,6 @@ export type LocationShutdown = {
   data: {}
 }
 
-export type ModelsDevRefreshed = {
-  id: string
-  created: number
-  metadata?: { [x: string]: any }
-  type: "models-dev.refreshed"
-  location?: LocationRef
-  data: {}
-}
-
 export type CredentialUpdated = {
   id: string
   created: number
@@ -871,6 +862,24 @@ export type ModelUpdated = {
   type: "model.updated"
   location?: LocationRef
   data: {}
+}
+
+export type ModelListRequested = {
+  id: string
+  created: number
+  metadata?: { [x: string]: any }
+  type: "model.list.requested"
+  location?: LocationRef
+  data: { providerID: string; request: string }
+}
+
+export type ModelListRefreshed = {
+  id: string
+  created: number
+  metadata?: { [x: string]: any }
+  type: "model.list.refreshed"
+  location?: LocationRef
+  data: { providerID: string; request: string; error?: string }
 }
 
 export type AgentUpdated = {
@@ -2459,12 +2468,13 @@ export type IntegrationInfo = {
 
 export type V2Event =
   | LocationShutdown
-  | ModelsDevRefreshed
   | CredentialUpdated
   | CredentialSwitched
   | IntegrationUpdated
   | ProviderUpdated
   | ModelUpdated
+  | ModelListRequested
+  | ModelListRefreshed
   | AgentUpdated
   | SessionCreated
   | SessionAgentSelected

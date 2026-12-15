@@ -427,7 +427,40 @@ export const session = {
   "Model maximum": "Максимум модели",
   "The whole window the model has": "Всё окно, которое есть у модели",
   "Window not set, {size}": "Окно не задано, {size}",
-  "Set it in Settings → Providers": "Задаётся в «Настройки → Провайдеры»",
+  "Set it in Settings → Models": "Задаётся в «Настройки → Модели»",
+  // #1143: the window of a model whose provider names none.
+  "Set the window": "Задать окно",
+  "The model's own window, for every chat": "Окно самой модели, для всех чатов",
+  // #1143: a provider's list asked for now, and models typed by hand for a provider that gives none.
+  "All your models are switched off. Switch on the ones you need in Settings → Models.":
+    "Все модели выключены. Включите нужные в Настройках → Модели.",
+  "Open Settings → Models": "Открыть Настройки → Модели",
+  "Refresh models": "Обновить модели",
+  "Refreshing…": "Обновляем…",
+  "Could not refresh.": "Не удалось обновить.",
+  "Models: {count}": "Моделей: {count}",
+  "Add model": "Добавить модель",
+  "Model ID": "ID модели",
+  "{provider} gives no list: enter its models by hand.": "{provider} не отдаёт список: введите модели вручную.",
+  "Add a model to {provider}": "Добавить модель в {provider}",
+  "This provider gives no list: name the model exactly as the provider does.":
+    "Этот провайдер не отдаёт список: напишите ID модели точно так, как его называет провайдер.",
+  // #1143: «Refresh models» — why a provider's list did not come.
+  "The provider refused the key ({status}).": "Провайдер отклонил ключ ({status}).",
+  "The provider answered with an error ({status}).": "Провайдер ответил ошибкой ({status}).",
+  "The provider did not answer in time.": "Провайдер не ответил вовремя.",
+  "The provider could not be reached.": "Не удалось связаться с провайдером.",
+  "Nobody answered for this provider's list.": "Запрос списка моделей остался без ответа.",
+  "The provider's answer has no models in it.": "В ответе провайдера нет ни одной модели.",
+  "The provider is not connected.": "Провайдер не подключён.",
+  "This provider gives no list: its models are entered by hand.":
+    "Этот провайдер не отдаёт список: модели вводятся вручную.",
+  "This provider's list comes with its sign-in: connect it again to refresh.":
+    "Список этого провайдера приходит со входом: подключите его заново, чтобы обновить.",
+  "This provider's models are set in its own settings.": "Модели этого провайдера задаются в его настройках.",
+  "The local server did not answer, or has no models.": "Локальный сервер не ответил или на нём нет моделей.",
+  "No list of models yet from {providers}: it comes as soon as the provider answers.":
+    "Список моделей от {providers} ещё не пришёл: он появится, как только провайдер ответит.",
   Compact: "Компактный",
   "Mid-size": "Средний",
   "Cheaper and faster: the chat is compacted sooner": "Дешевле и быстрее — чат сжимается раньше",

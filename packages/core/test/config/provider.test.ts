@@ -202,8 +202,8 @@ describe("ConfigProviderPlugin.Plugin", () => {
 
       const model = required(yield* models.get(providerID, modelID))
       expect(model.capabilities).toEqual({ tools: true, input: ["text", "image"], output: ["text"] })
-      // Nobody named the window (#898): the fallback numbers say what they are.
-      expect(model.limit).toEqual({ context: 200_000, output: 32_000, assumed: true })
+      // Nobody named the window (#898): the assumed one (#1143), and it says what it is.
+      expect(model.limit).toEqual({ context: 500_000, output: 32_000, assumed: true })
     }),
   )
 
@@ -397,6 +397,10 @@ describe("ConfigProviderPlugin.Plugin", () => {
       const providerID = Provider.ID.make("custom")
       const modelID = Model.ID.make("chat")
       yield* providers.transform((editor) => {
+        // A connected provider: tuning only its models leaves it on as it is.
+        editor.update(providerID, (provider) => {
+          provider.activation = "enabled"
+        })
         editor.models.update(providerID, modelID, (model) => {
           model.package = "aisdk:@ai-sdk/anthropic"
           model.settings = { baseURL: "https://catalog.example/v1" }
@@ -417,6 +421,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       if (result.type !== "normalized") throw new Error("Expected normalized config")
       expect(result.diagnostics).toEqual([])
       yield* addPlugin([new Document({ type: "document", info: decode(result.encoded) })])
+      // Named in the settings file, nothing of it changes.
       expect(yield* models.get(providerID, modelID)).toEqual(before)
     }),
   )

@@ -33,7 +33,6 @@ test("an embedded host keeps the phone agent off and the gateway untouched", asy
   const host = await Effect.runPromise(
     EmbeddedHost.create({
       config: { directory: config, project: false, content: "{}" },
-      models: { fetch: false },
       fs: { filewatcher: false },
     }),
   )

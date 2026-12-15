@@ -24,7 +24,7 @@ const MAXIMUM = { label: "Model maximum", hint: "The whole window the model has"
 /** The model's window is not known (#898): the number in use is a fallback, and the person is told where to set it. */
 const ASSUMED = {
   label: "Window not set, {size}",
-  hint: "Set it in Settings → Providers",
+  hint: "Set it in Settings → Models",
 }
 const OWN = { label: "Own size", hint: "A size of your own, in tokens" }
 

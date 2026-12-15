@@ -10,7 +10,22 @@ export const ID = Schema.String.pipe(Schema.brand("Model.ID"))
 export type ID = typeof ID.Type
 
 const Updated = ephemeral({ type: "model.updated", schema: {} })
-export const Event = { Updated, Definitions: inventory(Updated) }
+/** Someone asks for a provider's list now (#1143): whichever plugin lists that provider asks it and answers. */
+const ListRequested = ephemeral({
+  type: "model.list.requested",
+  schema: { providerID: Schema.String, request: Schema.String },
+})
+/** The answer to a request: done, or why not, in plain words. */
+const ListRefreshed = ephemeral({
+  type: "model.list.refreshed",
+  schema: { providerID: Schema.String, request: Schema.String, error: optional(Schema.String) },
+})
+export const Event = {
+  Updated,
+  ListRequested,
+  ListRefreshed,
+  Definitions: inventory(Updated, ListRequested, ListRefreshed),
+}
 
 export const VariantID = Schema.String.pipe(Schema.brand("Model.VariantID"))
 export type VariantID = typeof VariantID.Type

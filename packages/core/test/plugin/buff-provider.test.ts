@@ -1,5 +1,6 @@
 // Свои OpenAI-совместимые провайдеры из интерфейса (#562): запись в файле пользователя, ключ в
 // хранилище, модели с сервера и проверка модели настоящим запросом — к поддельному серверу.
+import { BuffLocale } from "../../src/buff/locale"
 import { describe, expect } from "bun:test"
 import fs from "node:fs/promises"
 import os from "node:os"
@@ -12,6 +13,7 @@ import { Config } from "@opencode/core/config"
 import { ConfigProviderPlugin } from "@opencode/core/config/plugin/provider"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
+import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -77,6 +79,19 @@ const setup = Effect.gen(function* () {
   const fake = yield* Effect.acquireRelease(Effect.sync(fakeServer), (fake) =>
     Effect.promise(() => fake.server.stop(true)),
   )
+  // Providers that send no window, defined before the config as the model lists are (#1143): their model
+  // has the assumed one. «quiet» is not connected.
+  const assumed = (provider: string) => ({
+    ...Model.Info.default(Provider.ID.make(provider), Model.ID.make("m1")),
+    limit: { context: 500_000, output: 32_000, assumed: true },
+  })
+  yield* (yield* Provider.Service).transform((editor) => {
+    editor.add({
+      info: { ...Provider.Info.empty(Provider.ID.make("acme")), activation: "enabled" },
+      models: [assumed("acme")],
+    })
+    editor.add({ info: Provider.Info.empty(Provider.ID.make("quiet")), models: [assumed("quiet")] })
+  })
   yield* ConfigProviderPlugin.Plugin.effect(host)
   yield* BuffProviderPlugin.register(host, { userDirectory: user, settle: "0 millis", timeout: "10 seconds" })
   const config = yield* Config.Test
@@ -99,7 +114,7 @@ const setup = Effect.gen(function* () {
       Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 1000 }),
       Effect.orDie,
     )
-  return { rpc: (yield* Rpc.Service).client(BuffProvider.Rpc), fake, file, loaded, ready }
+  return { rpc: (yield* Rpc.Service).client(BuffProvider.Rpc), fake, file, loaded, ready, providers }
 })
 
 const draft = (baseURL: string, key?: string) => ({
@@ -200,6 +215,57 @@ describe("BuffProvider (#562)", () => {
       expect(parse(yield* Effect.promise(() => fs.readFile(file, "utf8"))).providers).toEqual({})
       yield* loaded
       expect(yield* rpc.list()).toEqual([])
+    }),
+  )
+
+  it.live("a window named for a provider's model is its window, and turns no provider on (#1143)", () =>
+    Effect.gen(function* () {
+      const { rpc, file, loaded, providers } = yield* setup
+      const models = yield* Model.Service
+      const window = () =>
+        models.get(Provider.ID.make("acme"), Model.ID.make("m1")).pipe(Effect.map((model) => model?.limit))
+      yield* rpc.window({ providerID: "acme", modelID: "m1", context: 262_144 })
+      expect(parse(yield* Effect.promise(() => fs.readFile(file, "utf8"))).providers.acme).toEqual({
+        models: { m1: { limit: { context: 262_144 } } },
+      })
+      yield* loaded
+      expect(yield* window()).toEqual({ context: 262_144, output: 32_000 })
+      yield* rpc.window({ providerID: "quiet", modelID: "m1", context: 262_144 })
+      yield* loaded
+      // Not connected, so not offered: naming a window does not turn the provider on.
+      const offered = yield* models.get(Provider.ID.make("quiet"), Model.ID.make("m1")).pipe(
+        Effect.flatMap((model) => (model ? Effect.succeed(model) : Effect.fail("not offered"))),
+        Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 25 }),
+        Effect.option,
+      )
+      expect(offered._tag).toBe("None")
+      expect((yield* providers.get(Provider.ID.make("quiet")))?.activation).toBe("auto")
+      yield* rpc.window({ providerID: "acme", modelID: "m1", context: 0 })
+      yield* loaded
+      expect(yield* window()).toEqual({ context: 500_000, output: 32_000, assumed: true })
+    }),
+  )
+
+  it.live("a model typed by hand is a model: the assumed window, no price; taken out, it goes (#1143)", () =>
+    Effect.gen(function* () {
+      const { rpc, file, loaded } = yield* setup
+      const models = yield* Model.Service
+      const typed = () => models.get(Provider.ID.make("acme"), Model.ID.make("acme.chat-7:0"))
+      yield* rpc.typed({ providerID: "acme", modelID: " acme.chat-7:0 ", present: true })
+      expect(parse(yield* Effect.promise(() => fs.readFile(file, "utf8"))).providers.acme).toEqual({
+        models: { "acme.chat-7:0": {} },
+      })
+      yield* loaded
+      expect(yield* typed()).toMatchObject({
+        name: "acme.chat-7:0",
+        cost: [],
+        limit: { context: 500_000, output: 32_000, assumed: true },
+      })
+      yield* rpc.typed({ providerID: "acme", modelID: "acme.chat-7:0", present: false })
+      yield* loaded
+      expect(yield* typed()).toBeUndefined()
+      const refused = yield* rpc.typed({ providerID: "acme", modelID: "two words", present: true }).pipe(Effect.flip)
+      expect(JSON.stringify(refused)).toContain(BuffLocale.t("A model ID is one word, as the provider names it."))
     }),
   )
 })

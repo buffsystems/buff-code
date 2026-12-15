@@ -42,8 +42,6 @@ export interface Options {
   readonly password?: string
   /** Inline opencode config content (JSON), same as `ServerOptions.config.content`. */
   readonly config?: { readonly content?: string }
-  /** models.dev catalog options; the bundled snapshot is the boot-time floor either way. */
-  readonly models?: ServerOptions["models"]
 }
 
 /**
@@ -68,7 +66,6 @@ export function serverOptions(options: Options): ServerOptions {
     // cannot opt out of it, so this is not exposed as an option.
     events: { persist: true },
     config: { content: options.config?.content },
-    models: options.models,
   }
 }
 

@@ -6,7 +6,7 @@ import { BuffBrand } from "../../src/buff/brand"
 describe("какие плагины ядра запускает Buff Code у разработчика", () => {
   test("каталог моделей, провайдеры из конфига и все провайдерские плагины — да", () => {
     for (const id of [
-      "opencode.models.dev",
+      "opencode.models.live",
       "opencode.config.provider",
       "opencode.provider.opencode",
       "opencode.provider.openai",
@@ -75,7 +75,7 @@ describe("какие плагины ядра запускает Buff Code у р�
 // вход разработчика и выбор контекста — нет, контекст пришёл окружением.
 describe("какие плагины ядра запускает Buff Code как раннер", () => {
   test("каталог моделей и провайдеры из конфига — да", () => {
-    for (const id of ["opencode.models.dev", "opencode.config.provider", "opencode.provider.dynamic", "opencode.agent"])
+    for (const id of ["opencode.models.live", "opencode.config.provider", "opencode.provider.dynamic", "opencode.agent"])
       expect(BuffBrand.kept({ id }, true)).toBe(true)
   })
   test("из провайдерских плагинов — только инфраструктура (#377)", () => {

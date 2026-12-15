@@ -53,7 +53,6 @@ import { Integration } from "../integration.js"
 import { Job } from "../job.js"
 import { KV } from "../kv.js"
 import { Location } from "../location.js"
-import { ModelsDev } from "../models-dev.js"
 import { Mcp } from "../mcp/index.js"
 import { Npm } from "@opencode/util/npm"
 import { Permission } from "../permission.js"
@@ -91,7 +90,7 @@ import { CommandPlugin } from "./command.js"
 import { NativeCompactionPlugin } from "./compaction.js"
 import { IdentityPlugin } from "./identity.js"
 import { PlanPlugin } from "./plan.js"
-import { ModelsDevPlugin } from "./models-dev.js"
+import { ModelListsPlugin } from "./model-lists.js"
 import { McpCodeModeExclusionPlugin } from "./mcp-codemode-exclusion.js"
 import { ProviderPlugins } from "./provider.js"
 import { BuffBrand } from "../buff/brand.js"
@@ -206,7 +205,6 @@ const services = [
   KV.Service,
   LLMClient.Service,
   Location.Service,
-  ModelsDev.Service,
   ModelResolver.Service,
   Mcp.Service,
   Npm.Service,
@@ -270,7 +268,6 @@ export const requirements = LayerNode.group([
   KV.node,
   llmClient,
   Location.node,
-  ModelsDev.node,
   ModelResolver.node,
   Mcp.node,
   Npm.node,
@@ -310,7 +307,7 @@ const pre = [
   CommandPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,
-  ModelsDevPlugin,
+  ModelListsPlugin,
   NativeCompactionPlugin.Plugin,
   ...ProviderPlugins,
   BuffLogin.Plugin,

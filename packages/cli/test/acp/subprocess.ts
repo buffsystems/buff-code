@@ -75,7 +75,6 @@ export async function createAcpFixture(
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-cli-acp-"))
   const home = path.join(root, "workspace")
   const config = path.join(root, "config")
-  const models = path.join(root, "models.json")
   const skills = path.join(root, "skills")
   await Promise.all([fs.mkdir(home, { recursive: true }), fs.mkdir(config, { recursive: true })])
   if (options.skill) {
@@ -105,7 +104,6 @@ export async function createAcpFixture(
     path.join(config, "opencode.json"),
     JSON.stringify(verifierConfig(plugin, options.skill ? skills : undefined)),
   )
-  await Bun.write(models, "{}")
 
   const processes = new Set<AcpProcess>()
   return {
@@ -119,7 +117,6 @@ export async function createAcpFixture(
           OPENCODE_CONFIG: undefined,
           OPENCODE_CONFIG_CONTENT: undefined,
           OPENCODE_DISABLE_AUTOUPDATE: "true",
-          OPENCODE_MODELS_PATH: models,
           ...extraEnv,
         }),
       })

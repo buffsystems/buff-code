@@ -192,3 +192,58 @@ describe("a model's context window (#898)", () => {
     expect(BuffProviderFile.infoWindows("RBAC: access denied")).toEqual({})
   })
 })
+
+describe("a model's window (#1143)", () => {
+  const before = `{
+  // mine
+  "providers": { "openai": { "models": { "gpt-6": { "name": "Six", "limit": { "output": 64000 } } } } }
+}
+`
+  test("names the window of any provider's model, keeping the rest of the file", () => {
+    const after = BuffProviderFile.withWindow(before, "openai", "gpt-6", 400_000)
+    expect(after).toContain("// mine")
+    expect(parse(after).providers.openai.models["gpt-6"]).toEqual({
+      name: "Six",
+      limit: { output: 64000, context: 400_000 },
+    })
+    expect(parse(BuffProviderFile.withWindow("", "xai", "grok-5", 1_000_000))).toEqual({
+      providers: { xai: { models: { "grok-5": { limit: { context: 1_000_000 } } } } },
+    })
+  })
+
+  test("0 takes the window out, and what is left empty goes with it", () => {
+    const named = BuffProviderFile.withWindow("", "xai", "grok-5", 1_000_000)
+    expect(parse(BuffProviderFile.withWindow(named, "xai", "grok-5", 0))).toEqual({})
+    const kept = BuffProviderFile.withWindow(before, "openai", "gpt-6", 0)
+    expect(parse(kept).providers.openai.models["gpt-6"]).toEqual({ name: "Six", limit: { output: 64000 } })
+    expect(BuffProviderFile.withWindow("", "xai", "grok-5", 0)).toBe("")
+  })
+})
+
+describe("a model typed by hand for a provider with no list (#1143)", () => {
+  test("is added as an empty entry, keeping what the file says of it", () => {
+    const added = BuffProviderFile.withModel("", "amazon-bedrock", "anthropic.claude-fable-5-2-v1:0", true)
+    expect(parse(added)).toEqual({
+      providers: { "amazon-bedrock": { models: { "anthropic.claude-fable-5-2-v1:0": {} } } },
+    })
+    const windowed = BuffProviderFile.withWindow(added, "amazon-bedrock", "anthropic.claude-fable-5-2-v1:0", 200_000)
+    expect(BuffProviderFile.withModel(windowed, "amazon-bedrock", "anthropic.claude-fable-5-2-v1:0", true)).toBe(
+      windowed,
+    )
+  })
+
+  test("removed, it leaves no empty sections and nothing else is touched", () => {
+    const before = `{
+  // mine
+  "providers": { "azure": { "settings": { "resourceName": "r" }, "models": { "gpt-6": {}, "gpt-6-mini": {} } } }
+}
+`
+    const one = BuffProviderFile.withModel(before, "azure", "gpt-6", false)
+    expect(one).toContain("// mine")
+    expect(parse(one).providers.azure).toEqual({ settings: { resourceName: "r" }, models: { "gpt-6-mini": {} } })
+    expect(parse(BuffProviderFile.withModel(one, "azure", "gpt-6-mini", false)).providers.azure).toEqual({
+      settings: { resourceName: "r" },
+    })
+    expect(BuffProviderFile.withModel("", "azure", "gpt-6", false)).toBe("")
+  })
+})

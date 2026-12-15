@@ -8,6 +8,8 @@ import { CopilotModels } from "../../github-copilot/models.js"
 import { App } from "../../app.js"
 import { Integration } from "../../integration.js"
 import { Model } from "../../model.js"
+import { ModelListRefresh } from "../../model-list-refresh.js"
+import { BuffLocale } from "../../buff/locale.js"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Provider } from "../../provider.js"
 import type { PluginInternal } from "../internal.js"
@@ -17,6 +19,7 @@ const apiVersion = "2026-08-01"
 const userApiVersion = "2025-04-01"
 const pollingSafetyMargin = 3000
 const methodID = Integration.MethodID.make("device")
+const STORED = "models"
 
 const Device = Schema.Struct({
   verification_uri: Schema.String,
@@ -160,17 +163,22 @@ export const GithubCopilotPlugin = define({
     const providers = yield* Provider.Service
     const bus = yield* Bus.Service
     const loading = Semaphore.makeUnsafe(1)
+    // Why the last ask brought no list, in words for «Refresh models» (#1143).
+    let failure: string | undefined
+    // The last list Copilot sent is kept (#1143): the window opens on it, and it stays while Copilot is unreachable.
+    const stored = yield* ctx.storage.get(STORED)
     const loaded: {
       baseURL?: string
       models?: CopilotModels.Snapshot
       connection?: Effect.Success<ReturnType<typeof ctx.integration.connection.active>>
-    } = {}
+    } = { models: Array.isArray(stored) ? CopilotModels.parse(stored) : undefined }
 
     const load = Effect.fn("GithubCopilotPlugin.load")(function* () {
       const connection = yield* ctx.integration.connection.active("github-copilot")
       const credential = connection
         ? yield* ctx.integration.connection.resolve(connection).pipe(Effect.orElseSucceed(() => undefined))
         : undefined
+      failure = credential?.type === "oauth" ? undefined : BuffLocale.t("The provider is not connected.")
       if (credential?.type !== "oauth") {
         loaded.baseURL = undefined
         loaded.models = undefined
@@ -191,7 +199,10 @@ export const GithubCopilotPlugin = define({
         catch: (cause) => cause,
       }).pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("failed to sync GitHub Copilot models", { cause }).pipe(Effect.as(undefined)),
+          Effect.logWarning("failed to sync GitHub Copilot models", { cause }).pipe(
+            Effect.tap(() => Effect.sync(() => (failure = ModelListRefresh.reason(cause)))),
+            Effect.as(undefined),
+          ),
         ),
       )
       if (
@@ -200,8 +211,10 @@ export const GithubCopilotPlugin = define({
       )
         return
       loaded.baseURL = url
-      loaded.models = remote
       loaded.connection = connection
+      if (!remote) return
+      loaded.models = remote
+      yield* ctx.storage.set(STORED, [...remote.values()])
     })
 
     yield* ctx.integration.transform((editor) => {
@@ -238,6 +251,12 @@ export const GithubCopilotPlugin = define({
       }
     })
     const refresh = () => loading.withPermit(load().pipe(Effect.andThen(ctx.provider.reload())))
+    // «Refresh models» (#1143): Copilot asked now; the reason in words when its list did not come.
+    yield* ModelListRefresh.answer({
+      bus,
+      accepts: (id) => Effect.succeed(id === "github-copilot"),
+      refresh: () => refresh().pipe(Effect.map(() => failure)),
+    })
     yield* bus.subscribe(Credential.Event.Switched).pipe(
       Stream.filter((event) => event.data.integrationID === Integration.ID.make("github-copilot")),
       Stream.runForEach(refresh),

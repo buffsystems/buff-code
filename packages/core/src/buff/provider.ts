@@ -219,6 +219,26 @@ export const register = Effect.fn("BuffProvider.register")(function* (ctx: Conte
     yield* Effect.forEach(yield* credentials(id), (credential) => store.remove(credential))
   })
 
+  // A model typed by hand (#1143) goes where their own settings go; taken out, it leaves every user file.
+  const typed = Effect.fnUntraced(function* (input: { providerID: string; modelID: string; present: boolean }) {
+    const modelID = input.modelID.trim()
+    if (!modelID || /\s/.test(modelID))
+      return yield* refuse("invalid", BuffLocale.t("A model ID is one word, as the provider names it."))
+    const files = input.present ? [(yield* userFiles).at(-1) ?? (yield* fileFor("user"))] : yield* userFiles
+    for (const file of files)
+      yield* rewrite(file, (before) => BuffProviderFile.withModel(before, input.providerID, modelID, input.present))
+  })
+
+  // A window the person names (#1143) goes where their own settings go, the last user file; taken out, it
+  // leaves every user file.
+  const window = Effect.fnUntraced(function* (input: { providerID: string; modelID: string; context: number }) {
+    const files = input.context ? [(yield* userFiles).at(-1) ?? (yield* fileFor("user"))] : yield* userFiles
+    for (const file of files)
+      yield* rewrite(file, (before) =>
+        BuffProviderFile.withWindow(before, input.providerID, input.modelID, input.context),
+      )
+  })
+
   const test = Effect.fnUntraced(function* (input: { providerID: string; modelID: string }) {
     const started = Date.now()
     return yield* Effect.gen(function* () {
@@ -275,6 +295,18 @@ export const register = Effect.fn("BuffProvider.register")(function* (ctx: Conte
         remove(input.id).pipe(
           Effect.andThen(Effect.sleep(options.settle)),
           Effect.andThen(() => changed),
+          Effect.as(undefined),
+          Effect.mapError((refusal) => call.error("unwritable", refusal.message, {})),
+        ),
+      typed: (input, call) =>
+        typed(input).pipe(
+          Effect.andThen(Effect.sleep(options.settle)),
+          Effect.as(undefined),
+          Effect.mapError((refusal) => call.error(refusal.kind, refusal.message, {})),
+        ),
+      window: (input, call) =>
+        window(input).pipe(
+          Effect.andThen(Effect.sleep(options.settle)),
           Effect.as(undefined),
           Effect.mapError((refusal) => call.error("unwritable", refusal.message, {})),
         ),

@@ -5,6 +5,7 @@
 
 import { BUFF_PROVIDER } from "@opencode/app/react-reuse/buff-providers"
 import { BuffModelDefault } from "@opencode/schema/buff-model-default"
+import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { hasCustomAgent, resolveAgent } from "@opencode/app/react-reuse/model-agent"
 import { getConfiguredAgentVariant, cycleModelVariant, resolveModelVariant } from "@opencode/app/react-reuse/model-variant"
 import { Persistence } from "@opencode/app/react-reuse/persistence-schema"
@@ -13,8 +14,6 @@ import type { Agent, ProviderListResponse } from "@opencode/app/react-reuse/serv
 import { Schema } from "effect"
 import {
   catalogModels,
-  latestModels,
-  modelVisible,
   paidProviders,
   connectedProviders,
   type CatalogModel,
@@ -97,7 +96,11 @@ export function resolveSelection(input: SelectionInput) {
     if (session?.agent && session.agent !== agent?.name) return
     return session?.model && { providerID: session.model.providerID, modelID: session.model.id }
   }
-  const recent = () => input.prefs.recent().find(valid)
+  // Switched on unless the person switched it off (#1143).
+  const switchedOn = (key: ModelKey) => BuffModelPrefs.visible(input.prefs.visibility(key))
+  // A recent pick or the last chat's model the person has since switched off is no new chat's default (#1143).
+  const recent = () => input.prefs.recent().find((key) => valid(key) && switchedOn(key))
+  const lastSession = () => (input.lastSession && switchedOn(input.lastSession) ? input.lastSession : undefined)
   // Buff first (#562): without a recent pick the organization's models are the default; otherwise
   // a well-known vendor's model, not an aggregator's first catalog entry (BuffModelDefault).
   const fallback = () => {
@@ -106,7 +109,11 @@ export function resolveSelection(input: SelectionInput) {
     const chosen = BuffModelDefault.pick(
       connectedProviders(input.catalog).flatMap((provider) =>
         Object.values(provider.models)
-          .filter((model) => valid({ providerID: provider.id, modelID: model.id }))
+          // A model the person switched off does not become the default (#1143).
+          .filter((model) => {
+            const key = { providerID: provider.id, modelID: model.id }
+            return valid(key) && switchedOn(key)
+          })
           .map((model) => ({
             providerID: provider.id,
             id: model.id,
@@ -123,7 +130,7 @@ export function resolveSelection(input: SelectionInput) {
     () => agent?.model,
     () => configured,
     recent,
-    () => input.lastSession,
+    lastSession,
     fallback,
   ]
     .map((read) => read())
@@ -153,9 +160,9 @@ export function resolveSelection(input: SelectionInput) {
     configured: configuredVariant() ?? configuredThinking(input.config),
     preferred: model ? input.prefs.variant({ providerID: model.provider.id, modelID: model.id }) : undefined,
   })
-  const latest = latestModels(models)
+  // The model in force stays listed, switched on or not (#1143).
   const shown = (item: CatalogModel) =>
-    modelVisible(item, input.prefs.visibility({ providerID: item.provider.id, modelID: item.id }), latest)
+    switchedOn({ providerID: item.provider.id, modelID: item.id }) || (item.id === model?.id && item.provider.id === model.provider.id)
   return {
     agents,
     /** Agents an @-mention can hand work to. */

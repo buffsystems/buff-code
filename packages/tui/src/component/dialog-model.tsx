@@ -1,4 +1,11 @@
-import { createMemo, createSignal } from "solid-js"
+import { createMemo, createResource, createSignal } from "solid-js"
+import { BuffModelLists } from "@opencode/schema/buff-model-lists"
+import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
+import { BuffProvider } from "@opencode/schema/buff-provider"
+import { failureMessage } from "@opencode/schema/buff-failure"
+import { useClient } from "../context/client"
+import { createDialogApi } from "../plugin/api"
+import { useToast } from "../ui/toast"
 import { useLocal } from "../context/local"
 import { DialogSelect } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
@@ -8,6 +15,7 @@ import { useConnected } from "./use-connected"
 import { useData } from "../context/data"
 import { modelPreferenceKey } from "../model-preference"
 import { useLocation } from "../context/location"
+import { useTheme } from "../context/theme"
 import { t } from "../feature-plugins/buff/locale"
 
 export function DialogModel(props: {
@@ -19,6 +27,28 @@ export function DialogModel(props: {
   const data = useData()
   const dialog = useDialog()
   const location = useLocation()
+  const theme = useTheme().surface("dialog")
+  const client = useClient()
+  const toast = useToast()
+  const at = () => ({ location: location.ref })
+  // Providers that give no list: their models are typed by hand (#1143). An older service names none.
+  const [manual] = createResource(() =>
+    client.api
+      .rpc(BuffModelLists.Rpc)
+      .manual({}, at())
+      .then((ids) => new Set(ids))
+      .catch(() => new Set<string>()),
+  )
+  // Models the person switched off in the window (#1143): the service keeps the window's choices.
+  const [choices] = createResource(() =>
+    client.api
+      .rpc(BuffModelPrefs.Rpc)
+      .prefs({}, at())
+      .then((prefs) => prefs.user)
+      .catch(() => []),
+  )
+  // The provider of the highlighted model, for «Refresh models».
+  const [highlighted, setHighlighted] = createSignal<string>()
   const [query, setQuery] = createSignal("")
   const favoritePriority = new Set(local.model.favorite().map(modelPreferenceKey))
 
@@ -26,7 +56,16 @@ export function DialogModel(props: {
   const providers = createMemo(
     () => new Map((data.location.provider.list(location.ref) ?? []).map((item) => [item.id, item])),
   )
-  const models = createMemo(() => data.location.model.list(location.ref) ?? [])
+  const all = createMemo(() => data.location.model.list(location.ref) ?? [])
+  // Every model is on unless switched off; the model in force stays listed (#1143).
+  const models = createMemo(() => {
+    const current = local.model.current()
+    return BuffModelPrefs.filter(
+      all().map((model) => ({ providerID: model.providerID, modelID: model.id, model })),
+      choices() ?? [],
+      current && { providerID: current.providerID, modelID: current.modelID },
+    ).map((item) => item.model)
+  })
 
   const showExtra = createMemo(() => connected() && !props.providerID)
 
@@ -119,6 +158,64 @@ export function DialogModel(props: {
     return [...favoriteOptions, ...recentOptions, ...modelOptions]
   })
 
+  // Providers with no models (#1143): a list not arrived yet comes once they answer; one that gives no list
+  // takes its models by hand.
+  const empty = createMemo(() =>
+    [...providers().values()].filter(
+      (item) =>
+        (!props.providerID || item.id === props.providerID) && !all().some((model) => model.providerID === item.id),
+    ),
+  )
+  const waiting = createMemo(() => empty().filter((item) => !manual()?.has(item.id)))
+  const typing = createMemo(() => empty().filter((item) => manual()?.has(item.id)))
+  const typable = createMemo(() => [...providers().values()].filter((item) => manual()?.has(item.id)))
+
+  /** «Refresh models»: the highlighted model's provider asked now; what came of it in a toast. */
+  async function refresh() {
+    const providerID = highlighted() ?? props.providerID ?? waiting()[0]?.id
+    if (!providerID) return
+    const name = providers().get(providerID)?.name ?? providerID
+    toast.show({ variant: "info", message: `${name}: ${t("Refreshing…")}` })
+    const result = await client.api
+      .rpc(BuffModelLists.Rpc)
+      .refresh({ providerID }, at())
+      .catch((cause: unknown) => ({ error: failureMessage(cause, t("Could not refresh.")) }))
+    if ("error" in result) return toast.show({ variant: "error", title: name, message: result.error })
+    toast.show({ variant: "success", title: name, message: t("Models: {count}", { count: result.models }) })
+  }
+
+  /** «Add model»: a model typed by hand for a provider that gives no list. */
+  async function add() {
+    const api = createDialogApi(dialog, (render) => render())
+    const choices = typable()
+    const current = highlighted()
+    const providerID =
+      choices.find((item) => item.id === (props.providerID ?? current))?.id ??
+      (choices.length === 1
+        ? choices[0]!.id
+        : await api.select({
+            title: t("Add model"),
+            options: choices.map((item) => ({ title: item.name, value: item.id })),
+          }))
+    if (!providerID) return
+    const name = providers().get(providerID)?.name ?? providerID
+    const typed = (
+      await api.prompt({
+        title: t("Add a model to {provider}", { provider: name }),
+        description: t("This provider gives no list: name the model exactly as the provider does."),
+        placeholder: t("Model ID"),
+      })
+    )?.trim()
+    if (!typed) return
+    await client.api
+      .rpc(BuffProvider.Rpc)
+      .typed({ providerID, modelID: typed, present: true }, at())
+      .then(
+        () => toast.show({ variant: "success", title: name, message: typed }),
+        (cause: unknown) => toast.show({ variant: "error", message: failureMessage(cause, t("Could not save.")) }),
+      )
+  }
+
   const provider = createMemo(() => (props.providerID ? providers().get(props.providerID) : undefined))
 
   const title = createMemo(() => {
@@ -152,6 +249,24 @@ export function DialogModel(props: {
           },
         },
         {
+          command: "model.dialog.refresh",
+          title: t("Refresh models"),
+          selection: "none",
+          hidden: !connected(),
+          onTrigger() {
+            void refresh()
+          },
+        },
+        {
+          command: "model.dialog.add",
+          title: t("Add model"),
+          selection: "none",
+          hidden: typable().length === 0,
+          onTrigger() {
+            void add()
+          },
+        },
+        {
           command: "model.dialog.favorite",
           title: t("Favorite"),
           hidden: !connected(),
@@ -166,6 +281,27 @@ export function DialogModel(props: {
       title={title()}
       current={local.model.current()}
       focusCurrent={false}
+      onMove={(option) => setHighlighted(option.value.providerID)}
+      emptyView={
+        empty().length ? (
+          <box paddingLeft={4} paddingRight={4}>
+            {typing().map((item) => (
+              <text fg={theme.text.muted}>
+                {t("{provider} gives no list: enter its models by hand.", { provider: item.name })}
+              </text>
+            ))}
+            {waiting().length > 0 && (
+              <text fg={theme.text.muted}>
+                {t("No list of models yet from {providers}: it comes as soon as the provider answers.", {
+                  providers: waiting()
+                    .map((item) => item.name)
+                    .join(", "),
+                })}
+              </text>
+            )}
+          </box>
+        ) : undefined
+      }
     />
   )
 }

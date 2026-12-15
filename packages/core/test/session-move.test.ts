@@ -25,7 +25,6 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Global } from "@opencode/util/global"
 import { tempGlobalLayer } from "./fixture/global"
-import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 import { globalProjectNode } from "./lib/project"
@@ -33,7 +32,7 @@ import { globalProjectNode } from "./lib/project"
 const it = testEffect(
   AppNodeBuilder.build(
     LayerNode.group([Database.node, Bus.node, SessionProjector.node, SessionStore.node, Session.node]),
-    [Project.node.replace(globalProjectNode), SessionExecution.node.replace(SessionExecution.noopLayer), offlineModels],
+    [Project.node.replace(globalProjectNode), SessionExecution.node.replace(SessionExecution.noopLayer)],
   ),
 )
 const itWithActiveExecution = testEffect(
@@ -55,7 +54,7 @@ const itWithActiveExecution = testEffect(
             (ref: Location.Ref) =>
               Layer.merge(
                 LayerNode.compile(Location.boundNode(ref), {
-                  replacements: [Project.node.replace(globalProjectNode), offlineModels],
+                  replacements: [Project.node.replace(globalProjectNode)],
                 }),
                 Layer.succeed(SessionRunner.Service, { drain: () => Effect.never }),
               ) as unknown as Layer.Layer<LocationServices>,
@@ -82,10 +81,7 @@ const itWithUnavailableDestination = testEffect(
   ),
 )
 const itWithExecution = testEffect(
-  AppNodeBuilder.build(LayerNode.group([Session.node, SessionExecution.node]), [
-    Global.node.replace(tempGlobalLayer),
-    offlineModels,
-  ]),
+  AppNodeBuilder.build(LayerNode.group([Session.node, SessionExecution.node]), [Global.node.replace(tempGlobalLayer)]),
 )
 // Windows does not enforce POSIX mode bits, and root can traverse mode-000 directories.
 const itWithPermissions =
@@ -102,7 +98,6 @@ const sourceProbe = (options: { execution?: boolean } = {}) =>
       AppNodeBuilder.build(LayerNode.group([Session.node, Bus.node, SessionExecution.node]), [
         Global.node.replace(tempGlobalLayer),
         ...(options.execution ? [] : [SessionExecution.node.replace(SessionExecution.noopLayer)]),
-        offlineModels,
         Instance.node.replace(
           makeGlobalNode({
             service: Instance.Service,
@@ -148,7 +143,6 @@ describe("Session.move", () => {
           Global.node.replace(tempGlobalLayer),
           Project.node.replace(globalProjectNode),
           SessionExecution.node.replace(SessionExecution.noopLayer),
-          offlineModels,
         ]),
       )
       const moves = Context.get(context, SessionMove.Service)
@@ -188,7 +182,6 @@ describe("Session.move", () => {
           Project.node.replace(globalProjectNode),
           SessionExecution.node.replace(SessionExecution.noopLayer),
           SessionMove.node.replace(Layer.succeed(SessionMove.Service, { move: () => Effect.fail(rejection) })),
-          offlineModels,
         ]),
       )
       const sessions = Context.get(context, Session.Service)
@@ -272,7 +265,6 @@ describe("Session.move", () => {
           const replacements: LayerNode.Replacements = [
             Global.node.replace(tempGlobalLayer),
             SessionExecution.node.replace(SessionExecution.noopLayer),
-            offlineModels,
             Instance.node.replace(
               makeGlobalNode({
                 service: Instance.Service,

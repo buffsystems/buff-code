@@ -484,6 +484,11 @@
   gap: var(--settings-list-icon-gap, 10px);
 }
 
+/* A connected provider's name keeps its room beside «Refresh models» and «Check» (#1143). */
+[data-component="connected-providers-section"] .settings-entity-lead {
+  min-width: 12rem;
+}
+
 .settings-entity-copy {
   display: flex;
   min-width: 0;

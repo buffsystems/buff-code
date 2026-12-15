@@ -84,9 +84,13 @@ export async function load(baseURL: string, headers: RequestInit["headers"]): Pr
     signal: AbortSignal.timeout(5_000),
   })
   if (!response.ok) throw new Error(`Failed to fetch Copilot models: ${response.status}`)
+  return parse(decodeResponse(await response.json()).data)
+}
 
+/** Models of an answer — a fresh one or the last one kept (#1143) — that a chat can use. */
+export function parse(data: readonly unknown[]): Snapshot {
   return new Map(
-    decodeResponse(await response.json()).data.flatMap((raw) => {
+    data.flatMap((raw) => {
       const model = Option.getOrUndefined(decodeModel(raw))
       return model && usable(model) ? ([[model.id, model]] as const) : []
     }),

@@ -247,11 +247,8 @@ describe("BuffModels (#370)", () => {
           // #900: the organisation's level is the model's own default — a session that picks no variant runs at it, a
           // picked one overlays it; the connector no longer patches requests.
           expect(model?.settings).toMatchObject({ reasoningEffort: "high" })
-          // The desktop's picker hides models released over half a year ago; the organisation's
-          // model is current by definition — its admin chose it — so it must not read as 1970.
+          // The organisation's model is current by definition — its admin chose it — so it must not read as 1970.
           expect(Date.now() - (model?.time.released ?? 0)).toBeLessThan(60_000)
-          // …and it counts as its family's latest only with a family: the picker drops the rest.
-          expect(String(model?.family)).toBe("z-ai/glm-5.3-flash")
           expect(yield* (yield* Provider.Service).get(BuffModels.providerID)).toMatchObject({
             name: "Buff",
             integrationID: "buff",

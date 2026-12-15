@@ -104,6 +104,18 @@ export const Rpc = define({
     },
     save: { input: portable(Draft), output: Nothing, errors: { invalid: Reason, unwritable: Reason } },
     remove: { input: portable(Schema.Struct({ id: Schema.String })), output: Nothing, errors: { unwritable: Reason } },
+    /** A model typed by hand for a provider that gives no list (#1143); `present: false` takes it out. */
+    typed: {
+      input: portable(Schema.Struct({ providerID: Schema.String, modelID: Schema.String, present: Schema.Boolean })),
+      output: Nothing,
+      errors: { invalid: Reason, unwritable: Reason },
+    },
+    /** The window of any provider's model whose provider sends none (#1143), in tokens; 0 takes it out. */
+    window: {
+      input: portable(Schema.Struct({ providerID: Schema.String, modelID: Schema.String, context: Schema.Number })),
+      output: Nothing,
+      errors: { unwritable: Reason },
+    },
     /** Проверить модель любого подключённого провайдера коротким запросом. */
     test: {
       input: portable(Schema.Struct({ providerID: Schema.String, modelID: Schema.String })),

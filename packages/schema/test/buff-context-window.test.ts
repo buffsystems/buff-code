@@ -94,7 +94,7 @@ test("a window nobody named is not shown as the model's maximum (#898)", () => {
   expect(maximum).toEqual({
     id: "0",
     label: "Window not set, 200k",
-    hint: "Set it in Settings → Providers",
+    hint: "Set it in Settings → Models",
   })
   expect(BuffContextWindow.options(200_000)[0]?.label).toBe("Model maximum, 200k")
 })

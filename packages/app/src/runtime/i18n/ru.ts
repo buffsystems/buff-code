@@ -1013,7 +1013,7 @@ export const dict = {
   "settings.providers.tag.custom": "Пользовательский",
   "settings.providers.tag.other": "Другое",
   "settings.models.title": "Модели",
-  "settings.models.description": "Настройки моделей будут доступны здесь.",
+  "settings.models.description": "Выберите, какие модели видны при выборе модели",
   "settings.agents.title": "Агенты",
   "settings.agents.description": "Настройки агентов будут доступны здесь.",
   "settings.commands.title": "Команды",

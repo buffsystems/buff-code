@@ -182,11 +182,9 @@ export const register = Effect.fn("BuffModels.register")(function* (
         const preset = defaults.thinking ? Variant.closest(model.variants.map((v) => v.id), defaults.thinking) : undefined
         const own = model.variants.find((v) => v.id === preset)
         if (own) Object.assign(model, Variant.apply(model, own))
-        // Модель организации актуальна по определению — её выбрал администратор. Выбор
-        // моделей в десктопе показывает только последнюю модель своего семейства за полгода:
-        // без даты она читается как 1970 год, без семейства не считается ничьей последней.
+        // Модель организации актуальна по определению — её выбрал администратор: без даты она читалась
+        // бы как 1970 год.
         model.time = { released: loaded.at }
-        model.family = Model.Family.make(id)
       })
     }
   })

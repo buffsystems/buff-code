@@ -88,7 +88,10 @@ export function SettingsModels(props: { autofocus: boolean }) {
       <SettingsBody className="settings-models">
         <DefaultModesSection />
         <ModelVisibilityGroups
+          server={scope.server}
+          directory={scope.directory}
           models={catalog.models}
+          connected={catalog.connected}
           ready={catalog.ready}
           filter={filter}
           collapsed={folded.collapsed}

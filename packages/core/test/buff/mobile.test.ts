@@ -1067,102 +1067,80 @@ describe("agent", () => {
   })
 })
 
-// Модели для телефона — как в композере окна (#743): отметки окна, иначе новейшие в семействе и без даты.
-describe("models as the window shows them (#743)", () => {
-  const now = Date.now()
-  const day = 24 * 60 * 60 * 1000
+// Модели для телефона — как в композере окна (#743, #1143): каждая модель включена, пока человек не
+// выключил её в окне; модель последнего чата остаётся в списке.
+describe("models as the window shows them (#743, #1143)", () => {
   const list = [
-    {
-      id: "sonnet-5",
-      modelID: "sonnet-5",
-      providerID: "anthropic",
-      name: "Sonnet 5",
-      family: "sonnet",
-      time: { released: now - 10 * day },
-    },
-    {
-      id: "sonnet-4",
-      modelID: "sonnet-4",
-      providerID: "anthropic",
-      name: "Sonnet 4",
-      family: "sonnet",
-      time: { released: now - 200 * day },
-    },
-    { id: "mystery", modelID: "mystery", providerID: "openrouter", name: "Mystery" },
+    { id: "sonnet-5", modelID: "sonnet-5", providerID: "anthropic", name: "Sonnet 5" },
+    { id: "sonnet-4", modelID: "sonnet-4", providerID: "anthropic", name: "Sonnet 4" },
+    { id: "opus-5", modelID: "opus-5", providerID: "anthropic", name: "Opus 5" },
+    { id: "glm", modelID: "glm", providerID: "litellm", name: "GLM" },
   ]
-  const api = (prefs: { providerID: string; modelID: string; visibility: "show" | "hide" }[]) =>
+  const ids = list.map((m) => `${m.providerID}/${m.id}`)
+  const api = (
+    prefs: { providerID: string; modelID: string; visibility: "show" | "hide" }[],
+    sessions: unknown[] = [],
+    models: unknown[] = list,
+  ) =>
     mobileApi(
       async (method, route) => {
         if (route === "/api/project") return [{ id: "p1", canonical: "/work/shop", time: { updated: 2 } }]
-        if (route === "/api/model") return { data: list }
+        if (route === "/api/model") return { data: models }
         if (route === "/api/model/default") return { data: list[1] }
-        if (route === "/api/session") return { data: [] }
+        if (route === "/api/session") return { data: sessions }
         return { data: null }
       },
       undefined,
       { modelPrefs: async () => prefs, namedMs: 0 },
     )
+  const off = (modelID: string, providerID = "anthropic") => ({ providerID, modelID, visibility: "hide" as const })
 
-  type Listed = { models: { id: string }[]; default?: string }
-  test("without choices the phone sees the newest of a family and the undated; the default is among them", async () => {
+  type Listed = { models: { id: string; name?: string }[]; default?: string }
+  test("without choices the phone sees every model; the default is the service's", async () => {
     const got = (await api([]).run(record, "models.list", { project: "p1" })) as unknown as Listed
-    expect(got.models.map((m) => m.id)).toEqual(["anthropic/sonnet-5", "openrouter/mystery"])
-    expect(got.default).toBe("anthropic/sonnet-5")
+    expect(got.models.map((m) => m.id)).toEqual(ids)
+    expect(got.default).toBe("anthropic/sonnet-4")
+  })
+
+  test("a model the person switched off is gone; the default moves to one still on", async () => {
+    const got = (await api([off("sonnet-4"), off("sonnet-5")]).run(record, "models.list", { project: "p1" })) as unknown as Listed
+    expect(got.models.map((m) => m.id)).toEqual(["anthropic/opus-5", "litellm/glm"])
+    expect(got.default).toBe("anthropic/opus-5")
+    await expect(
+      api([off("sonnet-4")]).run(record, "session.new", { project: "p1", model: "anthropic/sonnet-4" }),
+    ).rejects.toBeInstanceOf(RefusalError)
+  })
+
+  test("the model of the last chat stays listed, switched off or not", async () => {
+    const last = {
+      id: "s1",
+      projectID: "p1",
+      time: { created: 1, updated: 2 },
+      model: { id: "opus-5", providerID: "anthropic" },
+    }
+    const all = list.map((m) => off(m.id, m.providerID))
+    const got = (await api(all, [last]).run(record, "models.list", { project: "p1" })) as unknown as Listed
+    expect(got.models.map((m) => m.id)).toEqual(["anthropic/opus-5"])
+    expect(got.default).toBe("anthropic/opus-5")
   })
 
   // #757: after a refusal with files the phone looks for a model that reads them among all of them.
-  test("all: true lists every model, hidden ones too", async () => {
-    const got = (await api([]).run(record, "models.list", { project: "p1", all: true })) as unknown as Listed
-    expect(got.models.map((m) => m.id)).toEqual(["anthropic/sonnet-5", "anthropic/sonnet-4", "openrouter/mystery"])
+  test("all: true lists every model, switched-off ones too", async () => {
+    const got = (await api([off("sonnet-5")]).run(record, "models.list", { project: "p1", all: true })) as unknown as Listed
+    expect(got.models).toHaveLength(list.length)
   })
 
   test("choices name the catalogue id: the «fast» variant shares its API id yet is told apart", async () => {
-    const twin = [
-      ...list,
-      {
-        id: "sonnet-5-fast",
-        modelID: "sonnet-5",
-        providerID: "anthropic",
-        name: "Sonnet 5 Fast",
-        family: "sonnet",
-        time: { released: now - 10 * day },
-      },
-    ]
-    const twinApi = (prefs: { providerID: string; modelID: string; visibility: "show" | "hide" }[]) =>
-      mobileApi(
-        async (method, route) => {
-          if (route === "/api/project") return [{ id: "p1", canonical: "/work/shop", time: { updated: 2 } }]
-          if (route === "/api/model") return { data: twin }
-          if (route === "/api/model/default") return { data: undefined }
-          if (route === "/api/session") return { data: [] }
-          return { data: null }
-        },
-        undefined,
-        { modelPrefs: async () => prefs },
-      )
-    // By default one of a family's twins (the first) shows; a choice on the catalogue id hides exactly it.
-    const plain = (await twinApi([]).run(record, "models.list", { project: "p1" })) as unknown as Listed
-    expect(plain.models.map((m) => m.id)).toEqual(["anthropic/sonnet-5", "openrouter/mystery"])
-    const chosen = (await twinApi([
-      { providerID: "anthropic", modelID: "sonnet-5", visibility: "hide" },
-      { providerID: "anthropic", modelID: "sonnet-5-fast", visibility: "show" },
-    ]).run(record, "models.list", { project: "p1" })) as unknown as Listed
-    expect(chosen.models.map((m: { id: string; name?: string }) => `${m.id}:${(m as { name: string }).name}`)).toEqual([
-      "openrouter/mystery:Mystery",
+    const twin = [...list, { id: "sonnet-5-fast", modelID: "sonnet-5", providerID: "anthropic", name: "Sonnet 5 Fast" }]
+    const chosen = (await api([off("sonnet-5")], [], twin).run(record, "models.list", {
+      project: "p1",
+    })) as unknown as Listed
+    expect(chosen.models.map((m) => `${m.id}:${m.name}`)).toEqual([
+      "anthropic/sonnet-4:Sonnet 4",
+      "anthropic/opus-5:Opus 5",
+      "litellm/glm:GLM",
       "anthropic/sonnet-5:Sonnet 5 Fast",
     ])
-  })
-
-  test("the window's choices win: a shown old model appears, a hidden new one goes", async () => {
-    const got = (await api([
-      { providerID: "anthropic", modelID: "sonnet-4", visibility: "show" },
-      { providerID: "anthropic", modelID: "sonnet-5", visibility: "hide" },
-    ]).run(record, "models.list", { project: "p1" })) as unknown as Listed
-    expect(got.models.map((m) => m.id)).toEqual(["anthropic/sonnet-4", "openrouter/mystery"])
-    expect(got.default).toBe("anthropic/sonnet-4")
-    await expect(
-      api([]).run(record, "session.new", { project: "p1", model: "anthropic/sonnet-4" }),
-    ).rejects.toBeInstanceOf(RefusalError)
   })
 })
 

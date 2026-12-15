@@ -16,11 +16,36 @@ export function DialogContextLimitView(props: {
   assumed?: boolean
   current: number
   onSelect: (tokens: number) => void
+  /** Name the model's window where its provider names none (#1143); absent — no such choice. */
+  onNameWindow?: (tokens: number) => void
 }) {
   const dialog = useDialog()
   const toast = useToast()
-  const options = createMemo(() =>
-    BuffContextWindow.options(props.modelWindow, props.current, t, props.assumed === true).map((option) => ({
+  /** Ask for a number of tokens, then hand it on. */
+  const ask = (title: string, max: number | undefined, done: (tokens: number) => void) =>
+    dialog.replace(() => (
+      <DialogPrompt
+        title={title}
+        placeholder={props.current ? String(props.current) : "200000"}
+        onConfirm={(value) => {
+          const tokens = BuffContextWindow.parseCustom(value, max)
+          if (tokens === undefined)
+            return toast.show({
+              title,
+              message: t("From {min} to {max}", {
+                min: BuffContextWindow.format(BuffContextWindow.MIN_CUSTOM),
+                max: max ? BuffContextWindow.format(max) : "∞",
+              }),
+              variant: "error",
+            })
+          dialog.clear()
+          done(tokens)
+        }}
+      />
+    ))
+  const naming = () => (props.assumed && props.onNameWindow ? props.onNameWindow : undefined)
+  const options = createMemo(() => [
+    ...BuffContextWindow.options(props.modelWindow, props.current, t, props.assumed === true).map((option) => ({
       value: option.id,
       title: option.label,
       description: option.hint,
@@ -31,29 +56,21 @@ export function DialogContextLimitView(props: {
           if (tokens !== undefined) props.onSelect(tokens)
           return
         }
-        dialog.replace(() => (
-          <DialogPrompt
-            title={t("Context limit in tokens")}
-            placeholder={props.current ? String(props.current) : "200000"}
-            onConfirm={(value) => {
-              const tokens = BuffContextWindow.parseCustom(value, props.modelWindow)
-              if (tokens === undefined)
-                return toast.show({
-                  title: t("Context limit in tokens"),
-                  message: t("From {min} to {max}", {
-                    min: BuffContextWindow.format(BuffContextWindow.MIN_CUSTOM),
-                    max: props.modelWindow ? BuffContextWindow.format(props.modelWindow) : "∞",
-                  }),
-                  variant: "error",
-                })
-              dialog.clear()
-              props.onSelect(tokens)
-            }}
-          />
-        ))
+        // An assumed window is no maximum for the person's own size.
+        ask(t("Context limit in tokens"), props.assumed ? undefined : props.modelWindow, props.onSelect)
       },
     })),
-  )
+    ...(naming()
+      ? [
+          {
+            value: "window",
+            title: `${t("Set the window")}…`,
+            description: t("The model's own window, for every chat"),
+            onSelect: () => ask(t("Set the window"), undefined, (tokens) => naming()?.(tokens)),
+          },
+        ]
+      : []),
+  ])
   return (
     <DialogSelect<string>
       options={options()}
@@ -73,6 +90,7 @@ export function DialogContextLimit() {
       assumed={local.contextLimit.modelWindowAssumed()}
       current={local.contextLimit.current()}
       onSelect={(tokens) => local.contextLimit.set(tokens)}
+      onNameWindow={(tokens) => local.contextLimit.nameWindow(tokens)}
     />
   )
 }

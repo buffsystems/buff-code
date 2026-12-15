@@ -28,6 +28,7 @@ import { useLocation } from "./location"
 import { parse } from "../util/model"
 import { BuffModelDefault } from "@opencode/schema/buff-model-default"
 import { BuffContextWindow } from "@opencode/schema/buff-context-window"
+import { BuffProvider } from "@opencode/schema/buff-provider"
 import { useClient } from "./client"
 import { errorMessage } from "../util/error"
 import { t as buffText } from "../feature-plugins/buff/locale"
@@ -681,6 +682,17 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             .list(location.ref)
             ?.find((item) => item.providerID === selected.providerID && item.id === selected.modelID)
           return info?.limit?.assumed === true
+        },
+        /** Name the current model's window where its provider names none (#1143); the server keeps it in the settings. */
+        nameWindow(tokens: number) {
+          const selected = model.selection()
+          if (!selected) return
+          void client.api
+            .rpc(BuffProvider.Rpc)
+            .window({ providerID: selected.providerID, modelID: selected.modelID, context: tokens })
+            .catch((error: unknown) =>
+              toast.show({ title: buffText("Set the window"), message: errorMessage(error), variant: "error" }),
+            )
         },
         /** What the next session's create call sends. */
         draft(): { context: number } | undefined {

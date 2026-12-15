@@ -7,12 +7,13 @@ import { Money } from "@opencode/schema/money"
 import { Effect } from "effect"
 import { Config } from "../../config.js"
 import { Model } from "../../model.js"
+import { ModelList } from "../../model-list.js"
 import { Provider } from "../../provider.js"
 import { Variant } from "../../variant.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
 
-/** The window a model gets when nobody names one (`Model.Info.default`). */
-const FALLBACK_CONTEXT = 200_000
+/** The window a new model starts with (`Model.Info.default`): still that, nobody named one. */
+const DEFAULT_CONTEXT = Model.Info.default(Provider.ID.make("config"), Model.ID.make("config")).limit.context
 
 export const Plugin = define({
   id: "opencode.config.provider",
@@ -67,7 +68,9 @@ export const Plugin = define({
               id: provider.id,
               integrationID: provider.integrationID,
             })
-          provider.activation = "enabled"
+          // Declaring a provider turns it on; only tuning the models of one already defined does not (#1143) —
+          // naming a model's window must not offer a provider nobody connected.
+          if (!current || !onlyModels(item)) provider.activation = "enabled"
           if (item.canonical !== undefined) provider.canonical = item.canonical
           if (item.name !== undefined) provider.name = item.name
           if (item.package !== undefined) provider.package = item.package
@@ -155,9 +158,11 @@ export const Plugin = define({
             }
             if (config.disabled !== undefined) model.enabled = !config.disabled
             if (config.limit !== undefined) model.limit = { ...model.limit, ...config.limit }
-            // A model only the config knows, without a window in it (#898): 200k is the fallback, and it says so.
+            // A model only the config knows, without a window in it (#898): the assumed window, and it says so.
             if (config.limit?.context !== undefined) delete model.limit.assumed
-            else if (inherit && !source?.base && model.limit.context === FALLBACK_CONTEXT) model.limit.assumed = true
+            else if (inherit && !source?.base && model.limit.context === DEFAULT_CONTEXT)
+              // The same assumed window as a provider's list that names none (#1143), for the person to set.
+              model.limit = { ...model.limit, context: ModelList.ASSUMED_CONTEXT, assumed: true }
           })
           if (config.variants === undefined && !source?.base)
             models.update(providerID, id, (model) => {
@@ -178,4 +183,9 @@ function configuredProviders(entries: readonly Entry[]) {
   return entries
     .filter((entry): entry is Document => entry.type === "document")
     .flatMap((file) => Object.entries(file.info.providers ?? {}))
+}
+
+/** The entry says nothing of the provider itself, only of its models. */
+function onlyModels(item: ConfigProvider.Info) {
+  return Object.entries(item).every(([key, value]) => key === "models" || value === undefined)
 }

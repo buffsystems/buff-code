@@ -1,13 +1,16 @@
 import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
 import { define } from "@opencode/plugin/effect/plugin"
-import { Clock, Effect, Option, Schema, Semaphore } from "effect"
+import { Clock, Effect, Option, Schedule, Schema, Semaphore, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/unstable/http"
+import { BuffLocale } from "../../buff/locale.js"
+import { Bus } from "../../bus.js"
 import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
 import { Integration } from "../../integration.js"
 import { Model } from "../../model.js"
+import { ModelList } from "../../model-list.js"
+import { ModelListRefresh } from "../../model-list-refresh.js"
 import { Provider } from "../../provider.js"
-import { Variant } from "../../variant.js"
 
 // Sign-in with a Qwen account that carries a Plus or Pro plan from chat.qwen.ai (autonomous-dev/cloud-front#942).
 // The flow and its constants are the ones Qwen Code uses for "Qwen Account with Subscription".
@@ -23,11 +26,9 @@ const packageID = "@opencode/ai/providers/alibaba/chat"
 // The server lengthens the pause after every poll that arrives early, so stay clear of the boundary.
 const pollingMargin = 1000
 
-const MODELS = [
-  { id: "qwen4-max", name: "Qwen4 Max", released: "2026-10-26" },
-  { id: "qwen3.8-max", name: "Qwen3.8 Max", released: "2026-08-03" },
-  { id: "qwen3.8-flash", name: "Qwen3.8 Flash", released: "2026-08-26" },
-]
+// The last list Qwen gave for the account (#1143): the service starts on it and keeps it while Qwen is unreachable.
+const KEPT = "list"
+const Kept = Schema.Array(ModelList.Listed)
 
 const Token = Schema.Struct({
   access_token: Schema.String,
@@ -133,31 +134,78 @@ export const QwenPlugin = define({
       })
       editor.method.update(method)
     })
+    // No list of its own here (#1143): Qwen is asked for it, with the connection's own credential.
+    let listed = Option.getOrUndefined(Schema.decodeUnknownOption(Kept)(yield* ctx.storage.get(KEPT)))
     yield* ctx.provider.transform((providers) => {
       providers.update(providerID, (provider) => {
         provider.name = "Qwen"
         provider.package = packageID
         provider.settings = Provider.mergeOverlay(provider.settings, { baseURL })
       })
-      for (const item of MODELS) {
-        providers.models.update(providerID, Model.ID.make(item.id), (model) => {
-          model.name = item.name
-          model.family = Model.Family.make("qwen")
+      const provider = providers.get(providerID)?.provider
+      if (!provider) return
+      for (const item of listed ?? []) {
+        providers.models.update(providerID, item.id, (model) => {
+          Object.assign(model, ModelList.model(provider, item))
           model.compatibility = { reasoningField: "reasoning_content" }
-          model.capabilities = { tools: true, input: ["text", "image", "video"], output: ["text"] }
-          model.time = { released: Date.parse(item.released) }
           // The subscription covers usage.
           model.cost = []
-          model.limit = { context: 1_000_000, output: 131_072 }
-          model.variants = [
-            ...Variant.resolve({ ...model, package: packageID }, [
-              { type: "toggle" },
-              { type: "effort", values: ["low", "medium", "xhigh"] },
-            ]),
-          ]
         })
       }
     })
+
+    /** Asks Qwen for the account's list; the reason in words when it did not come. */
+    const list = Effect.fn("QwenPlugin.list")(function* (): Effect.fn.Return<string | undefined> {
+      const connection = yield* ctx.integration.connection.active(integrationID)
+      const value = connection
+        ? yield* ctx.integration.connection.resolve(connection).pipe(Effect.orElseSucceed(() => undefined))
+        : undefined
+      const token = value?.type === "oauth" ? value.access : value?.type === "key" ? value.key : undefined
+      if (!token) return BuffLocale.t("The provider is not connected.")
+      const answer = yield* HttpClient.filterStatusOk(http)
+        .execute(
+          HttpClientRequest.get(`${baseURL}/models`).pipe(
+            HttpClientRequest.acceptJson,
+            HttpClientRequest.bearerToken(token),
+            HttpClientRequest.setHeader("User-Agent", App.useragent(ctx.app)),
+          ),
+        )
+        .pipe(
+          Effect.flatMap((response) => response.json),
+          Effect.map((body) => ({ items: ModelList.openai(body) })),
+          Effect.timeout("15 seconds"),
+          Effect.catch((cause) =>
+            Effect.logWarning("failed to list Qwen models", { cause }).pipe(
+              Effect.as({ error: ModelListRefresh.reason(cause) }),
+            ),
+          ),
+        )
+      if ("error" in answer) return answer.error
+      if (!answer.items.length) return BuffLocale.t("The provider's answer has no models in it.")
+      if (JSON.stringify(answer.items) === JSON.stringify(listed)) return undefined
+      listed = answer.items
+      yield* ctx.storage.set(KEPT, answer.items)
+      yield* ctx.provider.reload()
+      return undefined
+    })
+
+    const bus = yield* Bus.Service
+    // «Refresh models» for Qwen: asked now.
+    yield* ModelListRefresh.answer({
+      bus,
+      accepts: (id) => Effect.succeed(id === providerID),
+      refresh: () => list(),
+    })
+    // Asked once the plugins are up, again when the account changes, and hourly.
+    yield* Effect.gen(function* () {
+      yield* Effect.sleep("2 seconds")
+      yield* bus.subscribe(Credential.Event.Switched).pipe(
+        Stream.filter((event) => event.data.integrationID === integrationID),
+        Stream.runForEach(() => list()),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      yield* list().pipe(Effect.repeat(Schedule.spaced("1 hour")))
+    }).pipe(Effect.forkScoped)
   }),
 })
 

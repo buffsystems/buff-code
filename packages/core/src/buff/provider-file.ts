@@ -192,3 +192,46 @@ export function withProvider(
   const edited = applyEdits(base, modify(base, ["providers", id], next, FORMAT))
   return edited.endsWith("\n") ? edited : `${edited}\n`
 }
+
+const at = (text: string, keys: readonly string[]) =>
+  keys.reduce<unknown>((node, key) => (record(node) ? node[key] : undefined), document(text))
+
+/** Takes out the sections along `keys` that are left empty, deepest first. */
+function dropEmpty(text: string, keys: readonly string[]): string {
+  return [...Array(keys.length).keys()].reverse().reduce((current, depth) => {
+    const path = keys.slice(0, depth + 1)
+    const value = at(current, path)
+    if (!record(value) || Object.keys(value).length > 0) return current
+    return applyEdits(current, modify(current, path, undefined, FORMAT))
+  }, text)
+}
+
+const ending = (text: string) => (text.endsWith("\n") ? text : `${text}\n`)
+
+/**
+ * Name the window of any provider's model (#1143) — for a model whose provider sends none — as the
+ * config's `providers.<id>.models.<id>.limit.context`; 0 takes it out, and an entry left empty goes
+ * too. Everything else in the file stays.
+ */
+export function withWindow(text: string, providerID: string, modelID: string, context: number): string {
+  const path = ["providers", providerID, "models", modelID, "limit"]
+  const named = tokens(context)
+  if (!named && at(text, [...path, "context"]) === undefined) return text
+  const base = text.trim() ? text : "{}\n"
+  const edited = applyEdits(base, modify(base, [...path, "context"], named, FORMAT))
+  return ending(named ? edited : dropEmpty(edited, path))
+}
+
+/**
+ * A model typed by hand for a provider that gives no list (#1143): an entry under the provider's
+ * models, which the config makes a model with the assumed window. Taken out, it goes with whatever
+ * the file said of it, and the sections it leaves empty go too.
+ */
+export function withModel(text: string, providerID: string, modelID: string, present: boolean): string {
+  const path = ["providers", providerID, "models", modelID]
+  const there = at(text, path) !== undefined
+  if (present === there) return text
+  const base = text.trim() ? text : "{}\n"
+  const edited = applyEdits(base, modify(base, path, present ? {} : undefined, FORMAT))
+  return ending(present ? edited : dropEmpty(edited, path.slice(0, -1)))
+}

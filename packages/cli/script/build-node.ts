@@ -69,15 +69,10 @@ const builder =
 // Vite silently rewrites text imports of known asset types (.txt) to asset
 // URL strings when the raw-text plugin doesn't intercept them first — the
 // bundle still builds and `--help` still runs, so only content assertions
-// catch it. Guards the models.dev snapshot and the prompt/tool description
-// text that ships inside the bundle.
+// catch it. Guards the prompt/tool description text that ships inside the bundle.
 async function assertTextImportsInlined(bundlePath: string) {
   const bundle = await readFile(bundlePath, "utf8")
-  const markers = [
-    { marker: '"zhipuai"', source: "models-dev snapshot" },
-    { marker: "/assets/snapshot", source: "models-dev snapshot inlined as asset URL", forbidden: true },
-    { marker: '="/assets/', source: "text import inlined as asset URL", forbidden: true },
-  ]
+  const markers = [{ marker: '="/assets/', source: "text import inlined as asset URL", forbidden: true }]
   for (const { marker, source, forbidden } of markers) {
     const present = bundle.includes(marker)
     if (forbidden ? present : !present)

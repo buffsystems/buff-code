@@ -98,7 +98,7 @@ export async function add(
   const sized = bare.length
     ? await ui.prompt({
         title: t("Context window in tokens"),
-        description: t("For {models}: 128k, 1M. Empty — not set, 200k is assumed.", { models: bare.join(", ") }),
+        description: t("For {models}: 128k, 1M. Empty — not set, 500k is assumed.", { models: bare.join(", ") }),
         placeholder: "200k",
       })
     : ""

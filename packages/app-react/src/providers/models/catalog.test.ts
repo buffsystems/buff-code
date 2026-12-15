@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { ModelInfo, ProviderInfo } from "@opencode/client/promise"
-import { catalogModels, groupModels, latestModels, modelVisible, normalizeProviderList, paidProviders } from "./catalog"
+import { catalogModels, groupModels, normalizeProviderList, paidProviders } from "./catalog"
 
 const provider = (id: string): ProviderInfo => ({ id, name: id.toUpperCase() }) as ProviderInfo
 const model = (providerID: string, id: string, released: number, cost = 1, family = "f"): ModelInfo =>
@@ -30,12 +30,18 @@ test("models of connected providers, named without (latest); the free tier is no
     ["anthropic", "new", true],
   ])
   expect(paidProviders(catalog).map((item) => item.id)).toEqual(["anthropic"])
-  const latest = latestModels(catalogModels(catalog), now)
-  const [, old, fresh] = catalogModels(catalog)
-  expect(modelVisible(fresh!, undefined, latest)).toBe(true)
-  expect(modelVisible(old!, undefined, latest)).toBe(false)
-  expect(modelVisible(old!, "show", latest)).toBe(true)
-  expect(modelVisible(fresh!, "hide", latest)).toBe(false)
+})
+
+// #1143: every listed model is on; the catalog carries no mark that would switch one off by itself.
+test("every model of a connected provider comes through, with no mark of its own", () => {
+  const now = Date.parse("2026-10-01")
+  const catalog = normalizeProviderList(
+    [provider("openrouter")],
+    ["a", "b", "c"].map((id) => model("openrouter", id, now)),
+  )
+  const models = catalogModels(catalog)
+  expect(models.map((item) => item.id)).toEqual(["a", "b", "c"])
+  expect(models.every((item) => !("named" in item))).toBe(true)
 })
 
 test("groups put the well-known providers first and match a search across names and ids", () => {
@@ -52,12 +58,4 @@ test("groups put the well-known providers first and match a search across names 
   expect(groupModels(catalogModels(catalog), "son").map((group) => group.items.map((item) => item.id))).toEqual([
     ["sonnet"],
   ])
-})
-
-// #763: a model of the person's own provider has no release date (released 0, "1970-01-01" here):
-// the pickers show it without a choice, and a «hide» still hides it.
-test("a model without a release date shows in the pickers by default", () => {
-  const own = { id: "deepseek", release_date: new Date(0).toISOString().slice(0, 10), provider: { id: "litellm" } }
-  expect(modelVisible(own as never, undefined, new Set())).toBe(true)
-  expect(modelVisible(own as never, "hide", new Set())).toBe(false)
 })

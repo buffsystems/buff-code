@@ -2,10 +2,14 @@ import { define } from "@opencode/plugin/effect/plugin"
 import type { Entry } from "@opencode/schema/config"
 import { Duration, Effect, Schedule, Schema, Semaphore, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
+import { BuffLocale } from "../../buff/locale.js"
+import { Bus } from "../../bus.js"
 import { Config } from "../../config.js"
 import { Model } from "../../model.js"
+import { ModelListRefresh } from "../../model-list-refresh.js"
 import type { PluginInternal } from "../internal.js"
 import { foldSettings } from "./configured.js"
+import { keptList } from "./kept-list.js"
 
 const providerID = "lmstudio"
 
@@ -37,7 +41,10 @@ export function make(origin = "http://127.0.0.1:1234", interval: Duration.Input 
       const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
       const config = yield* Config.Service
       const source = { current: configured(yield* config.entries(), origin) }
-      const loaded = { models: [] as (typeof RemoteModel.Type)[], hash: "[]" }
+      // The last list the server gave (#1143): the service starts on it and keeps it while the server is stopped.
+      const kept = keptList(ctx.storage, RemoteModel)
+      const stored = yield* kept.read
+      const loaded = { models: [...(stored ?? [])], hash: JSON.stringify(stored ?? []) }
 
       yield* ctx.integration.transform((integrations) => {
         if (loaded.models.length === 0) return
@@ -117,12 +124,24 @@ export function make(origin = "http://127.0.0.1:1234", interval: Duration.Input 
         if (hash === loaded.hash) return
         loaded.models = result.models
         loaded.hash = hash
+        yield* kept.write(result.models)
         yield* ctx.integration.reload()
         yield* ctx.provider.reload()
       })
 
       // Keep the last successful inventory through transient outages instead of flickering model availability.
       yield* refresh().pipe(Effect.ignore, Effect.repeat(Schedule.spaced(interval)), Effect.forkScoped)
+      // «Refresh models» (#1143): the server asked now, past the shared cache.
+      yield* ModelListRefresh.answer({
+        bus: yield* Bus.Service,
+        accepts: (id) => Effect.succeed(id === providerID),
+        refresh: () =>
+          Effect.gen(function* () {
+            if (source.current.endpoint) discovery.delete(source.current.endpoint)
+            yield* refresh()
+            return loaded.models.length ? undefined : BuffLocale.t("The local server did not answer, or has no models.")
+          }),
+      })
       const reload = Effect.fn("LMStudioPlugin.reload")(function* () {
         const next = configured(yield* config.entries(), origin)
         if (
@@ -134,6 +153,7 @@ export function make(origin = "http://127.0.0.1:1234", interval: Duration.Input 
         source.current = next
         loaded.models = []
         loaded.hash = "[]"
+        yield* kept.forget
         yield* ctx.integration.reload()
         yield* ctx.provider.reload()
         yield* refresh().pipe(Effect.ignore)

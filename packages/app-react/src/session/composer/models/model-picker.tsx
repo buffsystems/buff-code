@@ -3,6 +3,7 @@
 // composer's chip when the person lists none). The chip's own panel is the one composer's (#1074).
 
 import {
+  Button,
   CommandList,
   Dialog,
   DialogBody,
@@ -41,9 +42,29 @@ type ListProps = {
   onChosen?: (model: { providerID: string; modelID: string }) => void
 }
 
-function ModelList(props: ListProps) {
+/**
+ * The connected providers have models but the person switched them all off (#1143): the picker says
+ * so and leads to Settings → Models rather than look empty.
+ */
+function NoneSwitchedOn(props: { onSettings?: () => void }) {
+  const t = useI18n().buff.t
+  return (
+    <div className="composer-model-picker__none" data-slot="models-none-on">
+      <p>{t("All your models are switched off. Switch on the ones you need in Settings → Models.")}</p>
+      {props.onSettings && (
+        <Button size="sm" data-action="models-open-settings" onClick={props.onSettings}>
+          {t("Open Settings → Models")}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function ModelList(props: ListProps & { onSettings?: () => void }) {
   const i18n = useI18n()
   const selection = props.handle.selection
+  if (!props.only && selection.listed.length === 0 && selection.all.length > 0)
+    return <NoneSwitchedOn onSettings={props.onSettings} />
   // A narrowed list looks through every connected model: the one that reads the files may be hidden.
   const models = pickerModels(props.only ? selection.all.filter(props.only) : selection.listed)
   const items: CommandItem[] = models.map((model) => ({
@@ -89,6 +110,8 @@ export function ModelDialog(props: {
   handle: ModelSelectionHandle
   onClose(): void
   onManage(): void
+  /** Settings → Models, where models are switched on (#1143). */
+  onSettings?(): void
   title?: string
   only?: ListProps["only"]
   onChosen?: ListProps["onChosen"]
@@ -103,6 +126,13 @@ export function ModelDialog(props: {
           autoFocus
           only={props.only}
           onChosen={props.onChosen}
+          onSettings={
+            props.onSettings &&
+            (() => {
+              props.onClose()
+              props.onSettings?.()
+            })
+          }
         />
         <ManageButton
           onClick={() => {

@@ -2,10 +2,14 @@ import { define } from "@opencode/plugin/effect/plugin"
 import type { Entry } from "@opencode/schema/config"
 import { Duration, Effect, Schedule, Schema, Semaphore, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
+import { BuffLocale } from "../../buff/locale.js"
+import { Bus } from "../../bus.js"
 import { Config } from "../../config.js"
 import { Model } from "../../model.js"
+import { ModelListRefresh } from "../../model-list-refresh.js"
 import type { PluginInternal } from "../internal.js"
 import { foldSettings } from "./configured.js"
+import { keptList } from "./kept-list.js"
 
 const providerID = "ollama"
 
@@ -41,7 +45,8 @@ const ShowResponse = Schema.Struct({
   model_info: Schema.Record(Schema.String, Schema.Unknown).pipe(Schema.optional),
 })
 
-type DiscoveredModel = typeof RemoteModel.Type & { show: typeof ShowResponse.Type }
+const DiscoveredModel = Schema.Struct({ ...RemoteModel.fields, show: ShowResponse })
+type DiscoveredModel = typeof DiscoveredModel.Type
 type Discovery = {
   checked: number
   apiKey?: string
@@ -59,7 +64,10 @@ export function make(origin = "http://127.0.0.1:11434", interval: Duration.Input
       const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
       const config = yield* Config.Service
       const source = { current: configured(yield* config.entries(), origin) }
-      const loaded = { models: [] as DiscoveredModel[], hash: "[]" }
+      // The last list the server gave (#1143): the service starts on it and keeps it while the server is stopped.
+      const kept = keptList(ctx.storage, DiscoveredModel)
+      const stored = yield* kept.read
+      const loaded = { models: [...(stored ?? [])], hash: JSON.stringify(stored ?? []) }
 
       yield* ctx.integration.transform((integrations) => {
         if (loaded.models.length === 0) return
@@ -147,7 +155,15 @@ export function make(origin = "http://127.0.0.1:11434", interval: Duration.Input
                           Effect.timeout("1 second"),
                         )
                   shows.set(model.model, { digest: model.digest, info })
-                  return { ...model, show: info }
+                  // Only what a model is made of: a licence or a template has no place in the kept list.
+                  const show: typeof ShowResponse.Type = {
+                    ...(info.details ? { details: info.details } : {}),
+                    ...(info.capabilities ? { capabilities: info.capabilities } : {}),
+                    model_info: Object.fromEntries(
+                      Object.entries(info.model_info ?? {}).filter(([key]) => key.endsWith(".context_length")),
+                    ),
+                  }
+                  return { ...model, show }
                 }).pipe(Effect.orElseSucceed(() => undefined)),
               { concurrency: 4 },
             )
@@ -173,12 +189,24 @@ export function make(origin = "http://127.0.0.1:11434", interval: Duration.Input
         if (hash === loaded.hash) return
         loaded.models = result.models
         loaded.hash = hash
+        yield* kept.write(result.models)
         yield* ctx.integration.reload()
         yield* ctx.provider.reload()
       })
 
       // Keep the last successful inventory through transient outages instead of flickering model availability.
       yield* refresh().pipe(Effect.ignore, Effect.repeat(Schedule.spaced(interval)), Effect.forkScoped)
+      // «Refresh models» (#1143): the server asked now, past the shared cache.
+      yield* ModelListRefresh.answer({
+        bus: yield* Bus.Service,
+        accepts: (id) => Effect.succeed(id === providerID),
+        refresh: () =>
+          Effect.gen(function* () {
+            if (source.current.tagsEndpoint) discovery.delete(source.current.tagsEndpoint)
+            yield* refresh()
+            return loaded.models.length ? undefined : BuffLocale.t("The local server did not answer, or has no models.")
+          }),
+      })
       const reload = Effect.fn("OllamaPlugin.reload")(function* () {
         const next = configured(yield* config.entries(), origin)
         if (
@@ -190,6 +218,7 @@ export function make(origin = "http://127.0.0.1:11434", interval: Duration.Input
         source.current = next
         loaded.models = []
         loaded.hash = "[]"
+        yield* kept.forget
         yield* ctx.integration.reload()
         yield* ctx.provider.reload()
         yield* refresh().pipe(Effect.ignore)

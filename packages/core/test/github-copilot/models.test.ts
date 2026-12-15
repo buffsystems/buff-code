@@ -155,3 +155,23 @@ test("prices cache reads from either token price spelling", async () => {
     await server.stop(true)
   }
 })
+
+test("a kept list reads back the same as the answer it came from (#1143)", () => {
+  const answer = [
+    {
+      model_picker_enabled: true,
+      id: "gpt-6",
+      name: "GPT-6",
+      version: "gpt-6-2026-10-01",
+      capabilities: {
+        family: "gpt",
+        limits: { max_context_window_tokens: 400_000, max_output_tokens: 128_000, max_prompt_tokens: 272_000 },
+        supports: { tool_calls: true },
+      },
+    },
+    { id: "broken" },
+  ]
+  const fresh = CopilotModels.parse(answer)
+  expect([...fresh.keys()]).toEqual(["gpt-6"])
+  expect(CopilotModels.parse(JSON.parse(JSON.stringify([...fresh.values()])))).toEqual(fresh)
+})

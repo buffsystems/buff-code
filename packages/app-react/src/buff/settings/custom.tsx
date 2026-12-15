@@ -9,6 +9,7 @@ import { Button, Field, Input, Panel, SelectMenu, Switch, Textarea } from "@buff
 import { originGroups } from "@opencode/app/react-reuse/origin-groups"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { BuffCustom } from "@opencode/schema/buff-custom"
+import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import type { BuffI18n } from "@opencode/schema/buff-i18n"
 import { Plus } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -18,7 +19,6 @@ import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
 import { usePlatform } from "../../platform/context"
 import { useProviderCatalog } from "../../providers/catalog/use-catalog"
-import { latestModels, modelVisible } from "../../providers/models/catalog"
 import { modelPreferences } from "../../providers/models/preferences"
 import { useStore } from "../../react/use-store"
 import { showToast } from "../../shell/notifications/toast"
@@ -99,13 +99,10 @@ function ModelField(props: {
   const prefs = modelPreferences(usePlatform().storage)
   const choices = useStore(prefs.store, (state) => state.user)
   const known = useMemo(() => {
-    const latest = latestModels(catalog.models)
     return catalog.models
       .filter((model) =>
-        modelVisible(
-          model,
+        BuffModelPrefs.visible(
           choices.find((item) => item.providerID === model.provider.id && item.modelID === model.id)?.visibility,
-          latest,
         ),
       )
       .map((model) => ({ value: `${model.provider.id}/${model.id}`, label: model.name }))

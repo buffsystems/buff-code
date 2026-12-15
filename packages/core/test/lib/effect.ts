@@ -13,7 +13,7 @@ const loopback = new Set(["127.0.0.1", "localhost", "[::1]"])
 // a test that boots it would phone home through FetchHttpClient. Every
 // FetchHttpClient reads this reference at request time, so refusing here covers
 // each node that shares the default client, while an explicit HttpClient
-// replacement never reaches it. Callers such as ModelsDev swallow request
+// replacement never reaches it. Callers such as the model lists swallow request
 // failures, so the harness also records the attempt and fails the test itself.
 export const refuseNetwork = (violations: string[]): typeof fetch =>
   Object.assign(

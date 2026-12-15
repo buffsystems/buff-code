@@ -85,7 +85,6 @@ it.live("maps a failing base provider to HTTP 503 instead of null metadata", () 
         database: { path: ":memory:" },
         config: { directory: tmp.path },
         fs: { filewatcher: false },
-        models: { fetch: false },
       },
       {
         overrides: [

@@ -17,7 +17,8 @@ import { locationKey } from "../../core/data/state"
 import { useDialog } from "../../dialog/dialogs"
 import { openManageModels } from "../../providers/models/manage"
 import { useI18n } from "../../i18n/provider"
-import { useCore, useServerData } from "../../react/core"
+import { useCore, useServerData, useServers } from "../../react/core"
+import { useSettingsSurface } from "../../settings/context"
 import { showToast } from "../../shell/notifications/toast"
 import { createAttachments, type Attachments } from "./attachments/attachments"
 import type { ContextLimitChoice } from "./context-limit"
@@ -69,6 +70,8 @@ export function Composer(props: ComposerProps) {
   const core = useCore()
   const dialog = useDialog()
   const manage = () => openManageModels(dialog, { server: props.server, directory: props.directory })
+  const settings = useSettingsSurface()
+  const servers = useServers()
   const commands = useCommands()
   const host = useMemo(
     () => ({ storage: core.platform.storage, draftStore: core.platform.draftStore }),
@@ -350,6 +353,9 @@ export function Composer(props: ComposerProps) {
       <ModelDialog
         handle={latest.current.selection}
         onManage={manage}
+        onSettings={() =>
+          servers.length > 1 ? settings.openServer(props.server.key, "models") : settings.open("models")
+        }
         onClose={() => {
           close()
           restore()

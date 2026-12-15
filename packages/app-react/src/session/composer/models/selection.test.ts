@@ -120,6 +120,55 @@ describe("model selection", () => {
 
 // Режимы ИИ (#836): ключ `thinking` в конфиге — предвыбор режима размышлений новой сессии,
 // когда ни сессия, ни предпочтение, ни агент его не называют.
+// #1143: nothing is switched on by itself — the composer neither lists nor picks a model nobody switched on.
+describe("what is switched on (#1143)", () => {
+  const many = normalizeProviderList([provider("openrouter")], ["a", "b", "c"].map((id) => model("openrouter", id)))
+  const off = (...ids: string[]) => ({
+    ...prefs(),
+    visibility: (key: { modelID: string }) => (ids.includes(key.modelID) ? ("hide" as const) : undefined),
+  })
+
+  test("every listed model is on, and one of them is picked", () => {
+    const selection = resolveSelection(input({ catalog: many }))
+    expect(selection.listed.map((item) => item.id)).toEqual(["a", "b", "c"])
+    expect(selection.model).toBeDefined()
+  })
+
+  test("a model switched off is not listed and does not become the default", () => {
+    const selection = resolveSelection(input({ catalog: many, prefs: off("a", "b") }))
+    expect(selection.listed.map((item) => item.id)).toEqual(["c"])
+    expect(selection.model?.id).toBe("c")
+  })
+
+  test("a recent model switched off is not a new chat's default", () => {
+    const recent = { ...off("a"), recent: () => [{ providerID: "openrouter", modelID: "a" }] }
+    expect(resolveSelection(input({ catalog: many, prefs: recent })).model?.id).not.toBe("a")
+    const all = { ...off("a", "b", "c"), recent: () => [{ providerID: "openrouter", modelID: "a" }] }
+    expect(resolveSelection(input({ catalog: many, prefs: all })).model).toBeUndefined()
+  })
+
+  test("the last chat's model, switched off since, is not a new chat's default either", () => {
+    const last = { providerID: "openrouter", modelID: "a" }
+    expect(resolveSelection(input({ catalog: many, prefs: off("a"), lastSession: last })).model?.id).not.toBe("a")
+    expect(resolveSelection(input({ catalog: many, prefs: off("a", "b", "c"), lastSession: last })).model).toBeUndefined()
+  })
+
+  test("all switched off: nothing listed, nothing picked, the whole list still known", () => {
+    const selection = resolveSelection(input({ catalog: many, prefs: off("a", "b", "c") }))
+    expect(selection.listed).toEqual([])
+    expect(selection.model).toBeUndefined()
+    expect(selection.all).toHaveLength(3)
+  })
+
+  test("the model in force stays listed, switched off or not", () => {
+    const selection = resolveSelection(
+      input({ catalog: many, prefs: off("a", "b", "c"), session: { model: { id: "b", providerID: "openrouter" } } }),
+    )
+    expect(selection.model?.id).toBe("b")
+    expect(selection.listed.map((item) => item.id)).toEqual(["b"])
+  })
+})
+
 describe("thinking default from config", () => {
   const go = { providerID: "opencode-go", modelID: "go" }
   const config = (thinking: string) => [{ type: "document" as const, info: { thinking } }]

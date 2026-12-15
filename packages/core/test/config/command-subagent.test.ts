@@ -19,7 +19,6 @@ import { Global } from "@opencode/util/global"
 import { BuffShared } from "@opencode/core/buff/shared"
 import { BuffTrust } from "@opencode/core/buff/trust"
 import { tempGlobalLayer } from "../fixture/global"
-import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
 
@@ -29,7 +28,6 @@ const it = testEffect(
     llmLayer,
     AppNodeBuilder.build(LayerNode.group([Session.node, LocationServiceMap.node]), [
       Global.node.replace(tempGlobalLayer),
-      offlineModels,
       Watcher.node.replace(Watcher.configured({ enabled: false })),
       LayerNodePlatform.llmClient.replace(llmLayer),
       SessionRunnerModel.node.replace(

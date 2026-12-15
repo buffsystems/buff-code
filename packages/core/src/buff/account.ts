@@ -496,7 +496,6 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
           // Расход покрывает подписка: цен за токены у уровня нет.
           model.cost = []
           model.time = { released: loaded.at }
-          model.family = Model.Family.make(tier.id)
         })
       }
     })

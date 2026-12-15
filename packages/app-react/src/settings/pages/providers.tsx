@@ -22,6 +22,7 @@ import { Plus } from "lucide-react"
 import { at, useBuffList } from "../../buff/settings/rpc"
 import { OwnProviderForm } from "../../providers/own/form"
 import { openModelCheck } from "../../providers/own/model-check"
+import { RefreshModelsButton, RefreshModelsResult, useModelListActions } from "../../providers/models/list-actions"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import type { DialogStack } from "../../dialog/dialogs"
 import { useDialog } from "../../dialog/dialogs"
@@ -60,6 +61,8 @@ export function SettingsProviders() {
   const integration = (id: string) => catalog.integrations.find((item) => item.id === id)
   const connect = (provider?: string) => openConnectProvider(dialog, { server: scope.server, directory, provider })
 
+  // #1143: a provider's list asked for now, from its card.
+  const lists = useModelListActions(scope.server, directory)
   // #562: one's own servers live in the user's configuration; they get their own section.
   const ownRpc = scope.server.api().rpc(BuffProvider.Rpc)
   const own = useBuffList<readonly BuffProvider.Entry[]>({
@@ -179,24 +182,40 @@ export function SettingsProviders() {
                 <div key={row.id} className="settings-entity-row">
                   <div className="settings-entity-lead">
                     <ProviderIcon id={row.id} />
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="settings-entity-name truncate">{row.name}</span>
-                      <Badge>{type(row)}</Badge>
-                      {row.account && <span className="settings-entity-description">{row.account}</span>}
-                      {row.pending && (
-                        <span className="settings-entity-description">
-                          {t(pendingNote(row.id))}
-                        </span>
-                      )}
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="settings-entity-name truncate">{row.name}</span>
+                        <Badge>{type(row)}</Badge>
+                        {row.account && <span className="settings-entity-description">{row.account}</span>}
+                        {row.pending && (
+                          <span className="settings-entity-description">
+                            {t(pendingNote(row.id))}
+                          </span>
+                        )}
+                      </div>
+                      <RefreshModelsResult actions={lists} providerID={row.id} />
                     </div>
                   </div>
                   {row.pending && row.id === BUFF_PROVIDER && directory && (
                     <ChooseContext server={scope.server} directory={directory} />
                   )}
                   {row.id !== BUFF_PROVIDER && row.id !== BUFF_ACCOUNT && !row.pending && (
-                    <Button variant="ghost" data-action="provider-check" onClick={() => check(row.id, row.name)}>
-                      {t("Check")}
-                    </Button>
+                    <>
+                      {lists.manual.has(row.id) ? (
+                        <Button
+                          variant="ghost"
+                          data-action="add-model"
+                          onClick={() => void lists.add(dialog, { id: row.id, name: row.name })}
+                        >
+                          {t("Add model")}
+                        </Button>
+                      ) : (
+                        <RefreshModelsButton actions={lists} providerID={row.id} />
+                      )}
+                      <Button variant="ghost" data-action="provider-check" onClick={() => check(row.id, row.name)}>
+                        {t("Check")}
+                      </Button>
+                    </>
                   )}
                   {canDisconnect(row) ? (
                     <Button variant="ghost" onClick={() => void disconnect(row.id, row.name)}>

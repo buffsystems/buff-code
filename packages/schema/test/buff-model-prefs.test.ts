@@ -1,54 +1,35 @@
-// Видимость моделей (#743): отметка человека, иначе новейшая в семействе за полгода и модели без даты.
+// Видимость моделей (#743, #1143): каждая модель из списка провайдера включена; выключена только та,
+// которую человек выключил сам, и эта отметка остаётся.
 import { describe, expect, test } from "bun:test"
 import { BuffModelPrefs } from "../src/buff-model-prefs.js"
 
-const now = Date.parse("2026-11-02")
-const day = 24 * 60 * 60 * 1000
-const model = (providerID: string, modelID: string, released: number | undefined, family = "f") => ({
-  providerID,
-  modelID,
-  family,
-  released,
-})
+const model = (providerID: string, modelID: string) => ({ providerID, modelID })
+const ids = (models: readonly { modelID: string }[]) => models.map((item) => item.modelID)
 
-describe("filter", () => {
-  test("without choices: the newest of a family within six months, and the undated", () => {
-    const models = [
-      model("anthropic", "sonnet-5", now - 10 * day),
-      model("anthropic", "sonnet-4", now - 100 * day),
-      model("anthropic", "haiku", now - 20 * day, "haiku"),
-      model("anthropic", "ancient", now - 400 * day, "old"),
-      model("openrouter", "mystery", undefined),
-      model("openrouter", "zero", 0),
-    ]
-    expect(BuffModelPrefs.filter(models, [], now).map((m) => m.modelID)).toEqual(["sonnet-5", "haiku", "mystery", "zero"])
+describe("filter (#1143)", () => {
+  test("every model of a provider's list is on, however long the list", () => {
+    const openrouter = ["a", "b", "c", "d", "e"].map((id) => model("openrouter", id))
+    expect(ids(BuffModelPrefs.filter(openrouter, []))).toEqual(["a", "b", "c", "d", "e"])
   })
 
-  // #763: a model from the person's own provider has no release date — the schema writes 0 for it.
-  // That is «unknown», not 1970: it shows by default, and a «hide» still hides it.
-  test("released 0 is an unknown date: shown by default, hidden on request", () => {
-    const own = [model("litellm", "deepseek", 0), model("litellm", "glm", 0)]
-    expect(BuffModelPrefs.filter(own, [], now).map((m) => m.modelID)).toEqual(["deepseek", "glm"])
-    expect(
-      BuffModelPrefs.filter(own, [{ providerID: "litellm", modelID: "glm", visibility: "hide" }], now).map((m) => m.modelID),
-    ).toEqual(["deepseek"])
+  test("a model is off only when the person switched it off; switching it on again brings it back", () => {
+    const models = [model("a", "kept"), model("a", "off"), model("a", "back")]
+    const shown = BuffModelPrefs.filter(models, [
+      { providerID: "a", modelID: "off", visibility: "hide" },
+      { providerID: "a", modelID: "back", visibility: "show" },
+    ])
+    expect(ids(shown)).toEqual(["kept", "back"])
   })
 
-  test("a choice wins over the rule, both ways", () => {
-    const models = [model("a", "fresh", now - day), model("a", "stale", now - 300 * day)]
-    const shown = BuffModelPrefs.filter(
-      models,
-      [
-        { providerID: "a", modelID: "fresh", visibility: "hide" },
-        { providerID: "a", modelID: "stale", visibility: "show" },
-      ],
-      now,
-    )
-    expect(shown.map((m) => m.modelID)).toEqual(["stale"])
+  test("the model in force stays listed even when switched off", () => {
+    const models = ["a", "b", "c"].map((id) => model("openrouter", id))
+    const off = ["a", "b", "c"].map((modelID) => ({ providerID: "openrouter", modelID, visibility: "hide" as const }))
+    expect(ids(BuffModelPrefs.filter(models, off, { providerID: "openrouter", modelID: "b" }))).toEqual(["b"])
   })
 
-  test("families are per provider: the same family name at two providers keeps both newest", () => {
-    const models = [model("a", "x", now - day, "fam"), model("b", "y", now - 2 * day, "fam")]
-    expect(BuffModelPrefs.filter(models, [], now).map((m) => m.modelID)).toEqual(["x", "y"])
+  test("visible: on unless switched off", () => {
+    expect(BuffModelPrefs.visible(undefined)).toBe(true)
+    expect(BuffModelPrefs.visible("show")).toBe(true)
+    expect(BuffModelPrefs.visible("hide")).toBe(false)
   })
 })

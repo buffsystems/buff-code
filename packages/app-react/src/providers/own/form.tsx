@@ -217,10 +217,10 @@ export function OwnProviderForm(props: {
                         placeholder="200k"
                         aria-label={t("Context window of {model}", { model })}
                         aria-invalid={unread(model) || undefined}
-                        title={t("The model's context window in tokens: 128k, 1M. Empty — not set, 200k is assumed.")}
+                        title={t("The model's context window in tokens: 128k, 1M. Empty — not set, 500k is assumed.")}
                         onChange={(event) => size(model, event.currentTarget.value)}
                       />
-                      {!windows[model]?.trim() && <span className="ui-hint">{t("not set, 200k is assumed")}</span>}
+                      {!windows[model]?.trim() && <span className="ui-hint">{t("not set, 500k is assumed")}</span>}
                     </label>
                   )}
                 </div>

@@ -57,7 +57,10 @@ export function DialogManageModels(props: { server: Server; directory?: string; 
             data-slot="manage-models-scroll"
           >
             <ModelVisibilityGroups
+              server={props.server}
+              directory={props.directory}
               models={catalog.models}
+              connected={catalog.connected}
               ready={catalog.ready}
               filter={filter}
               collapsed={collapsed}

@@ -53,6 +53,11 @@ export async function get(baseURL: string, apiKey: string, existing: readonly Mo
 
 export type Snapshot = readonly RemoteModel[]
 
+/** Entries kept from an earlier answer, each decoded again: one that no longer reads is left out. */
+export function parse(data: readonly unknown[]): Snapshot {
+  return data.flatMap((raw) => Option.toArray(decodeModel(raw)))
+}
+
 export async function load(baseURL: string, apiKey: string): Promise<Snapshot> {
   const response = await fetch(`${baseURL.replace(/\/+$/, "")}/models`, {
     headers: {
@@ -64,10 +69,7 @@ export async function load(baseURL: string, apiKey: string): Promise<Snapshot> {
 
   // Decode each item tolerantly so one malformed entry cannot discard the
   // whole inventory. A malformed envelope still fails the fetch.
-  return decodeResponse(await response.json()).data.flatMap((raw) => {
-    const model = Option.getOrUndefined(decodeModel(raw))
-    return model ? [model] : []
-  })
+  return parse(decodeResponse(await response.json()).data)
 }
 
 /** Combine remote facts with source templates, never a previously transformed model result. */

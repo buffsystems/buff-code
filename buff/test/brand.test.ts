@@ -43,11 +43,28 @@ test("состояние лежит в нашем каталоге", () => {
   expect(desktop).not.toContain('"opencode", "service-local.json"')
 })
 
-test("свои провайдеры — как у апстрима, каталог моделей — из вшитого снимка (#562)", () => {
+test("свои провайдеры — как у апстрима, модели — из списка самого провайдера, без вшитого каталога (#562, #1143)", () => {
   const internal = read("packages/core/src/plugin/internal.ts")
   expect(internal).toContain("  ...ProviderPlugins,")
   expect(internal).toContain("plugins.filter(BuffBrand.keepPlugin)")
-  expect(read("packages/core/src/models-dev.ts")).toContain("OFFLINE_MODEL_CATALOG")
+  expect(internal).toContain("ModelListsPlugin")
+  expect(existsSync(join(root, "packages/core/src/models-dev.ts"))).toBe(false)
+  expect(existsSync(join(root, "packages/core/src/models-dev/snapshot.txt"))).toBe(false)
+  expect(read("packages/core/src/provider-definitions/list.ts")).not.toContain("models:")
+})
+
+// #1143: ни одного списка моделей в коде — ни выписанных моделей, ни модели, добавленной по вшитому имени.
+test("в коде службы нет своих списков моделей: модели приходят от провайдера или их вводит человек (#1143)", () => {
+  const written = /\{\s*id:\s*["'][^"']+["'],\s*name:\s*["'][^"']+["'],\s*(released|context|family|limit|cost|capabilities)\b/
+  const added = /\b(providers|evt|editor)\.models\.update\([^,()]+,\s*(Model\.ID\.make\()?["'`]/
+  const found = [...new Bun.Glob("packages/core/src/**/*.ts").scanSync(root)].filter((file) => {
+    const src = read(file)
+    return written.test(src) || added.test(src)
+  })
+  expect(found).toEqual([])
+  // Сторож видит то, что ищет: так выглядел прежний список Qwen.
+  expect(written.test('const MODELS = [{ id: "qwen4-max", name: "Qwen4 Max", released: "2026-10-26" }]')).toBe(true)
+  expect(added.test('providers.models.update(providerID, "qwen4-max", (model) => {})')).toBe(true)
 })
 
 test("macOS-пакет подписан ad-hoc без hardened runtime — иначе dyld не грузит Electron Framework (#377)", () => {
@@ -235,7 +252,7 @@ test("пользователь не читает «OpenCode» как имя на
       reason: "имя темы подсветки кода — идентификатор, на экран не выводится",
     },
     {
-      path: /^packages\/(session-ui\/src\/tools\/tool-renderer\.tsx|app-react\/src\/session\/timeline\/tools\/info\.ts|core\/src\/plugin\/provider\/opencode\.ts)$/,
+      path: /^packages\/(session-ui\/src\/tools\/tool-renderer\.tsx|app-react\/src\/session\/timeline\/tools\/info\.ts|core\/src\/plugin\/provider\/opencode\.ts|core\/src\/provider-definitions\/list\.ts)$/,
       text: /OpenCode/,
       reason: "облачный сервис апстрима (OpenCode Zen/Console) — имя провайдера, как Anthropic или OpenAI",
     },
