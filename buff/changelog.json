@@ -1,5 +1,30 @@
 [
   {
+    "tag": "0.43.1",
+    "highlights": [
+      {
+        "source": "desktop",
+        "lang": "ru",
+        "items": [
+          {
+            "title": "Переполненный чат снова сжимается",
+            "description": "Если история стала больше окна модели — например, после больших выгрузок чисел, — сжатие урезает длинные результаты инструментов, а при необходимости пересказывает историю по частям. Чат продолжает работу вместо ошибки «prompt is too long»."
+          }
+        ]
+      },
+      {
+        "source": "desktop",
+        "lang": "en",
+        "items": [
+          {
+            "title": "An overflowing chat compacts again",
+            "description": "When the history grows larger than the model's window — after big dumps of numbers, say — compaction cuts long tool results and, if needed, retells the history in parts. The chat goes on instead of failing with «prompt is too long»."
+          }
+        ]
+      }
+    ]
+  },
+  {
     "tag": "0.28.0",
     "highlights": [
       {

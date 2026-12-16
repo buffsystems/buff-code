@@ -55,8 +55,8 @@ interface Input {
     retry: boolean,
   ) => Effect.Effect<{ readonly retry: false } | SessionRunnerRetry.Decision>
   readonly recoverContinuation: boolean
-  /** The runner owns compaction policy; the attempt invokes it only before durable output. */
-  readonly recoverOverflow: Effect.Effect<boolean>
+  /** The runner owns compaction policy; the attempt invokes it only before durable output, with the provider's message. */
+  readonly recoverOverflow: (message: string) => Effect.Effect<boolean>
 }
 
 const TOOLS_INTERRUPTED = { type: "aborted", message: "Tool execution interrupted" } as const
@@ -148,7 +148,7 @@ export const make = Effect.gen(function* () {
         if (
           !publisher.record().outputStarted &&
           isContextOverflowFailure(overflowFailure ?? streamFailure) &&
-          (yield* restore(input.recoverOverflow))
+          (yield* restore(input.recoverOverflow((overflowFailure ?? streamFailure)?.message ?? "")))
         )
           return Outcome.Compacted()
 

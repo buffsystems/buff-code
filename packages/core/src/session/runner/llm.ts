@@ -316,13 +316,13 @@ const layer = Layer.effect(
               retry: proposed,
             }),
           recoverContinuation,
-          recoverOverflow: Effect.suspend(() =>
+          recoverOverflow: (message) =>
             recoverOverflow && compaction.enabled()
               ? compaction
-                  .compact({ ...compactionInput, overflow: true })
+                  // Buff (#1154): the provider's own count sizes the retelling to its tokenizer.
+                  .compact({ ...compactionInput, overflow: true, measured: SessionCompaction.overflowTokens(message) })
                   .pipe(Effect.map((result) => result.status === "completed"))
               : Effect.succeed(false),
-          ),
         }).pipe(
           // A provider may refuse a named tool (with thinking on, for one): not the turn's failure.
           Effect.catchTag("Session.StepFailedError", (error) =>

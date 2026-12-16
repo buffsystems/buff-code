@@ -3069,6 +3069,40 @@ describe("SessionRunnerLLM", () => {
     expect(yield* s.context).toMatchObject([{ type: "compaction" }, { type: "assistant", finish: "stop" }])
   })
 
+  // Buff (#1154): the provider counted far more than the estimate — the retelling is cut to its
+  // count, so it is not refused as too long again and the chat goes on.
+  scenario("retells an overflow within the provider's own count of it", function* (s) {
+    s.currentModel = testModel("tight-window", { context: 60_000, output: 4_000 })
+    const dump = "x".repeat(50_000)
+    yield* s.llm.push(TestLLM.tool("call-dump", "echo", { text: dump }), TestLLM.text("Дамп готов", "dump-done"))
+    yield* s.runPrompt("Сделай дамп")
+    s.requests.length = 0
+    yield* s.llm.push(
+      [
+        LLMEvent.providerError({
+          message:
+            "This model's maximum context length is 60000 tokens. However, your prompt contains 90000 input tokens, which exceeds this limit even without any output tokens.",
+          classification: "context-overflow",
+        }),
+      ],
+      TestLLM.text("## Objective\n- Recovered the dump", "dump-summary"),
+      TestLLM.text("Продолжаю", "dump-continued"),
+    )
+    yield* s.runPrompt("Продолжай")
+
+    expect(s.requests).toHaveLength(3)
+    const retold = JSON.stringify(s.requests[1].messages)
+    expect(retold).toContain("Сделай дамп")
+    expect(retold).toContain("characters cut")
+    // Scaled to the provider's count of the refused request, the retelling fits the window less the answer.
+    expect((retold.length / JSON.stringify(s.requests[0].messages).length) * 90_000).toBeLessThan(60_000 - 4_000)
+    expect(userTexts(s.requests[2])[0]).toContain("- Recovered the dump")
+    expect(yield* s.context).toMatchObject([
+      { type: "compaction", summary: "## Objective\n- Recovered the dump" },
+      { type: "assistant", finish: "stop" },
+    ])
+  })
+
   scenario("refreshes preparation after overflow compaction without promoting new input", function* (s) {
     yield* setupOverflowRecovery(s)
 

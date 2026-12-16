@@ -48,9 +48,14 @@ const cost = [
     },
   },
 ]
+// Buff (#1154): a provider message refusing the request as too long, when a test wants one.
+let refuse: ((request: LLMRequest) => string | undefined) | undefined
 const client = Layer.mock(LLMClient.Service)({
   stream: (request: LLMRequest) => {
     requests.push(request)
+    const refused = refuse?.(request)
+    if (refused !== undefined)
+      return Stream.make(LLMEvent.providerError({ message: refused, classification: "context-overflow" }))
     return Stream.make(
       LLMEvent.textDelta({ id: "summary", text: "## Objective\n- manual summary" }),
       LLMEvent.stepFinish({
@@ -631,5 +636,169 @@ it.effect("forked session compaction reuses the fork root prompt cache key", () 
 
     expect(requests).toHaveLength(1)
     expect(requests[0]?.promptCacheKey).toBe(rootID)
+  }),
+)
+
+// Buff (#1154): a chat whose history is already larger than the model's window must still compact —
+// the retelling request itself has to fit the window, or the chat cannot go on at all.
+const small = SessionRunnerModel.resolved(model, {
+  capabilities: { tools: true, input: ["text"], output: ["text"] },
+  cost,
+  limit: { context: 20_000, output: 4_000 },
+})
+// What the provider would count at worst: a token per digit, a token per four other characters.
+const worst = (request: LLMRequest) => {
+  const text = JSON.stringify({ system: request.system, messages: request.messages })
+  const digits = text.match(/\d/g)?.length ?? 0
+  return digits + (text.length - digits) / 4
+}
+const user = (text: string) =>
+  SessionMessage.User.make({
+    id: SessionMessage.ID.create(),
+    type: "user",
+    text,
+    time: { created: DateTime.makeUnsafe(0) },
+  })
+const answer = (text: string, result?: string) =>
+  Schema.decodeUnknownSync(SessionMessage.Assistant)({
+    id: SessionMessage.ID.create(),
+    type: "assistant",
+    agent: Agent.defaultID,
+    model: { id: "summary-model", providerID: "test" },
+    content: [
+      { type: "text", text },
+      ...(result === undefined
+        ? []
+        : [
+            {
+              type: "tool",
+              id: `call_${SessionMessage.ID.create()}`,
+              name: "nx_dump",
+              state: { status: "completed", input: {}, content: [{ type: "text", text: result }] },
+              time: { created: 0 },
+            },
+          ]),
+    ],
+    time: { created: 0, completed: 0 },
+  })
+const compactSmall = (id: string, messages: readonly SessionMessage.Info[], measured?: number) =>
+  Effect.gen(function* () {
+    const compaction = yield* SessionCompaction.Service
+    const session = yield* insertSession(Session.ID.make(id))
+    const modelRequests = yield* SessionModelRequest.Service
+    return yield* compaction.compact({
+      context: { ...loaded(session, messages), model: small },
+      prepare: modelRequests.compaction,
+      measured,
+    })
+  })
+
+test("Buff (#1154): digits of a tool result count a token each", () => {
+  const assistant = answer("Done", "38659 47.998\n".repeat(1_000))
+  const session = Session.Info.make({
+    id: Session.ID.make("ses_digits"),
+    projectID: Project.ID.global,
+    cost: Money.USD.zero,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
+    location: Location.Ref.make({ directory: AbsolutePath.make("/tmp") }),
+  })
+  const messages = [{ ...assistant, tokens: { input: 1_000, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } }]
+  // 13 000 characters, 10 000 of them digits: 10 000 + 3 000 / 4, not 13 000 / 4.
+  expect(
+    SessionCompaction.estimateTokens({
+      messages,
+      resolved: small,
+      context: { ...loaded(session, messages), model: small },
+    }),
+  ).toBe(1_000 + 10_000 + 750)
+})
+
+it.effect("Buff (#1154): a history over the window is retold in a request that fits it", () =>
+  Effect.gen(function* () {
+    requests = []
+    const dump = "38659 47.998 -12.345\n".repeat(20_000)
+    const messages = [user("Сделай дамп рёбер"), answer("Дамп готов", dump), user("Продолжай")]
+    expect(yield* compactSmall("ses_fit_tool", messages)).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(1)
+    expect(worst(requests[0])).toBeLessThan(16_000)
+    expect(JSON.stringify(requests[0].messages)).toContain("Сделай дамп рёбер")
+    expect(JSON.stringify(requests[0].messages)).toContain("38659 47.998")
+  }),
+)
+
+it.effect("Buff (#1154): words alone over the window are retold in parts, each part fitting", () =>
+  Effect.gen(function* () {
+    requests = []
+    const store = yield* SessionStore.Service
+    const prose = (n: number) => `Шаг ${n}: ` + "words of a long conversation ".repeat(300)
+    const messages = [
+      ...Array.from({ length: 12 }, (_, n) => [user(prose(n)), answer(prose(n))]).flat(),
+      user("Продолжай"),
+    ]
+    expect(yield* compactSmall("ses_fit_parts", messages)).toEqual({ status: "completed" })
+    expect(requests.length).toBeGreaterThan(1)
+    for (const request of requests) expect(worst(request)).toBeLessThan(16_000)
+    // Every part after the first carries the summary of the parts before it.
+    for (const request of requests.slice(1))
+      expect(JSON.stringify(request.messages)).toContain("<conversation-checkpoint>")
+    const sent = requests.map((request) => JSON.stringify(request.messages)).join("\n")
+    // The newest steps stay word for word in the retained tail; the older ones are all retold.
+    for (const n of [0, 3, 6]) expect(sent).toContain(`Шаг ${n}:`)
+    expect((yield* store.context(Session.ID.make("ses_fit_parts")))[0]).toMatchObject({
+      type: "compaction",
+      reason: "auto",
+      summary: "## Objective\n- manual summary",
+    })
+  }),
+)
+
+it.effect("Buff (#1154): the provider's own count of an overflow sizes the retelling", () =>
+  Effect.gen(function* () {
+    requests = []
+    // By characters the history fits; the provider counted it at three times that.
+    const messages = [user("Сделай дамп"), answer("Готово", "x".repeat(40_000)), user("Продолжай")]
+    expect(yield* compactSmall("ses_fit_measured", messages, 33_000)).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(1)
+    expect(JSON.stringify(requests[0].messages).length * 3).toBeLessThan(16_000 * 4)
+  }),
+)
+
+test("Buff (#1154): the provider's count is read from its overflow message", () => {
+  expect(
+    SessionCompaction.overflowTokens(
+      "This model's maximum context length is 1048576 tokens. However, your prompt contains 1048820 input tokens, which exceeds this limit even without any output tokens",
+    ),
+  ).toBe(1_048_820)
+  expect(SessionCompaction.overflowTokens("prompt is too long: 213462 tokens > 200000 maximum")).toBe(213_462)
+  expect(
+    SessionCompaction.overflowTokens("input (300000 tokens) is longer than the model's context length (262144 tokens)"),
+  ).toBe(300_000)
+  expect(
+    SessionCompaction.overflowTokens("prompt has 140,000 tokens, but the configured context size is 131,072 tokens"),
+  ).toBe(140_000)
+  expect(SessionCompaction.overflowTokens("context_length_exceeded")).toBeUndefined()
+})
+
+it.effect("Buff (#1154): a retelling refused as too long is cut to the provider's own count and sent again", () =>
+  Effect.gen(function* () {
+    requests = []
+    // By characters the retelling fits; the provider counts it at four times that and refuses it once.
+    refuse = (request) =>
+      requests.length === 1
+        ? `This model's maximum context length is 20000 tokens. However, your prompt contains ${Math.round(
+            JSON.stringify(request.messages).length,
+          )} input tokens, which exceeds this limit even without any output tokens.`
+        : undefined
+    const messages = [user("Сделай дамп"), answer("Готово", "x".repeat(40_000)), user("Продолжай")]
+    const outcome = yield* compactSmall("ses_fit_refused", messages).pipe(
+      Effect.ensuring(Effect.sync(() => (refuse = undefined))),
+    )
+    expect(outcome).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(2)
+    const retold = JSON.stringify(requests[1].messages)
+    expect(retold).toContain("characters cut")
+    // Counted the way the provider counted the refused one, the second request fits the window less the answer.
+    expect(retold.length).toBeLessThan(16_000)
   }),
 )

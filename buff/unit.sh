@@ -10,6 +10,13 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="${IMAGE:-buff-code-build:local}"
+# Рабочее дерево git (worktree) называет свой каталог git путём хоста: без него в контейнере git
+# отвечает «not a git repository» и падают тесты, которые зовут git в дереве (Npm.add и др.).
+mounts=(-v "$ROOT:/src")
+if [ -f "$ROOT/.git" ]; then
+  common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
+  mounts+=(-v "$common:$common")
+fi
 cd "$ROOT/packages"
 packages=("$@")
 if [ ${#packages[@]} -eq 0 ]; then
@@ -24,7 +31,7 @@ for pkg in "${packages[@]}"; do
   run="bun test"; grep -q '"test":' "$pkg/package.json" && run="bun run test"
   docker run --rm --init --shm-size=1g --cap-drop DAC_OVERRIDE --cap-drop DAC_READ_SEARCH \
     -e LANG=C.UTF-8 -e HOME=/root -e ELECTRON_DISABLE_SANDBOX=1 -e BUFF_TEST_NO_GPU=1 \
-    -v "$ROOT:/src" -w "/src/packages/$pkg" "$IMAGE" \
+    "${mounts[@]}" -w "/src/packages/$pkg" "$IMAGE" \
     xvfb-run -a -s "-screen 0 1920x1080x24" sh -c "openbox >/dev/null 2>&1 & $run" || failed+=("$pkg")
 done
 if [ ${#failed[@]} -gt 0 ]; then echo "НЕ ПРОШЛИ: ${failed[*]}"; exit 1; fi

@@ -16,7 +16,7 @@ import {
 import type { StreamOptions } from "@opencode/ai/route"
 import type { SessionCompactionResult } from "@opencode/plugin/effect/session"
 import { SessionError } from "@opencode/schema/session-error"
-import { Context, Effect, Layer, Stream } from "effect"
+import { Context, DateTime, Effect, Layer, Stream } from "effect"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
 import { Image } from "../image.js"
@@ -25,7 +25,8 @@ import { llmClient } from "../effect/app-node-platform.js"
 import { SessionEvent } from "./event.js"
 import type { SessionContext } from "./context.js"
 import { SessionHistory } from "./history.js"
-import type { SessionMessage } from "./message.js"
+import { SessionMessage } from "./message.js"
+import { SessionCompactionFit } from "./compaction-fit.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionProviderContext } from "./provider-context.js"
 import type { SessionRunnerModel } from "./runner/model.js"
@@ -46,6 +47,10 @@ const OUTPUT_TOKEN_MAX = 32_000
 const TOOL_OUTPUT_MAX_CHARS = 2_000
 const IMAGE_TOKEN_ESTIMATE = 1_500
 const PDF_TOKEN_ESTIMATE = 2_000
+/** Buff (#1154): the share of the window a fitted retelling may fill — an estimate is not the provider's count. */
+const FIT_SHARE = 0.95
+/** Buff (#1154): how many times a retelling refused as too long is planned again by the provider's count. */
+const FIT_ROUNDS = 3
 const SUMMARY_TEMPLATE = `You MUST use this format for your response (you may omit sections that aren't applicable). Do not include the <template> tags in your response.
 <template>
 ## Objective
@@ -124,6 +129,8 @@ export type AutoInput = {
   readonly prepare: SessionModelRequest.Interface["compaction"]
   /** Known overflow must recover from durable history, not submit the overflowing native window again. */
   readonly overflow?: boolean
+  /** Buff (#1154): the tokens the provider counted in the current context when it refused it as too long. */
+  readonly measured?: number
 }
 
 type RequiredInput = {
@@ -213,24 +220,34 @@ export const estimateTokens = (input: RequiredInput) => {
       last.tokens.output +
       last.tokens.reasoning
     )
+  return added + fixedTokens(input.context, input.resolved)
+}
+
+/** What every request carries besides the history: the system prompt, instructions and tool definitions. */
+const fixedTokens = (context: SessionContext.Loaded, model: SessionRunnerModel.Resolved) => {
   const transcript = SessionModelRequest.baseTranscript({
-    agent: input.context.agent.info,
-    model: input.resolved,
-    tools: input.context.tools,
-    initial: input.context.initial,
+    agent: context.agent.info,
+    model,
+    tools: context.tools,
+    initial: context.initial,
     messages: [],
   })
   return (
-    added +
     // Buff (#1137): instruction files and memory ride in the first user message.
-    Token.estimate(input.context.opening ?? "") +
+    Token.estimate(context.opening ?? "") +
     transcript.system.reduce((sum, part) => sum + Token.estimate(part.text), 0) +
-    input.context.tools.definitions.reduce(
+    context.tools.definitions.reduce(
       (sum, tool) => sum + Token.estimate(tool.name + tool.description + JSON.stringify(tool.inputSchema)),
       0,
     )
   )
 }
+
+const weighMessage = (message: SessionMessage.Info, model: SessionRunnerModel.Resolved) =>
+  SessionModelRequest.unsupportedParts(toLLMMessages([message], model.ref), model.capabilities).reduce(
+    (sum, item) => sum + item.content.reduce((sum, part) => sum + estimatePart(part), 0),
+    0,
+  )
 
 const estimateMedia = (mime: string) => {
   const type = mime.toLowerCase()
@@ -246,12 +263,35 @@ const estimatePart = (part: ContentPart): number => {
   if (part.type === "tool-call") return Token.estimate(part.name + (JSON.stringify(part.input) ?? ""))
   if (part.result.type === "content")
     return part.result.value.reduce(
-      (sum, content) => sum + (content.type === "text" ? Token.estimate(content.text) : estimateMedia(content.mime)),
+      (sum, content) => sum + (content.type === "text" ? estimateResult(content.text) : estimateMedia(content.mime)),
       0,
     )
-  return Token.estimate(
+  return estimateResult(
     typeof part.result.value === "string" ? part.result.value : (JSON.stringify(part.result.value) ?? ""),
   )
+}
+
+/**
+ * Buff (#1154): tool results are often dumps of numbers, and many tokenizers make a token of every
+ * digit. Four characters a token undercounted such a dump threefold: the backstop stayed silent
+ * and the request overflowed the window. Counting a digit as a token errs on the early side.
+ */
+const estimateResult = (text: string) => {
+  const digits = text.match(/\d/g)?.length ?? 0
+  return digits + Token.estimate(text.replace(/\d/g, ""))
+}
+
+const OVERFLOW_COUNTS = [
+  /prompt contains ([\d,]+) (?:input )?tokens/i,
+  /prompt is too long: ([\d,]+) tokens/i,
+  /input \(([\d,]+) tokens\) is longer than/i,
+  /prompt has ([\d,]+) tokens?, but/i,
+]
+
+/** Buff (#1154): how many tokens the provider counted in a request it refused as too long, if it says. */
+export const overflowTokens = (message: string) => {
+  const found = OVERFLOW_COUNTS.map((pattern) => pattern.exec(message)?.[1]).find((value) => value !== undefined)
+  return found === undefined ? undefined : Number(found.replaceAll(",", ""))
 }
 
 /** Keep whole, real user messages, never synthetic guidance or half an attachment/tool exchange. */
@@ -416,6 +456,54 @@ const findTailStart = (messages: readonly SessionMessage.Info[], keepTokens: num
   // Without an older retained tail to summarize, summarize everything and retain nothing.
   return previousSummary?.recent ? conversation[0].index : messages.length
 }
+
+/** The model's window, narrowed by the session's own cap (#835) — never widened by it. */
+const windowOf = (model: SessionRunnerModel.Resolved, session: SessionSchema.Info) => {
+  const cap = session.limit?.context
+  return cap && cap > 0 && model.limit.context > 0 ? Math.min(model.limit.context, cap) : model.limit.context
+}
+
+/**
+ * Buff (#1154): how a retelling is sized to the window. `parts` plans the history in parts that fit
+ * with room for the summary; `ratio` says how far the estimate falls short of the provider's
+ * tokenizer — 1 until the provider has counted an overflow itself — and the budget shrinks by it.
+ */
+const fitting = (
+  input: { readonly context: SessionContext.Loaded; readonly measured?: number; readonly instructionUpdate?: string },
+  legacy: boolean,
+) => {
+  const model = input.context.model
+  const window = windowOf(model, input.context.session)
+  const weigh = (message: SessionMessage.Info) => weighMessage(message, model)
+  const fixed = fixedTokens(input.context, model)
+  const overhead = fixed + Token.estimate(buildPrompt(true, legacy) + (input.instructionUpdate ?? ""))
+  const estimated = input.context.messages.reduce((sum, message) => sum + weigh(message), fixed)
+  const output = Math.min(model.limit.output, OUTPUT_TOKEN_MAX)
+  return {
+    ratio: input.measured && estimated > 0 ? Math.max(1, input.measured / estimated) : 1,
+    /** The estimate of a retelling request for these messages. */
+    size: (messages: readonly SessionMessage.Info[]) =>
+      messages.reduce((sum, message) => sum + weigh(message), overhead),
+    parts: (messages: readonly SessionMessage.Info[], ratio: number) => {
+      if (window <= 0) return [messages]
+      const budget =
+        Math.floor(((Math.min(window, model.limit.input ?? window) - output) * FIT_SHARE) / ratio) - overhead
+      return SessionCompactionFit.plan(messages, weigh, budget, budget - Math.ceil(output / ratio))
+    },
+  }
+}
+
+/** The summary of the parts already retold, as the next part's request reads it. */
+const checkpoint = (input: { readonly reason: SessionMessage.Compaction["reason"] }, summary: string) =>
+  SessionMessage.CompactionCompleted.make({
+    id: SessionMessage.ID.create(),
+    type: "compaction",
+    status: "completed",
+    reason: input.reason,
+    summary,
+    recent: "",
+    time: { created: DateTime.makeUnsafe(0) },
+  })
 
 export const buildPrompt = (update: boolean, legacy = false) => {
   const shared = [
@@ -685,90 +773,118 @@ export const layer = Layer.effect(
       )
       // Checkpoints from the previous template ran far longer than this one asks for; its catch-all heading identifies them.
       const legacy = previous?.summary.includes(LEGACY_HEADING) ?? false
-      const prepared = yield* compactionRequest(input, history.messages)
-      if (prepared.event.result) return yield* supplied(input, prepared.event.result, history.recent)
-      // Hooks see the transcript alone; the summary prompt is appended after they run.
-      const first = LLMRequest.update(prepared.request, {
-        messages: [...prepared.request.messages, Message.user(buildPrompt(previous !== undefined, legacy))],
-      })
-      // Both requests share the retry allowance; rejected output never enters the reminder request.
-      const transient = SessionRunnerRetry.transient(yield* SessionRunnerRetry.policy(context.session.id), {
-        agent: context.agent.id,
-        model: context.model.ref,
-        hook: prepared.retry,
-      })
-      for (const request of [
-        first,
-        LLMRequest.update(first, {
-          messages: [
-            ...first.messages,
-            Message.user(
-              "The previous response did not fill in the required summary template. Do not call tools. Return the summary as text using the exact section headings from the template.",
-            ),
-          ],
-        }),
-      ]) {
-        yield* Stream.suspend(() => {
-          chunks.length = 0
-          providerState = undefined
-          failure = undefined
-          return llm.stream(request, prepared.options)
-        }).pipe(
-          Stream.runForEach((event) => {
-            if (LLMEvent.is.providerError(event))
-              failure = {
-                type: event.classification === "context-overflow" ? "provider.invalid-request" : "provider.error",
-                message: event.message,
-              }
-            if (LLMEvent.is.textDelta(event)) {
-              chunks.push(event.text)
-              return bus.publish(SessionEvent.Compaction.Delta, {
-                sessionID: context.session.id,
-                text: event.text,
-              })
-            }
-            if (LLMEvent.is.stepFinish(event)) {
-              providerState =
-                event.providerMetadata?.[context.model.model.route.providerMetadataKey ?? context.model.model.provider]
-              const step = SessionUsage.record(event.usage, context.model.cost)
-              usage = usage ? SessionUsage.add(usage, step) : step
-            }
-            if (LLMEvent.is.finish(event)) {
-              if (event.reason.normalized === "length")
-                failure = { type: "compaction.failed", message: "Compaction summary reached the output token limit" }
-              if (event.reason.normalized === "content-filter")
-                failure = {
-                  type: "provider.content-filter",
-                  message: "Compaction summary was blocked by the provider",
-                }
-              if (event.reason.normalized === "unknown")
-                return Effect.fail(
-                  new AIError({
-                    reason: new InvalidProviderOutputError({
-                      message: "The provider response ended with an unknown finish reason.",
-                      classification: "incomplete-stream",
-                    }),
-                  }),
-                )
-              if (event.reason.normalized === "error")
-                return Effect.fail(
-                  new AIError({ reason: new UnknownProviderError({ message: "Compaction generation failed" }) }),
-                )
-            }
-            return Effect.void
-          }),
-          transient,
-          Effect.catchTag("AI.Error", (error) =>
-            Effect.sync(() => {
-              failure = toSessionError(error)
+      // Buff (#1154): retold in parts when the history no longer fits one request; a retelling the
+      // provider still refuses as too long is planned again by the provider's own count of it.
+      const fit = fitting(input, legacy)
+      let ratio = fit.ratio
+      let summary = ""
+      for (let round = 0; round < FIT_ROUNDS; round++) {
+        const parts = fit.parts(history.messages, ratio)
+        let sent = 0
+        summary = ""
+        for (const [index, part] of parts.entries()) {
+          const live = index === parts.length - 1
+          const messages = index === 0 ? part : [checkpoint(input, summary), ...part]
+          sent = fit.size(messages)
+          const prepared = yield* compactionRequest(input, messages)
+          if (index === 0 && prepared.event.result) return yield* supplied(input, prepared.event.result, history.recent)
+          // Hooks see the transcript alone; the summary prompt is appended after they run.
+          const first = LLMRequest.update(prepared.request, {
+            messages: [
+              ...prepared.request.messages,
+              Message.user(buildPrompt(index > 0 || previous !== undefined, index === 0 && legacy)),
+            ],
+          })
+          // Both requests share the retry allowance; rejected output never enters the reminder request.
+          const transient = SessionRunnerRetry.transient(yield* SessionRunnerRetry.policy(context.session.id), {
+            agent: context.agent.id,
+            model: context.model.ref,
+            hook: prepared.retry,
+          })
+          for (const request of [
+            first,
+            LLMRequest.update(first, {
+              messages: [
+                ...first.messages,
+                Message.user(
+                  "The previous response did not fill in the required summary template. Do not call tools. Return the summary as text using the exact section headings from the template.",
+                ),
+              ],
             }),
-          ),
-          Effect.onInterrupt(() => recordUsage.pipe(Effect.andThen(interrupted(input)))),
-        )
-        if (failure || hasSummarySection(chunks.join(""))) break
+          ]) {
+            yield* Stream.suspend(() => {
+              chunks.length = 0
+              providerState = undefined
+              failure = undefined
+              return llm.stream(request, prepared.options)
+            }).pipe(
+              Stream.runForEach((event) => {
+                if (LLMEvent.is.providerError(event))
+                  failure = {
+                    type: event.classification === "context-overflow" ? "provider.invalid-request" : "provider.error",
+                    message: event.message,
+                  }
+                if (LLMEvent.is.textDelta(event)) {
+                  chunks.push(event.text)
+                  // Summaries of earlier parts are working material; the person watches the last one.
+                  return live
+                    ? bus.publish(SessionEvent.Compaction.Delta, { sessionID: context.session.id, text: event.text })
+                    : Effect.void
+                }
+                if (LLMEvent.is.stepFinish(event)) {
+                  providerState =
+                    event.providerMetadata?.[
+                      context.model.model.route.providerMetadataKey ?? context.model.model.provider
+                    ]
+                  const step = SessionUsage.record(event.usage, context.model.cost)
+                  usage = usage ? SessionUsage.add(usage, step) : step
+                }
+                if (LLMEvent.is.finish(event)) {
+                  if (event.reason.normalized === "length")
+                    failure = {
+                      type: "compaction.failed",
+                      message: "Compaction summary reached the output token limit",
+                    }
+                  if (event.reason.normalized === "content-filter")
+                    failure = {
+                      type: "provider.content-filter",
+                      message: "Compaction summary was blocked by the provider",
+                    }
+                  if (event.reason.normalized === "unknown")
+                    return Effect.fail(
+                      new AIError({
+                        reason: new InvalidProviderOutputError({
+                          message: "The provider response ended with an unknown finish reason.",
+                          classification: "incomplete-stream",
+                        }),
+                      }),
+                    )
+                  if (event.reason.normalized === "error")
+                    return Effect.fail(
+                      new AIError({ reason: new UnknownProviderError({ message: "Compaction generation failed" }) }),
+                    )
+                }
+                return Effect.void
+              }),
+              transient,
+              Effect.catchTag("AI.Error", (error) =>
+                Effect.sync(() => {
+                  failure = toSessionError(error)
+                }),
+              ),
+              Effect.onInterrupt(() => recordUsage.pipe(Effect.andThen(interrupted(input)))),
+            )
+            if (failure || hasSummarySection(chunks.join(""))) break
+          }
+          summary = chunks.join("")
+          if (failure || !hasSummarySection(summary)) break
+        }
+        const counted = failure ? overflowTokens(failure.message) : undefined
+        if (counted === undefined || sent <= 0 || counted / sent <= ratio) break
+        ratio = counted / sent
+        failure = undefined
       }
       yield* recordUsage
-      const summary = chunks.join("")
       if (failure || !hasSummarySection(summary)) {
         const error = failure ?? {
           type: "compaction.failed" as const,
@@ -816,9 +932,7 @@ export const layer = Layer.effect(
         return undefined
       if (picturesOverBudget(input, Effect.runSync(image.requestBudget))) return "pictures" as const
       const limit = input.resolved.limit
-      // The session's own cap (#835) narrows the window below the model's, never above it.
-      const cap = input.context.session.limit?.context
-      const context = cap && cap > 0 && limit.context > 0 ? Math.min(limit.context, cap) : limit.context
+      const context = windowOf(input.resolved, input.context.session)
       if (context <= 0) return undefined
       const output = Math.min(limit.output, OUTPUT_TOKEN_MAX)
       const promptCeiling = Math.min(
