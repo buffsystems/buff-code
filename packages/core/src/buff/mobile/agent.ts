@@ -30,6 +30,8 @@ export const OWNER = "owner"
 /** Телефон спрашивает, куда вошла машина, при каждом подключении (#684); смена дома приходит событием. */
 export const HOME_OP = "machine.home"
 export const HOME_STREAM = "machine.home"
+/** The gateway's answer to a push for a device that never named where push reaches it (a browser). */
+const NO_PUSH_ADDRESS = "relay: the device has no push address"
 
 /** Дом машины, как его видит телефон: имя и вид установки; null — без входа в Buff. */
 export type PhoneHome = { name: string; kind: Home["kind"] } | null
@@ -72,6 +74,9 @@ export class MobileAgent {
   /** Дом ещё не проверялся с запуска: телефону нечего сказать, он держит, что знал. */
   private homeChecked = false
   private readonly host: RelayHost
+  /** Devices the gateway answered «no push address» (#1151), with when each was last heard then:
+   *  a browser never has one, so it is not asked again until it is heard from anew. */
+  private readonly noAddress = new Map<string, number | null>()
   private readonly engine: PairingEngine
   readonly p: AgentPorts
 
@@ -239,10 +244,15 @@ export class MobileAgent {
   async notify(message: PushMessage, skip: (device: string) => boolean = () => false): Promise<number> {
     const local = this.local
     if (!local || !this.link?.connected) return 0
+    const heard = (device: string) => this.host.seen(local.identity.id, device)
+    const silent = (device: string) => this.noAddress.has(device) && this.noAddress.get(device) === heard(device)
     let sent = 0
-    for (const device of (await this.p.store.devices()).filter((d) => !d.revoked && !skip(d.device))) {
+    for (const device of (await this.p.store.devices()).filter((d) => !d.revoked && !skip(d.device) && !silent(d.device))) {
       const push = sealPush(local.identity, { id: device.device, dhPublic: fromB64u(device.dh) }, message)
-      if ((await this.request("push_send", { to: device.device, push })).ok) sent++
+      const reply = await this.request("push_send", { to: device.device, push })
+      if (reply.ok) sent++
+      if (!reply.ok && reply.error === NO_PUSH_ADDRESS) this.noAddress.set(device.device, heard(device.device))
+      else this.noAddress.delete(device.device)
     }
     return sent
   }

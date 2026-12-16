@@ -1,7 +1,7 @@
 // Телефон для Buff Code (#639): ключ машины — только владельцу и один на все запуски; новая сессия
 // с телефона — проект и модель только из списков машины; машина регистрируется на шлюзе без
 // лицензии и отключённый телефон теряет пару на шлюзе.
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { Schema } from "effect"
 import { PromptInput } from "@opencode/schema/prompt-input"
 import { mkdtemp, stat } from "node:fs/promises"
@@ -12,6 +12,7 @@ import {
   generateIdentity,
   openPush,
   RefusalError,
+  RelayHost,
   type DeviceRecord,
   type RelayConn,
   type SealedPush,
@@ -922,7 +923,7 @@ describe("api", () => {
 })
 
 /** A gateway in memory: registration, offers, revocations. */
-function fakeGateway() {
+function fakeGateway(answer?: (subject: string, body: Record<string, unknown>) => object | undefined) {
   const sent: Array<{ subject: string; body: Record<string, unknown> }> = []
   const conn: RelayConn = {
     subscribe: (subject, o) => {
@@ -932,11 +933,11 @@ function fakeGateway() {
     publish: (subject, data) => {
       const body = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>
       sent.push({ subject, body })
-      const answer = subject.startsWith("relay.cmd.register.")
+      const said = subject.startsWith("relay.cmd.register.")
         ? { ok: true, token: "peer-token", exp: 4_600, pairs: [] }
-        : { ok: true, pairId: "P2" }
+        : (answer?.(subject, body) ?? { ok: true, pairId: "P2" })
       const reply = subs.get(String(body.reply))
-      reply?.(null, { subject: String(body.reply), data: new TextEncoder().encode(JSON.stringify(answer)) })
+      reply?.(null, { subject: String(body.reply), data: new TextEncoder().encode(JSON.stringify(said)) })
     },
     close: async () => {},
     closed: () => new Promise(() => {}),
@@ -1105,6 +1106,44 @@ describe("agent", () => {
     expect(sent.map((s) => s.body.to)).toEqual([pixel.id])
     const push = sent[0]!.body.push as SealedPush
     expect(openPush(pixel, { id: machine.id, dhPublic: machine.dhPublic }, push)).toEqual(message)
+    await agent.stop()
+  })
+
+  test("a device with no push address is not asked again until it comes in (#1151)", async () => {
+    // A browser signed in to a cloud machine never has one: a notice per finished reply to each of
+    // them was a stream of refusals at the gateway.
+    const gw = fakeGateway((subject, body) =>
+      subject.startsWith("relay.cmd.push_send.") && body.to === browser.id
+        ? { ok: false, error: "relay: the device has no push address" }
+        : undefined,
+    )
+    const store = fileStore(path.join(await mkdtemp(path.join(os.tmpdir(), "mobile-")), "m"))
+    const agent = new MobileAgent({
+      store,
+      connect: async () => gw.conn,
+      gatewayHost: "dev.buff.systems",
+      display: () => "laptop",
+      exec: async () => ({ ok: true }),
+      now: () => 1_000,
+    })
+    const machine = await store.identity()
+    const [pixel, browser] = [generateIdentity().identity, generateIdentity().identity]
+    for (const [device, pairId] of [
+      [pixel, "P1"],
+      [browser, "P2"],
+    ] as const)
+      await store.saveDevice({ ...record, peer: machine.id, device: device.id, dh: b64u(device.dhPublic), pairId })
+    await agent.start()
+    const message = { title: "Готово", body: "Поиск · laptop", link: "buff://m/session/s", at: 1 }
+    const asked = () => gw.sent.filter((s) => s.subject.startsWith("relay.cmd.push_send.")).map((s) => s.body.to)
+    expect(await agent.notify(message)).toBe(1)
+    expect(await agent.notify(message)).toBe(1)
+    expect(asked()).toEqual([pixel.id, browser.id, pixel.id])
+    // The browser is heard again (a frame of its own): it may have an address now.
+    const heard = spyOn(RelayHost.prototype, "seen").mockImplementation((_peer, device) => (device === browser.id ? 5_000 : null))
+    await agent.notify(message)
+    heard.mockRestore()
+    expect(asked().slice(3)).toEqual([pixel.id, browser.id])
     await agent.stop()
   })
 
