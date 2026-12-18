@@ -25,6 +25,8 @@ export type TimelineActions = {
   turnSummary?: (input: { userMessageID: string }) => ReactNode
   /** Buff (#817): a public link to this message — the share dialog with it picked. */
   share?: (messageID: string) => void
+  /** Buff (#1159): a new chat with the history up to this answer, as on the phone and the web. */
+  branch?: (messageID: string) => void
 }
 
 export type TimelineDisclosure = {

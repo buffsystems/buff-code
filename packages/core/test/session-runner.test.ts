@@ -6502,12 +6502,12 @@ describe("SessionRunnerLLM long chat after a pause", () => {
       s.requests.length = 0
     })
 
-  const answerQuestion = (value: string) =>
+  const answerQuestion = (value: string, extra: Record<string, string> = {}) =>
     Effect.gen(function* () {
       const forms = yield* Form.Service
       const [question] = yield* Effect.eventually(forms.list({ sessionID }).pipe(Effect.filterOrFail((list) => list.length > 0)))
-      expect(question?.metadata).toEqual({ kind: "question", buffLongChat: true })
-      yield* forms.reply({ id: question!.id, answer: { q0: value } })
+      expect(question?.metadata).toEqual({ kind: "question", buffLongChat: true, buffLongChatRemember: true })
+      yield* forms.reply({ id: question!.id, answer: { q0: value, ...extra } })
     })
 
   scenario("asks first, then compresses the history before the new message", function* (s) {
@@ -6537,6 +6537,26 @@ describe("SessionRunnerLLM long chat after a pause", () => {
     expect(s.requests).toHaveLength(1)
     expect(s.requests[0]?.toolChoice).toBeUndefined()
     expect(userTexts(s.requests[0]!).join("\n")).toContain("Next question")
+  })
+
+  // #1157: «don't ask again in this chat» — the next pause in it is shortened without a question.
+  scenario("a remembered answer is applied at the next pause without asking", function* (s) {
+    yield* longChatAfterPause(s)
+    yield* s.llm.push(TestLLM.tool("call-compress", "compress", {}), TestLLM.textWithUsage("Next answer", "text-next", 150_000))
+    yield* s.admit("Next question")
+    const run = yield* s.resume.pipe(Effect.forkChild)
+    yield* answerQuestion("compress", { remember: "chat" })
+    yield* Fiber.join(run)
+    yield* TestClock.adjust("31 minutes")
+    s.requests.length = 0
+
+    yield* s.llm.push(TestLLM.tool("call-compress-2", "compress", {}), TestLLM.text("Third answer", "text-third"))
+    yield* s.runPrompt("Third question")
+    const forms = yield* Form.Service
+    expect(yield* forms.list({ sessionID })).toEqual([])
+    expect(s.requests).toHaveLength(2)
+    expect(s.requests[0]?.toolChoice).toMatchObject({ type: "tool", name: "compress" })
+    expect(userTexts(s.requests[1]!).join("\n")).toContain("Third question")
   })
 
   scenario("does not ask after a short pause", function* (s) {

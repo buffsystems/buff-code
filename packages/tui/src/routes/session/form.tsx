@@ -11,6 +11,7 @@ import {
 } from "@opentui/core"
 import open from "open"
 import { useTheme, useThemes } from "../../context/theme"
+import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { BuffMcp } from "@opencode/schema/buff-mcp"
 import type { FormAnswer, FormField, FormValue } from "@opencode/client"
 import { useData, type FormWithLocation } from "../../context/data"
@@ -76,6 +77,12 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   drafts.delete(props.form.id)
 
   const [tabHover, setTabHover] = createSignal<number | "confirm" | null>(null)
+  // #1157: the long-chat question carries «don't ask again» — in this chat or in every chat — as
+  // two check rows under its answers; the picked one goes with the answer. Only when the server
+  // says it takes it: an older one would reject the answer.
+  const longChat = props.form.metadata?.[BuffLongChat.REMEMBERS] === true
+  const remembers: readonly BuffLongChat.Remember[] = longChat ? ["chat", "always"] : []
+  const [remember, setRemember] = createSignal<BuffLongChat.Remember>()
   const [reviewContentHeight, setReviewContentHeight] = createSignal(0)
   const [store, setStore] = createStore<FormDraft>(
     draft ?? {
@@ -283,7 +290,14 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   }
 
   function replySingle(field: FormAnswerField, value: FormValue) {
-    reply({ [field.key]: value })
+    const kept = remember()
+    reply({ [field.key]: value, ...(kept ? { [BuffLongChat.REMEMBER]: kept } : {}) })
+  }
+
+  /** The «don't ask again» row under the cursor, if the cursor is on one. */
+  const rememberRow = () => remembers[store.selected - rows().length - (custom() ? 1 : 0)]
+  function toggleRemember(scope: BuffLongChat.Remember) {
+    setRemember((was) => (was === scope ? undefined : scope))
   }
 
   function pick(value: FormValue, customValue?: string) {
@@ -330,6 +344,8 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   }
 
   function selectOption() {
+    const scope = rememberRow()
+    if (scope) return toggleRemember(scope)
     if (other()) {
       if (!multi()) {
         setStore("editing", true)
@@ -651,8 +667,8 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   }))
 
   Keymap.createLayer(() => {
-    const total = rows().length + (custom() ? 1 : 0)
-    const max = Math.min(total, 9)
+    const total = rows().length + (custom() ? 1 : 0) + remembers.length
+    const max = Math.min(rows().length + (custom() ? 1 : 0), 9)
     const external = externalField()
 
     return {
@@ -763,7 +779,19 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                 { bind: "return", title: t("Select answer"), group: t("Form"), run: () => selectOption() },
                 ...(multi()
                   ? [{ bind: "space", title: t("Toggle answer"), group: t("Form"), run: () => selectOption() }]
-                  : []),
+                  : longChat
+                    ? [
+                        {
+                          bind: "space",
+                          title: t("Don’t ask again"),
+                          group: t("Form"),
+                          run: () => {
+                            const scope = rememberRow()
+                            if (scope) toggleRemember(scope)
+                          },
+                        },
+                      ]
+                    : []),
                 {
                   bind: "escape",
                   title: t("Dismiss form"),
@@ -1105,6 +1133,48 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                         </Show>
                       </box>
                     </box>
+                  </box>
+                </Show>
+                <Show when={remembers.length > 0}>
+                  <box paddingTop={1}>
+                    <For each={remembers}>
+                      {(scope, i) => {
+                        const index = () => rows().length + (custom() ? 1 : 0) + i()
+                        const focused = () => store.selected === index()
+                        const on = () => remember() === scope
+                        return (
+                          <box
+                            flexDirection="row"
+                            backgroundColor={focused() ? theme.background.formfield.focused : theme.background.raised.base}
+                            onMouseMove={() => setStore("selected", index())}
+                            onMouseDown={() => setStore("selected", index())}
+                            onMouseUp={() => toggleRemember(scope)}
+                          >
+                            <text
+                              width={4}
+                              flexShrink={0}
+                              fg={
+                                focused()
+                                  ? theme.text.formfield.focused
+                                  : on()
+                                    ? theme.text.formfield.selected
+                                    : theme.text.muted
+                              }
+                            >
+                              [{on() ? "✓" : " "}]
+                            </text>
+                            <text fg={focused() ? theme.text.formfield.focused : theme.text.muted}>
+                              {scope === "chat" ? t("Don’t ask again in this chat") : t("Don’t ask again")}
+                            </text>
+                          </box>
+                        )
+                      }}
+                    </For>
+                    <Show when={remember() === "always"}>
+                      <text fg={theme.text.muted}>
+                        {t("The answer will apply in every chat. To get the question back: Settings → Experimental.")}
+                      </text>
+                    </Show>
                   </box>
                 </Show>
               </box>

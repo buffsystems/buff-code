@@ -88,19 +88,31 @@ for (const grouped of [false, true]) {
       await page.reload()
       await timeline.transport.waitForConnection()
       const group = page.locator('[data-component="collapsed-tool-group"]')
-      const groupTrigger = group.locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
+      // A closed group's only collapsed button is its head, in both windows.
+      const groupTrigger = group.locator('button[aria-expanded="false"]')
+      // Buff (#1156): the React window draws a group's calls as the design system's step rows (#1064):
+      // a launched background shell is a finished call there, with no card, shimmer or output of its
+      // own, so it must neither claim to run nor poll its output.
+      const cards = !grouped || !process.env.PLAYWRIGHT_APP_DIR
+      const steps = async () => {
+        await expect(group.getByText("Ran command", { exact: true })).toHaveCount(2)
+        await expect(group.getByText("running", { exact: true })).toHaveCount(0)
+      }
       if (grouped) {
         await expect(group).toHaveAttribute("data-timeline-part-ids", "call_read,call_sh_background,call_sh_other")
-        await expect(groupTrigger).toHaveAttribute("aria-expanded", "false")
         await groupTrigger.click()
+        await expect(group.locator('button[aria-expanded="true"]')).toBeVisible()
       }
+      if (!cards) await steps()
       const card = page.locator(`[data-timeline-part-id="call_${shell.id}"]`)
       const shimmer = card.locator('[data-component="text-shimmer"]')
       const other = page.locator('[data-timeline-part-id="call_sh_other"] [data-component="text-shimmer"]')
-      await expect(shimmer).toHaveAttribute("data-active", "true")
-      await expect(other).toHaveAttribute("data-active", "true")
-      if (grouped) await card.locator('[data-slot="collapsible-trigger"]').click()
-      await expect(card.locator('[data-slot="bash-result"]')).toHaveText("Checking project")
+      if (cards) {
+        await expect(shimmer).toHaveAttribute("data-active", "true")
+        await expect(other).toHaveAttribute("data-active", "true")
+        if (grouped) await card.locator('[data-slot="collapsible-trigger"]').click()
+        await expect(card.locator('[data-slot="bash-result"]')).toHaveText("Checking project")
+      }
 
       state.finished = true
       await timeline.transport.send({
@@ -110,10 +122,13 @@ for (const grouped of [false, true]) {
         location: { directory },
         data: { id: shell.id, status, exit: status === "exited" ? 0 : 1 },
       })
-      await expect(shimmer).toHaveAttribute("data-active", "false")
-      await expect(other).toHaveAttribute("data-active", "true")
-      await expect(card.locator('[data-slot="bash-result"]')).toHaveText("Checking project\nCheck finished")
-      await expect(card.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "true")
+      if (!cards) await steps()
+      if (cards) {
+        await expect(shimmer).not.toHaveAttribute("data-active", "true")
+        await expect(other).toHaveAttribute("data-active", "true")
+        await expect(card.locator('[data-slot="bash-result"]')).toHaveText("Checking project\nCheck finished")
+        await expect(card.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "true")
+      }
       await page.locator("[data-timeline-virtual-content]").screenshot({ path: info.outputPath("shell-finished.png") })
 
       const requests = state.requests
@@ -122,7 +137,8 @@ for (const grouped of [false, true]) {
 
       await page.reload()
       if (grouped) await groupTrigger.click()
-      await expect(shimmer).toHaveAttribute("data-active", "false")
+      if (!cards) return steps()
+      await expect(shimmer).not.toHaveAttribute("data-active", "true")
       await expect(other).toHaveAttribute("data-active", "true")
     })
   }
@@ -184,7 +200,7 @@ test("shows the authoritative foreground result after streaming shell output", a
       metadata: { status: "completed", exit: 0 },
     },
   })
-  await expect(shimmer).toHaveAttribute("data-active", "false")
+  await expect(shimmer).not.toHaveAttribute("data-active", "true")
   await expect(card.locator('[data-slot="bash-result"]')).toHaveText(
     "Checking project\nCheck finished\nCommand exited with code 0.",
   )

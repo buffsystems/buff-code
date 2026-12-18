@@ -2,7 +2,7 @@
 // (#449) — the rewind asks first, showing what comes back and which files someone changed after
 // the turn — and a failed turn's card with its reason and the way out (#458).
 
-import { Button, Callout, Dialog, DialogBody, DialogFooter } from "@buff/ui/react"
+import { Button, Callout, ConfirmDialog, RevertDialog } from "@buff/ui/react"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import type { SessionMessageUser } from "@opencode/client/promise"
 import type { SessionTurnFailure } from "@opencode/session-ui/actions"
@@ -121,53 +121,43 @@ function TurnMemory(props: { server: Server; sessionID: string; userMessageID: s
 
 type Choice = { files: boolean } | undefined
 
-function RevertDialog(props: { preview: BuffTurn.Preview; problem?: string; onChoice: (choice: Choice) => void }) {
-  const i18n = useI18n()
-  const t = i18n.buff.t
-  const verdict = BuffTurn.verdict(props.preview, t, i18n.buff.n)
+type RevertPreview = Parameters<typeof RevertDialog>[0]["preview"]
+
+/** The machine's preview in the design system's words (#1159): one rewind question for every client. */
+const asRevertPreview = (preview: BuffTurn.Preview): RevertPreview => ({
+  snapshots: preview.snapshots,
+  files: preview.files.map((file) => ({
+    path: file.file,
+    added: file.additions,
+    removed: file.deletions,
+    status: file.status,
+    external: file.external,
+  })),
+})
+
+function RevertAsk(props: { preview: BuffTurn.Preview; problem?: string; onChoice: (choice: Choice) => void }) {
+  const t = useI18n().buff.t
+  const cancel = () => props.onChoice(undefined)
+  if (props.problem)
+    return (
+      <ConfirmDialog
+        open
+        title={t("Rewind the turn?")}
+        message={t("Could not check which files come back: {problem} The rewind is still possible.", {
+          problem: props.problem,
+        })}
+        confirmLabel={t("Rewind")}
+        onConfirm={() => props.onChoice({ files: true })}
+        onCancel={cancel}
+      />
+    )
   return (
-    <Dialog
+    <RevertDialog
       open
-      title={props.problem ? t("Rewind the turn?") : verdict.title}
-      closeLabel={i18n.t("ui.common.close")}
-      onOpenChange={(open) => !open && props.onChoice(undefined)}
-    >
-      <DialogBody>
-        <div className="flex flex-col gap-3" data-component="buff-turn-revert" data-safe={verdict.safe}>
-          <span>
-            {props.problem
-              ? t("Could not check which files come back: {problem} The rewind is still possible.", {
-                  problem: props.problem,
-                })
-              : verdict.text}
-          </span>
-          {props.preview.files.length > 0 && (
-            <div className="turn-files">
-              {props.preview.files.map((file) => (
-                <FileRow key={file.file} file={file} />
-              ))}
-            </div>
-          )}
-        </div>
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={() => props.onChoice(undefined)}>
-          {t("Cancel")}
-        </Button>
-        {props.preview.files.length > 0 && (
-          <Button variant="outline" data-action="buff-turn-revert-chat" onClick={() => props.onChoice({ files: false })}>
-            {t("Only the conversation")}
-          </Button>
-        )}
-        <Button
-          variant={verdict.safe ? "primary" : "destructive"}
-          data-action="buff-turn-revert-confirm"
-          onClick={() => props.onChoice({ files: true })}
-        >
-          {verdict.safe ? t("Rewind") : t("Rewind and overwrite the edits")}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+      preview={asRevertPreview(props.preview)}
+      onRevert={(files) => props.onChoice({ files })}
+      onCancel={cancel}
+    />
   )
 }
 
@@ -188,7 +178,7 @@ export function useRevertConfirm(server: Server, sessionID: string, directory: (
     return new Promise<Choice>((resolve) => {
       const settled = { value: false }
       dialog.show((close) => (
-        <RevertDialog
+        <RevertAsk
           preview={preview}
           problem={failure.problem}
           onChoice={(choice) => {

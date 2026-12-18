@@ -1,6 +1,7 @@
 // Rewinding a session to one of its prompts (#584), ported from the Solid session revert: stage
 // the rewind (interrupting a running turn), drop the queue written against the rewound history,
-// and put the rewound prompt back into the composer; redo moves the rewind forward or clears it.
+// and put the rewound prompt back into the composer; redo moves the rewind forward or clears it,
+// bringBack takes it all back.
 // The timeline's «rewind to here» and Buff's «Bring it back» strip both use it.
 
 import { extractPromptComments, extractPromptFromMessage } from "@opencode/app/react-reuse/composer-prompt"
@@ -110,6 +111,13 @@ export function createSessionRevert(input: RevertInput) {
     input.setActiveMessage?.(previous)
   }
 
+  const clear = async () => {
+    if (!(await request(() => api().revert.clear({ sessionID: input.sessionID })))) return
+    input.draft.reset()
+    input.draft.context.replaceComments([])
+    input.setActiveMessage?.(userMessages().at(-1))
+  }
+
   return {
     async to(messageID: string) {
       const messages = userMessages()
@@ -132,10 +140,11 @@ export function createSessionRevert(input: RevertInput) {
       if (boundary < 0) return
       const next = messages[boundary + 1]
       if (next) return stage(next, messages[boundary])
-      if (!(await request(() => api().revert.clear({ sessionID: input.sessionID })))) return
-      input.draft.reset()
-      input.draft.context.replaceComments([])
-      input.setActiveMessage?.(messages.at(-1))
+      return clear()
+    },
+    /** #1159: «Вернуть как было» — the whole rewind back at once, as on the web and the phone. */
+    async bringBack() {
+      if (revertedID()) await clear()
     },
   }
 }

@@ -139,6 +139,8 @@ export const Patch = Schema.Struct({
     long_chat_warnings: Schema.NullOr(Schema.Boolean).pipe(optional),
     long_chat_tokens: Schema.NullOr(NonNegativeInt).pipe(optional),
     long_chat_idle_minutes: Schema.NullOr(NonNegativeInt).pipe(optional),
+    // Buff (#1157): the remembered answer after a pause; null — ask again.
+    long_chat_pause: Schema.NullOr(Schema.Literals(["compress", "continue"])).pipe(optional),
     compress_user_message_tokens: Schema.NullOr(NonNegativeInt).pipe(optional),
   }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })

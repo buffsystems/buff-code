@@ -240,7 +240,7 @@ const source = {
   "ui.message.copy": "Copy",
   "ui.message.copyMessage": "Copy message",
   "ui.message.forkMessage": "Fork to new chat",
-  "ui.message.revertMessage": "Revert message",
+  "ui.message.revertMessage": "Rewind to here",
   "ui.message.copyResponse": "Copy response",
   "ui.message.copied": "Copied",
   "ui.message.thought": "Thought",

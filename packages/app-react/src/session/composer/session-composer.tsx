@@ -235,7 +235,7 @@ function ActiveComposer(props: { directory: string }) {
           <BuffSnapshotGitStrip {...scope} />
           <BuffWindowsToolsStrip server={scope.server} />
           <BuffHarnessProgress server={scope.server} />
-          <RevertedStrip scope={scope} onRedo={() => void revert.redo()} />
+          <RevertedStrip scope={scope} onBringBack={() => void revert.bringBack()} />
         </div>
         <Composer
           recentFiles={recentFiles}

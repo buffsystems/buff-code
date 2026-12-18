@@ -2383,6 +2383,7 @@ export type ConfigUpdateInput = {
         readonly long_chat_warnings?: boolean | null | undefined
         readonly long_chat_tokens?: number | null | undefined
         readonly long_chat_idle_minutes?: number | null | undefined
+        readonly long_chat_pause?: "compress" | "continue" | null | undefined
         readonly compress_user_message_tokens?: number | null | undefined
       }
     | undefined

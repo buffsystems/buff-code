@@ -4,7 +4,13 @@ import { BuffI18n } from "@opencode/schema/buff-i18n"
 import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 
 test("without settings the defaults hold: 100 thousand tokens, 30 minutes, 2 thousand tokens a message", () => {
-  expect(BuffLongChat.settings([])).toEqual({ warnings: true, tokens: 100_000, idleMinutes: 30, userMessageTokens: 2000 })
+  expect(BuffLongChat.settings([])).toEqual({
+    warnings: true,
+    tokens: 100_000,
+    idleMinutes: 30,
+    userMessageTokens: 2000,
+    pause: "ask",
+  })
   expect(BuffLongChat.settings([undefined])).toEqual(BuffLongChat.DEFAULTS)
 })
 
@@ -12,9 +18,9 @@ test("each key comes from the highest section that has it", () => {
   expect(
     BuffLongChat.settings([
       { long_chat_tokens: 50_000, long_chat_idle_minutes: 10 },
-      { long_chat_warnings: false, long_chat_idle_minutes: 60 },
+      { long_chat_warnings: false, long_chat_idle_minutes: 60, long_chat_pause: "continue" },
     ]),
-  ).toEqual({ warnings: false, tokens: 50_000, idleMinutes: 60, userMessageTokens: 2000 })
+  ).toEqual({ warnings: false, tokens: 50_000, idleMinutes: 60, userMessageTokens: 2000, pause: "continue" })
 })
 
 test("a zero length of the kept message means the default, not an empty message", () => {
@@ -57,4 +63,15 @@ test("every word of the warnings is in Russian too", () => {
     switchAnyway: "Всё равно переключить",
     cancel: "Отмена",
   })
+})
+
+test("«don't ask again» rides beside the answer: split off, checked, absent from old clients (#1157)", () => {
+  expect(BuffLongChat.remembered({ q0: "compress" })).toEqual({ answer: { q0: "compress" } })
+  expect(BuffLongChat.remembered({ q0: "continue", remember: "chat" })).toEqual({
+    answer: { q0: "continue" },
+    remember: "chat",
+  })
+  expect(BuffLongChat.remembered({ q0: "continue", remember: "x" }).invalid).toContain("remember")
+  expect(BuffLongChat.answerOf({ q0: "compress" })).toBe("compress")
+  expect(BuffLongChat.answerOf({})).toBe("continue")
 })

@@ -176,6 +176,39 @@
     outline: none;
     unicode-bidi: plaintext;
   }
+  /* #1157: «don't ask again» under the long-chat answers — quiet, smaller than an answer. */
+  .question-remember {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding-inline: 0.5rem;
+  }
+  .question-remember__check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 0;
+    background: transparent;
+    padding: 0.25rem 0;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: 0.8125rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  .question-remember__check:hover,
+  .question-remember__check:focus-visible {
+    color: var(--foreground);
+    outline: none;
+  }
+  .question-remember__check .question-mark {
+    padding-top: 0;
+  }
+  .question-remember__hint {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+  }
   .question-mark {
     display: flex;
     padding-top: 0.125rem;

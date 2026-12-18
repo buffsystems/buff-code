@@ -147,13 +147,40 @@ function TimelineView(props: { server: Server; sessionID: string; active: boolea
     (path: string, signal: AbortSignal) => readLocalImage(server.api(), directory, path, signal),
     [server, directory],
   )
+  // #1159: a branch from an answer keeps the history up to it — cut before the next request —
+  // and is named after the chat, as the phone and the web name theirs.
+  const branch = useCallback(
+    async (answerID: string) => {
+      const state = server.data.state.get().session
+      const list = state.message[props.sessionID] ?? []
+      const next = list.slice(list.findIndex((m) => m.id === answerID) + 1).find((m) => m.type === "user")
+      const api = server.api().session
+      const made = await api.fork({ sessionID: props.sessionID, ...(next ? { before: next.id } : {}) })
+      const title = i18n.buff.t("Branch: {title}", { title: state.info[props.sessionID]?.title ?? made.title ?? "" })
+      await api.update({ sessionID: made.id, title: title.trim() }).catch(() => undefined)
+      navigateToSession(made.id)
+    },
+    [server, props.sessionID, i18n, navigateToSession],
+  )
   const actions = useMemo<TimelineActions>(
     () => ({
       navigateToSession: (id: string) => void navigateToSession(id),
       sessionHref: (id: string) => sessionHref(server.key, id),
-      ...(child || !directory ? {} : turns),
+      ...(child || !directory
+        ? {}
+        : {
+            ...turns,
+            branch: (messageID: string) =>
+              void branch(messageID).catch((error: unknown) =>
+                showToast({
+                  variant: "error",
+                  title: i18n.t("common.requestFailed"),
+                  description: error instanceof Error ? error.message : String(error),
+                }),
+              ),
+          }),
     }),
-    [navigateToSession, server.key, child, directory, turns],
+    [navigateToSession, server.key, child, directory, turns, branch, i18n],
   )
   const header = desktop ? (
     <TimelineTitleRow active={props.active} />

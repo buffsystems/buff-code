@@ -460,11 +460,12 @@ function normalizeExperimental(
         )
         if (value !== undefined) result.code_mode_only = value
       }
-      // Buff (#1145)
+      // Buff (#1145, #1157)
       for (const key of [
         "long_chat_warnings",
         "long_chat_tokens",
         "long_chat_idle_minutes",
+        "long_chat_pause",
         "compress_user_message_tokens",
       ] as const) {
         if (!own(experimental, key)) continue

@@ -12,6 +12,7 @@ import type { BuffMemoryIndex } from "./memory-index.js"
 import type { BuffMemoryLimits } from "./memory-limits.js"
 import { BuffMemoryPassRoles } from "./memory-pass-roles.js"
 import type { BuffMemoryPause } from "./memory-pause.js"
+import { BuffMemoryRevert } from "./memory-revert.js"
 import { BuffMemoryText } from "./memory-text.js"
 import type { BuffMemoryTool } from "./memory-tool.js"
 import { BuffMemoryTools } from "./memory-tools.js"
@@ -99,11 +100,18 @@ export const wire = Effect.fnUntraced(function* (ctx: Context, deps: Deps) {
       event.system.push(SystemPart.make(mine ?? BuffMemoryText.rules))
     }),
   )
+  const changed = index.refresh.pipe(Effect.andThen(discovery.reload()), Effect.andThen(deps.changed))
+  // Откат чата забирает из памяти записанное из стёртой части (#1158).
+  yield* BuffMemoryRevert.wire({
+    dirs: deps.dirs,
+    own: (agent) => own(agent).pipe(Effect.map((mine) => mine?.dir)),
+    changed,
+  })
   // Записи сохраняет, меняет, убирает и читает агент — инструментами памяти.
   yield* BuffMemoryTools.register(ctx, {
     dirs: deps.dirs,
     shown: deps.shown,
-    changed: index.refresh.pipe(Effect.andThen(discovery.reload()), Effect.andThen(deps.changed)),
+    changed,
     advice: (scope) => BuffMemoryText.advice(scope, index.reviewed(deps.noteFiles[scope]), limits()),
     paused: (sessionID) => pause.state(sessionID).pipe(Effect.map((state) => state.paused)),
     own: (context) =>

@@ -2257,6 +2257,7 @@ export type ConfigEntry =
           long_chat_warnings?: boolean
           long_chat_tokens?: number
           long_chat_idle_minutes?: number
+          long_chat_pause?: "ask" | "compress" | "continue"
           compress_user_message_tokens?: number
           policies?: Array<{ action: "provider.use" | "permission"; resource: string; effect: "allow" | "deny" }>
         }
@@ -6701,6 +6702,7 @@ export type ConfigUpdateInput = {
       readonly long_chat_warnings?: boolean | null
       readonly long_chat_tokens?: number | null
       readonly long_chat_idle_minutes?: number | null
+      readonly long_chat_pause?: "compress" | "continue" | null
       readonly compress_user_message_tokens?: number | null
     }
   }["shell"]
@@ -6715,6 +6717,7 @@ export type ConfigUpdateInput = {
       readonly long_chat_warnings?: boolean | null
       readonly long_chat_tokens?: number | null
       readonly long_chat_idle_minutes?: number | null
+      readonly long_chat_pause?: "compress" | "continue" | null
       readonly compress_user_message_tokens?: number | null
     }
   }["thinking"]
@@ -6729,6 +6732,7 @@ export type ConfigUpdateInput = {
       readonly long_chat_warnings?: boolean | null
       readonly long_chat_tokens?: number | null
       readonly long_chat_idle_minutes?: number | null
+      readonly long_chat_pause?: "compress" | "continue" | null
       readonly compress_user_message_tokens?: number | null
     }
   }["context"]
@@ -6743,6 +6747,7 @@ export type ConfigUpdateInput = {
       readonly long_chat_warnings?: boolean | null
       readonly long_chat_tokens?: number | null
       readonly long_chat_idle_minutes?: number | null
+      readonly long_chat_pause?: "compress" | "continue" | null
       readonly compress_user_message_tokens?: number | null
     }
   }["memory"]
@@ -6757,6 +6762,7 @@ export type ConfigUpdateInput = {
       readonly long_chat_warnings?: boolean | null
       readonly long_chat_tokens?: number | null
       readonly long_chat_idle_minutes?: number | null
+      readonly long_chat_pause?: "compress" | "continue" | null
       readonly compress_user_message_tokens?: number | null
     }
   }["instruction_files"]
@@ -6771,6 +6777,7 @@ export type ConfigUpdateInput = {
       readonly long_chat_warnings?: boolean | null
       readonly long_chat_tokens?: number | null
       readonly long_chat_idle_minutes?: number | null
+      readonly long_chat_pause?: "compress" | "continue" | null
       readonly compress_user_message_tokens?: number | null
     }
   }["experimental"]

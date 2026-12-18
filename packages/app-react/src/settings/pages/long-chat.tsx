@@ -1,5 +1,7 @@
 // Настройки → Экспериментальные (#1145): предупреждения длинного чата и сколько от сообщений
 // человека сжатие сохраняет дословно. Пишутся в раздел `experimental` конфигурации сервера.
+// #1157: что делать после перерыва — спрашивать или молча применять ответ, запомненный
+// «больше не спрашивать»; «Спрашивать» возвращает вопрос.
 
 import { Input } from "@buff/ui/react"
 import type { ConfigEntry } from "@opencode/client/promise"
@@ -9,13 +11,14 @@ import { useId, useState } from "react"
 import { useI18n } from "../../i18n/provider"
 import { longChatSettings } from "../../session/composer/choice/long-chat"
 import { showToast } from "../../shell/notifications/toast"
-import { SettingsList, SettingsRow, SettingsSection, SwitchRow } from "../kit"
+import { SelectRow, SettingsList, SettingsRow, SettingsSection, SwitchRow } from "../kit"
 import { useSettingsScope } from "../scope"
 
 type Patch = {
   long_chat_warnings?: boolean | null
   long_chat_tokens?: number | null
   long_chat_idle_minutes?: number | null
+  long_chat_pause?: BuffLongChat.Answer | null
   compress_user_message_tokens?: number | null
 }
 
@@ -61,6 +64,20 @@ export function LongChatSection() {
           )}
           checked={settings.warnings}
           onChange={(value) => write({ long_chat_warnings: value ? null : false }, { ...settings, warnings: value })}
+        />
+        <SelectRow
+          action="settings-long-chat-pause"
+          title={t("After a pause in a long chat")}
+          description={t("«Don’t ask again» in the question puts its answer here; «Ask» brings the question back.")}
+          value={settings.pause}
+          options={[
+            { value: "ask", label: t("Ask") },
+            { value: BuffLongChat.COMPRESS, label: t("Shorten") },
+            { value: BuffLongChat.CONTINUE, label: t("Keep going as is") },
+          ]}
+          onChange={(value) =>
+            write({ long_chat_pause: value === "ask" ? null : value }, { ...settings, pause: value })
+          }
         />
         <NumberRow
           action="settings-long-chat-tokens"

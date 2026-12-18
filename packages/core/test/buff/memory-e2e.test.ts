@@ -713,3 +713,119 @@ test("the subscription window is used above the ceiling: no background pass at a
     }),
   )
 })
+// #1158: откат к сообщению стирает из памяти то, что записано из стёртой части чата.
+const userMessage = (s: Effect.Success<ReturnType<typeof started>>, chat: Session.ID, text: string) =>
+  s.sessions
+    .context(chat)
+    .pipe(Effect.map((messages) => messages.find((message) => message.type === "user" && message.text === text)!.id))
+// The model makes these calls one after another, then answers; `tag` keeps call ids apart between turns.
+const calls =
+  (tag: string, wanted: { tool: string; input: object }[], done: string): Reply =>
+  (request) => {
+    const at = wanted.findIndex((_, index) => !said(request).includes(`call_${tag}${index}`))
+    return at !== -1 ? TestLLM.tool(`call_${tag}${at}`, wanted[at]!.tool, wanted[at]!.input) : answer(done)
+  }
+
+test("a revert takes back the memory written by the reverted turns: a new note goes, an edited one is as before, a removed one is back", async () => {
+  const w = await world({ memory: { extraction: false, consolidation: false } })
+  await run(w, (s) =>
+    Effect.gen(function* () {
+      const chat = yield* s.sessions.create({ location: s.location, model })
+      const { rpc } = yield* s.open
+      yield* rpc.noteAdd({ scope: "account", text: "Works in retail" })
+      yield* rpc.noteAdd({ scope: "account", text: "Has a cat" })
+      const notes = () => rpc.notes().pipe(Effect.map((all) => all.account.notes.map((note) => note.text).toSorted()))
+      const kept = { ...SAVE, name: "answers", description: "Prefers short answers", body: "" }
+      script.replies.main = calls("k", [{ tool: "memory_save", input: kept }], "Saved.")
+      yield* s.turn(chat.id, "Keep answers short.")
+
+      script.replies.main = calls(
+        "r",
+        [
+          { tool: "memory_save", input: { ...SAVE, name: "pet", description: "Has a turtle", body: "" } },
+          {
+            tool: "memory_update",
+            input: { id: "works-in-retail", name: "employer", description: "Works in logistics", body: "" },
+          },
+          { tool: "memory_forget", input: { id: "has-a-cat" } },
+        ],
+        "Done.",
+      )
+      yield* s.turn(chat.id, "I have a turtle now, I moved to logistics, and the cat is gone.")
+      expect(yield* notes()).toEqual(["Has a turtle", "Prefers short answers", "Works in logistics"])
+
+      const reverted = yield* userMessage(s, chat.id, "I have a turtle now, I moved to logistics, and the cat is gone.")
+      yield* s.sessions.revert.stage({ sessionID: chat.id, messageID: reverted })
+      script.replies.main = () => answer("A summary.")
+      yield* s.turn(chat.id, "Write a summary of our conversation.")
+
+      expect(yield* notes()).toEqual(["Has a cat", "Prefers short answers", "Works in retail"])
+      const summary = said(script.of("main").at(-1)!)
+      expect(summary).not.toContain("turtle")
+      expect(summary).not.toContain("logistics")
+      expect(summary).toContain("Has a cat")
+    }),
+  )
+}, 60_000)
+
+test("a revert takes back what a background pass saved from the reverted part; a pass before it stays", async () => {
+  const w = await world({ memory: { consolidation: false } })
+  await run(w, (s) =>
+    Effect.gen(function* () {
+      const chat = yield* s.sessions.create({ location: s.location, model })
+      const { rpc } = yield* s.open
+      const notes = () => rpc.notes().pipe(Effect.map((all) => all.account.notes.map((note) => note.text).toSorted()))
+      script.replies.gate = () => answer(YES)
+      // Each pass saves what the new part says.
+      script.replies.extraction = (request, step) => {
+        const fact = newPart(request).includes("turtle") ? "Has a turtle" : "Is an analyst"
+        return step === 0
+          ? TestLLM.tool(`call_${fact.length}`, "memory_save", { ...SAVE, name: "", description: fact })
+          : answer("Saved.")
+      }
+      yield* s.turn(chat.id, "I am an analyst.")
+      yield* s.passes(1)
+      yield* s.turn(chat.id, "I have a turtle.")
+      yield* s.passes(2)
+      expect(yield* notes()).toEqual(["Has a turtle", "Is an analyst"])
+
+      const reverted = yield* userMessage(s, chat.id, "I have a turtle.")
+      yield* s.sessions.revert.stage({ sessionID: chat.id, messageID: reverted })
+      script.replies.gate = () => answer(NO)
+      yield* s.turn(chat.id, "Write a summary of our conversation.")
+
+      expect(yield* notes()).toEqual(["Is an analyst"])
+      expect(said(script.of("main").at(-1)!)).not.toContain("turtle")
+    }),
+  )
+}, 60_000)
+
+test("a revert leaves a note alone that another chat changed after the reverted turn", async () => {
+  const w = await world({ memory: { extraction: false, consolidation: false } })
+  await run(w, (s) =>
+    Effect.gen(function* () {
+      const chat = yield* s.sessions.create({ location: s.location, model })
+      const { rpc } = yield* s.open
+      script.replies.main = calls(
+        "o",
+        [{ tool: "memory_save", input: { ...SAVE, name: "pet", description: "Has a turtle", body: "" } }],
+        "Saved.",
+      )
+      yield* s.turn(chat.id, "I have a turtle.")
+      const other = yield* s.sessions.create({ location: s.location, model })
+      script.replies.main = calls(
+        "e",
+        [{ tool: "memory_update", input: { id: "pet", name: "pet", description: "Has two turtles", body: "" } }],
+        "Updated.",
+      )
+      yield* s.turn(other.id, "I have two turtles now.")
+
+      const reverted = yield* userMessage(s, chat.id, "I have a turtle.")
+      yield* s.sessions.revert.stage({ sessionID: chat.id, messageID: reverted })
+      script.replies.main = () => answer("ok")
+      yield* s.turn(chat.id, "Hello again.")
+
+      expect((yield* rpc.notes()).account.notes.map((note) => note.text)).toEqual(["Has two turtles"])
+    }),
+  )
+}, 60_000)

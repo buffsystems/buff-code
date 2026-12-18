@@ -2,6 +2,7 @@
 // question per tab with its options (one or several), an own answer typed in place, minimize to
 // the question alone, Escape to dismiss and Mod+Enter to go on. Unsent answers survive a remount.
 
+import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { BuffPlan } from "@opencode/schema/buff-plan"
 import { isPlanApproval } from "./plan-approval"
 import { Button, IconButton, cx } from "@buff/ui/react"
@@ -82,7 +83,18 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
       .finally(() => setSending(false))
   }
   const target = { sessionID: props.request.sessionID, formID: props.request.id }
-  const submit = () => send(() => server.data.session.form.reply({ ...target, answer: formAnswer(questions, latest.current) }))
+  // #1157: the long-chat question carries «don't ask again» — in this chat or in every chat — when
+  // the server says it takes it (an older one would reject the answer).
+  const longChat = props.request.metadata?.[BuffLongChat.REMEMBERS] === true
+  const [remember, setRemember] = useState<BuffLongChat.Remember>()
+  const flip = (scope: BuffLongChat.Remember) => setRemember((was) => (was === scope ? undefined : scope))
+  const submit = () =>
+    send(() =>
+      server.data.session.form.reply({
+        ...target,
+        answer: { ...formAnswer(questions, latest.current), ...(remember ? { [BuffLongChat.REMEMBER]: remember } : {}) },
+      }),
+    )
   const reject = () => send(() => server.data.session.form.cancel(target))
   // #972 (R2-13): a plan is approved with one press that says so; with a remark typed, the same
   // button sends the remark.
@@ -348,8 +360,46 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
             </button>
           )}
         </div>
+        {longChat && !minimized && (
+          <div data-slot="question-remember" className="question-remember">
+            <Remember
+              label={i18n.buff.t("Don’t ask again in this chat")}
+              on={remember === "chat"}
+              disabled={sending}
+              onToggle={() => flip("chat")}
+            />
+            <Remember
+              label={i18n.buff.t("Don’t ask again")}
+              on={remember === "always"}
+              disabled={sending}
+              onToggle={() => flip("always")}
+            />
+            {remember === "always" && (
+              <p className="question-remember__hint">
+                {i18n.buff.t("The answer will apply in every chat. To get the question back: Settings → Experimental.")}
+              </p>
+            )}
+          </div>
+        )}
       </DockPrompt>
     </div>
+  )
+}
+
+/** A quiet «don't ask again» check under the answers (#1157): smaller than an answer, never read as one. */
+function Remember(props: { label: string; on: boolean; disabled: boolean; onToggle(): void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={props.on}
+      disabled={props.disabled}
+      className="question-remember__check"
+      onClick={props.onToggle}
+    >
+      <Mark multi picked={props.on} />
+      <span>{props.label}</span>
+    </button>
   )
 }
 

@@ -354,7 +354,7 @@ export function UserMessage(props: {
           </span>
           {revert && (
             <MessageActionButton
-              icon="reset"
+              icon="undo"
               label={i18n.t("ui.message.revertMessage")}
               disabled={reverting}
               onClick={() => {

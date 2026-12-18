@@ -14,6 +14,8 @@ export const share = {
   "A public link to this chat, with a password and an expiry if you like":
     "Публичная ссылка на этот чат — при желании с паролем и сроком действия",
   "Share this message": "Поделиться этим сообщением",
+  // #1159: a new chat from an answer — the words of every client.
+  "Branch from here": "Ответвить отсюда",
   "Public link": "Публичная ссылка",
   "What to share": "Чем поделиться",
   "Whole chat": "Весь чат",

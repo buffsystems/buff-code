@@ -32,6 +32,11 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description:
       "After how many minutes without an answer continuing a long chat is warned about: the provider's cache is gone by then. Defaults to 30.",
   }),
+  // Buff (#1157)
+  long_chat_pause: Schema.Literals(["ask", "compress", "continue"]).pipe(optional).annotate({
+    description:
+      "What to do when a long chat is continued after a pause: ask, shorten it first (compress) or continue as is. Defaults to ask.",
+  }),
   compress_user_message_tokens: NonNegativeInt.pipe(optional).annotate({
     description:
       "How many tokens of each of the person's messages a compression of the history keeps word for word. Defaults to 2000.",

@@ -5,7 +5,7 @@ import type {
   SessionMessageAssistantReasoning,
 } from "@opencode/client/promise"
 import { reasoningHeading } from "@opencode/session-ui/timeline/projection"
-import { Check, Copy, RotateCcw, Share2, type LucideIcon } from "lucide-react"
+import { Check, Copy, GitBranch, RotateCcw, Share2, Undo2, type LucideIcon } from "lucide-react"
 import { useEffect, useState, type MouseEvent } from "react"
 import { useI18n } from "../../../i18n/provider"
 import { useTimeline } from "../context"
@@ -32,10 +32,18 @@ export async function writeClipboard(text: string) {
   )
 }
 
-const icons: Record<"check" | "copy" | "reset" | "share", LucideIcon> = { check: Check, copy: Copy, reset: RotateCcw, share: Share2 }
+// #1159: «Откатить сюда» and «Ответвить отсюда» show the icons every client shows them with.
+const icons = {
+  check: Check,
+  copy: Copy,
+  reset: RotateCcw,
+  share: Share2,
+  undo: Undo2,
+  branch: GitBranch,
+} satisfies Record<string, LucideIcon>
 
 export function MessageActionButton(props: {
-  icon: "check" | "copy" | "reset" | "share"
+  icon: keyof typeof icons
   label: string
   disabled?: boolean
   onClick: () => void
@@ -94,7 +102,7 @@ export function AssistantText(props: {
   const i18n = useI18n()
   const duration = useDuration()
   const [copied, markCopied] = useCopied()
-  const share = useTimeline().actions.share
+  const { share, branch } = useTimeline().actions
   if (!props.text) return null
   const type = props.message.error?.type.toLowerCase()
   const interrupted = !!type && (type.includes("abort") || type.includes("interrupt"))
@@ -136,6 +144,9 @@ export function AssistantText(props: {
           />
           {share && (
             <MessageActionButton icon="share" label={i18n.buff.t("Share this message")} onClick={() => share(props.message.id)} />
+          )}
+          {branch && (
+            <MessageActionButton icon="branch" label={i18n.buff.t("Branch from here")} onClick={() => branch(props.message.id)} />
           )}
           {meta && (
             <span data-slot="text-part-meta" className="timeline-meta__text">

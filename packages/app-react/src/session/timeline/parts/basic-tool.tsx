@@ -39,14 +39,16 @@ export type BasicToolProps = {
   compact?: boolean
 }
 
-/** A text with a light sweeping across it while work goes on; the Solid window's TextShimmer contract. */
+/**
+ * A text with a light sweeping across it while work goes on. `data-active` is TextShimmer's own:
+ * its sweep runs on the attribute's mere presence, so a stopped one carries none (#1155).
+ */
 export function Shimmer(props: { text: string; active?: boolean; className?: string }) {
   const active = props.active ?? true
   return (
     <TextShimmer
       active={active}
       data-component="text-shimmer"
-      data-active={active ? "true" : "false"}
       aria-label={props.text}
       className={props.className}
     >

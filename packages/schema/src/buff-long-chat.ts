@@ -19,13 +19,29 @@ export interface Settings {
   readonly idleMinutes: number
   /** Сколько токенов каждого сообщения человека сжатие сохраняет дословно. */
   readonly userMessageTokens: number
+  /** Что делать после перерыва (#1157): спросить или молча применить запомненный ответ. */
+  readonly pause: Pause
 }
 
-export const DEFAULTS: Settings = { warnings: true, tokens: 100_000, idleMinutes: 30, userMessageTokens: 2000 }
+/** Ответ на вопрос после перерыва, запомненный «больше не спрашивать», или `ask` — спрашивать. */
+export type Pause = "ask" | Answer
+export type Answer = typeof COMPRESS | typeof CONTINUE
+
+export const DEFAULTS: Settings = {
+  warnings: true,
+  tokens: 100_000,
+  idleMinutes: 30,
+  userMessageTokens: 2000,
+  pause: "ask",
+}
 
 type Experimental = Pick<
   ConfigExperimental.Info,
-  "long_chat_warnings" | "long_chat_tokens" | "long_chat_idle_minutes" | "compress_user_message_tokens"
+  | "long_chat_warnings"
+  | "long_chat_tokens"
+  | "long_chat_idle_minutes"
+  | "long_chat_pause"
+  | "compress_user_message_tokens"
 >
 
 /** Настройки из разделов `experimental` от младшего к старшему: каждый ключ берётся из старшего, где он есть. */
@@ -37,6 +53,7 @@ export function settings(sections: ReadonlyArray<Experimental | undefined>): Set
     tokens: pick("long_chat_tokens") ?? DEFAULTS.tokens,
     idleMinutes: pick("long_chat_idle_minutes") ?? DEFAULTS.idleMinutes,
     userMessageTokens: pick("compress_user_message_tokens") || DEFAULTS.userMessageTokens,
+    pause: pick("long_chat_pause") ?? DEFAULTS.pause,
   }
 }
 
@@ -67,6 +84,35 @@ export const FIELD = "q0"
 export const COMPRESS = "compress"
 export const CONTINUE = "continue"
 
+/**
+ * «Больше не спрашивать» (#1157): ответ на вопрос может нести, надолго запомнить выбранный ответ —
+ * в этом чате или во всех. Это не поле формы: клиенты, которые об этом не знают, его не показывают
+ * и не присылают — тогда вопрос задаётся снова, как раньше.
+ */
+export const REMEMBER = "remember"
+export type Remember = "chat" | "always"
+
+/**
+ * Метка формы: эта машина принимает «запомнить». Клиент показывает флажки только с ней — иначе
+ * старая машина отвергла бы ответ с незнакомым ключом.
+ */
+export const REMEMBERS = "buffLongChatRemember"
+
+/**
+ * Ответ на вопрос о длинном чате без «запомнить» — для проверки по полям формы — и сам выбор
+ * «запомнить». Неверное значение «запомнить» — строка ошибки.
+ */
+export function remembered(answer: Readonly<Record<string, unknown>>): {
+  readonly answer: Readonly<Record<string, unknown>>
+  readonly remember?: Remember
+  readonly invalid?: string
+} {
+  if (!(REMEMBER in answer)) return { answer }
+  const { [REMEMBER]: value, ...rest } = answer
+  if (value === "chat" || value === "always") return { answer: rest, remember: value }
+  return { answer: rest, invalid: `Expected "chat" or "always" for: ${REMEMBER}` }
+}
+
 /** Вопрос перед продолжением длинного чата после паузы; его задаёт ядро — на языке человека (`t`). */
 export function fields(t: BuffI18n.T = BuffI18n.english) {
   return [
@@ -89,6 +135,11 @@ export function fields(t: BuffI18n.T = BuffI18n.english) {
 /** Ответ на вопрос: сжать ли разговор перед продолжением. Любой другой ответ — продолжить как есть. */
 export function compress(answer: Readonly<Record<string, unknown>>): boolean {
   return answer[FIELD] === COMPRESS
+}
+
+/** Ответ на вопрос как запоминаемое решение. */
+export function answerOf(answer: Readonly<Record<string, unknown>>): Answer {
+  return compress(answer) ? COMPRESS : CONTINUE
 }
 
 /** Предупреждение перед сменой режима, которую человек начал сам, посреди длинного чата. */

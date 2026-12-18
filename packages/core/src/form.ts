@@ -1,5 +1,6 @@
 export * as Form from "./form.js"
 
+import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { Form } from "@opencode/schema/form"
 import { Cache, Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema } from "effect"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
@@ -180,7 +181,7 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const entry = yield* requireEntry(input.id)
           if (entry.state.status !== "pending") return yield* new AlreadySettledError({ id: input.id })
-          const invalid = validateAnswer(entry.form.fields, input.answer)
+          const invalid = validateReply(entry.form, input.answer)
           if (invalid) return yield* new InvalidAnswerError({ id: input.id, message: invalid })
           // Buff (#765): секреты — в хранилище до события и состояния; дальше идут только ссылки.
           const answer = yield* withheld(entry.form.fields, input.answer, secrets.put)
@@ -243,6 +244,16 @@ export const withheld = Effect.fn("Form.withheld")(function* (
   )
   return Object.fromEntries(entries) as Answer
 })
+
+/**
+ * Buff (#1157): the long-chat question's answer may also say how long to keep it — not a field of
+ * the form, so clients that do not know it neither show nor send it.
+ */
+function validateReply(form: Info, answer: Answer) {
+  if (form.metadata?.["buffLongChat"] !== true) return validateAnswer(form.fields, answer)
+  const split = BuffLongChat.remembered(answer)
+  return split.invalid ?? validateAnswer(form.fields, split.answer as Answer)
+}
 
 export function validateAnswer(form: ReadonlyArray<Form.Field>, answer: Answer) {
   const fields = new Map(form.map((field) => [field.key, field] as const))

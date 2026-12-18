@@ -1,6 +1,7 @@
 export * as SessionRunnerLLM from "./llm.js"
 
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
+import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { Message, ToolChoice } from "@opencode/ai"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
@@ -10,6 +11,7 @@ import { BuffDcpForced } from "../../buff/dcp-forced.js"
 import { BuffLongChatGate } from "../../buff/long-chat-gate.js"
 import { Config } from "../../config.js"
 import { Form } from "../../form.js"
+import { KV } from "../../kv.js"
 import { LocationLifecycle } from "../../location-lifecycle.js"
 import { InstructionState } from "../instruction-state.js"
 import { SessionCompaction } from "../compaction.js"
@@ -54,6 +56,7 @@ const layer = Layer.effect(
     const steps = yield* SessionStep.make
     const config = yield* Config.Service
     const forms = yield* Form.Service
+    const kv = yield* KV.Service
     // Title generation starts once input is visible and must not delay model execution.
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
@@ -216,11 +219,15 @@ const layer = Layer.effect(
     const shortenLongChat = Effect.fn("SessionRunner.shortenLongChat")(function* (sessionID: SessionSchema.ID) {
       const session = yield* store.get(sessionID)
       if (!session || session.parentID) return
-      const due = yield* BuffLongChatGate.due({ entries: yield* config.entries(), messages: yield* store.context(sessionID) })
-      if (!due) return
+      const entries = yield* config.entries()
+      if (!(yield* BuffLongChatGate.due({ entries, messages: yield* store.context(sessionID) }))) return
+      // #1157: «больше не спрашивать» — запомненный ответ применяется без вопроса.
+      const remembered = yield* BuffLongChatGate.remembered({ entries, kv, sessionID })
+      if (remembered === BuffLongChat.CONTINUE) return
       const loaded = yield* prepareContext(sessionID).pipe(Effect.flatMap(context.load))
       if (!loaded.tools.definitions.some((tool) => tool.name === BuffDcpForced.TOOL)) return
-      if (yield* BuffLongChatGate.ask(forms, sessionID)) yield* runStep(loaded, 1, true)
+      const shorten = remembered === BuffLongChat.COMPRESS || (yield* BuffLongChatGate.ask({ forms, kv, config, sessionID }))
+      if (shorten) yield* runStep(loaded, 1, true)
     })
 
     const prepareContext = Effect.fn("SessionRunner.prepareContext")(function* (sessionID: SessionSchema.ID) {
@@ -439,6 +446,7 @@ export const node = makeLocationNode({
     SessionTitle.node,
     Config.node,
     Form.node,
+    KV.node,
     Snapshot.node,
     ToolOutput.node,
     Database.node,

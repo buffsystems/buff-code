@@ -50,7 +50,7 @@ interface SessionInfo {
   metadata?: Record<string, unknown>
   model?: { id: string; providerID: string; variant?: string }
   /** Отменённый ход (#969): чат возвращён к этому сообщению, пока человек не отправил новое. */
-  revert?: { messageID?: string }
+  revert?: { messageID?: string; files?: readonly unknown[] }
   agent?: string
   permissions?: BuffPermissionMode.Rule[]
   location?: { directory: string }
@@ -189,6 +189,8 @@ export interface SessionState {
   parent: string | null
   /** Сообщение, к которому чат возвращён отменой хода; с него и дальше — уйдёт со следующим запросом. */
   reverted?: string
+  /** Сколько файлов откат вернул к прежнему виду (#1159): полоса «Вернуть как было». */
+  revertedFiles?: number
   title: string
   // Режим разрешений сессии (#760), как его показывает окно; custom — правила писал кто-то другой.
   mode: BuffPermissionMode.Mode | "custom"
@@ -273,6 +275,8 @@ const RPC: Record<string, readonly string[]> = {
   "buff.goal": ["get", "pause", "resume", "clear"],
   // Режим «Настройка» (#765): новая сессия режима с телефона.
   "buff.setup": ["open"],
+  // Откат к сообщению (#1159): что он вернёт — как в окне, до вопроса человеку.
+  "buff.turn": ["preview"],
 }
 
 // Файл до телефона — частями: кадр ретранслятора ограничен. Кратно трём: части в base64 склеиваются
@@ -628,7 +632,9 @@ export function mobileApi(
       parent: info?.parentID ?? null,
       // Отмена хода ждёт следующего запроса: до него сообщения с этого и дальше ещё лежат в чате,
       // а клиент их уже не показывает; с запросом они удаляются (#969).
-      ...(info?.revert?.messageID ? { reverted: info.revert.messageID } : {}),
+      ...(info?.revert?.messageID
+        ? { reverted: info.revert.messageID, revertedFiles: info.revert.files?.length ?? 0 }
+        : {}),
       title: info?.title ?? "",
       mode: BuffPermissionMode.modeOf(info?.permissions, plan) ?? "custom",
       plan,
@@ -975,8 +981,9 @@ export function mobileApi(
     "session.compact": async (args) => call("POST", `/api/session/${str(args, "session")}/compact`, { body: {} }),
     "session.undo": async (args) => {
       const session = str(args, "session")
+      // Откат к сообщению (#1159): `files: false` — только переписка, файлы остаются как есть.
       return call("POST", `/api/session/${session}/revert/stage`, {
-        body: { messageID: str(args, "message"), files: true },
+        body: { messageID: str(args, "message"), files: args.files !== false },
       })
     },
     "session.redo": async (args) => {

@@ -410,6 +410,18 @@ describe("ConfigNormalize", () => {
     ])
   })
 
+  // Buff (#1145, #1157): the long-chat keys of the experimental section reach the loaded config.
+  test("keeps the long-chat settings of the experimental section", () => {
+    const experimental = {
+      long_chat_warnings: false,
+      long_chat_tokens: 50_000,
+      long_chat_idle_minutes: 5,
+      long_chat_pause: "continue",
+      compress_user_message_tokens: 500,
+    }
+    expect(normalized({ experimental }).encoded.experimental).toEqual(experimental)
+  })
+
   test("distinguishes empty, mixed, and wholly malformed enabled provider lists", () => {
     expect(normalized({ enabled_providers: [] }).encoded.experimental).toEqual({
       policies: [{ action: "provider.use", resource: "*", effect: "deny" }],

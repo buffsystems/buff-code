@@ -22,6 +22,7 @@ async function mountForm(
   height = 20,
   clipboardText?: string,
   response?: { reply?: 404 | 409; cancel?: 404 | 409; syncFailure?: boolean },
+  metadata?: FormWithLocation["metadata"],
 ) {
   const state = path.join(root, "state")
   await mkdir(state, { recursive: true })
@@ -37,6 +38,7 @@ async function mountForm(
     id: "frm_test",
     sessionID: "ses_test",
     title: "Authorization required",
+    ...(metadata ? { metadata } : {}),
     fields: fields ?? [
       {
         key: "authorization",
@@ -123,6 +125,63 @@ async function mountForm(
   await app.waitForFrame((frame) => frame.includes("Authorization required"))
   return { app, cancellations, copied, replies }
 }
+
+// #1157: «больше не спрашивать» у вопроса о длинном чате — две строки-флажка под ответами.
+const longChatFields: FormWithLocation["fields"] = [
+  {
+    key: "q0",
+    type: "string",
+    options: [
+      { value: "compress", label: "Shorten and continue" },
+      { value: "continue", label: "Continue as is" },
+    ],
+    custom: false,
+  },
+]
+
+test("the long-chat question sends «don't ask again in this chat» with the picked answer", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, longChatFields, 20, undefined, undefined, {
+    kind: "question",
+    buffLongChat: true,
+    buffLongChatRemember: true,
+  })
+  try {
+    await prompt.app.waitForFrame((frame) => frame.includes("Больше не спрашивать в этом чате"))
+    prompt.app.mockInput.pressArrow("down")
+    prompt.app.mockInput.pressArrow("down")
+    prompt.app.mockInput.pressArrow("down")
+    prompt.app.mockInput.pressKey(" ")
+    await prompt.app.waitForFrame((frame) => frame.includes("Вернуть вопрос"))
+    prompt.app.mockInput.pressArrow("up")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => !frame.includes("Вернуть вопрос"))
+    prompt.app.mockInput.pressArrow("up")
+    prompt.app.mockInput.pressArrow("up")
+    prompt.app.mockInput.pressEnter()
+    await Bun.sleep(50)
+    expect(prompt.replies).toEqual([{ answer: { q0: "compress", remember: "chat" } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("other questions and older servers show no «don't ask again» and send the answer alone", async () => {
+  await using tmp = await tmpdir()
+  // A server before #1157 marks the question but would reject «remember».
+  const prompt = await mountForm(tmp.path, 80, longChatFields, 20, undefined, undefined, {
+    kind: "question",
+    buffLongChat: true,
+  })
+  try {
+    expect(prompt.app.captureCharFrame()).not.toContain("Больше не спрашивать")
+    prompt.app.mockInput.pressEnter()
+    await Bun.sleep(50)
+    expect(prompt.replies).toEqual([{ answer: { q0: "compress" } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
 
 function mountRecoveringForm(root: string, response: { reply?: 404 | 409; cancel?: 404 | 409; syncFailure?: boolean }) {
   return mountForm(
