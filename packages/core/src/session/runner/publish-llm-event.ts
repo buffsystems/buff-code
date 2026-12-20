@@ -6,6 +6,7 @@ import type { Snapshot } from "@opencode/schema/snapshot"
 import { Effect, Fiber, Iterable } from "effect"
 import { isReadonlyArrayNonEmpty } from "effect/Array"
 import { Bus } from "../../bus.js"
+import { BuffDcp } from "../../buff/dcp.js"
 import { SessionEvent } from "../event.js"
 import { SessionMessage } from "../message.js"
 import { SessionSchema } from "../schema.js"
@@ -204,7 +205,8 @@ export const createLLMEventPublisher = (bus: Pick<Bus.Interface, "publish">, inp
           sessionID: input.sessionID,
           assistantMessageID: yield* currentAssistantMessageID(),
           ordinal,
-          text: value,
+          // Buff (#1161): номер сообщения плагина обрезки, переписанный моделью, в ответ не попадает.
+          text: BuffDcp.withoutEchoedTags(value),
           state,
         })
       }),

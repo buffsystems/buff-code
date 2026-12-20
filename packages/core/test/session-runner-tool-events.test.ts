@@ -413,6 +413,19 @@ it.effect("retains new chunks and orders text-end behind an in-flight timer publ
   }),
 )
 
+// #1161: номер сообщения, который модель переписала из истории у плагина обрезки, в ответ не попадает.
+it.effect("a reply loses the context plugin's message marker the model echoed at its end", () =>
+  Effect.gen(function* () {
+    const { published, publisher } = capture()
+    yield* publisher.publish(LLMEvent.textStart({ id: "text" }))
+    yield* publisher.publish(LLMEvent.textDelta({ id: "text", text: "Токио, Пекин, Дели.\n\n@4@" }))
+    yield* publisher.publish(LLMEvent.textEnd({ id: "text" }))
+    expect(published.find((event) => event.type === "session.text.ended.1")?.data).toMatchObject({
+      text: "Токио, Пекин, Дели.",
+    })
+  }),
+)
+
 it.effect("batches reasoning deltas and flushes pending reasoning before the terminal event", () =>
   Effect.gen(function* () {
     const { published, publisher } = capture()

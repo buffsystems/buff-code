@@ -109,3 +109,21 @@ export function ensureSettings(configDirectory: string): boolean {
   writeFileSync(file, defaultSettings())
   return true
 }
+
+/**
+ * Номер сообщения или напоминание плагина, которые модель переписала в конец ответа (#1161).
+ * Плагин метит каждое сообщение истории номером (`@4@`, `@b1@`, `@blocked@`, с меткой важности
+ * `[high]`) или старой меткой `<dcp-message-id>`; модель, видя, что так кончаются все её прошлые
+ * ответы, дописывает следующий номер и в новый. Плагин снимает это эхо только у ответов API
+ * Responses — у моделей через chat completions оно сохранялось и показывалось в чате.
+ * То же выражение, что у плагина (`ECHOED_TAIL_REGEX`): трогается только хвост ответа.
+ */
+const ECHOED_TAIL =
+  /(?:@(?:[1-9]\d*|b[1-9]\d*|blocked)@(?:[ \t]+\[(?:low|medium|high)\])?|<dcp-message-id[^>]*>[^<]*<\/dcp-message-id>|<dcp-system-reminder>(?:(?!<\/dcp-system-reminder>)[\s\S])*<\/dcp-system-reminder>)$/i
+
+export function withoutEchoedTags(text: string): string {
+  let rest = text.trimEnd()
+  if (!ECHOED_TAIL.test(rest)) return text
+  while (ECHOED_TAIL.test(rest)) rest = rest.replace(ECHOED_TAIL, "").trimEnd()
+  return rest
+}

@@ -103,3 +103,32 @@ describe("the default settings of the plugin", () => {
     expect(readFileSync(file, "utf8")).toBe('{ "enabled": false }')
   })
 })
+
+// #1161: плагин метит каждое сообщение истории номером в конце (`@4@`), а модель, видя, что все её
+// прошлые ответы так кончаются, дописывает номер и в новый ответ — он сохранялся и показывался в
+// чате. Сам плагин чистит только ответы API Responses; у моделей через chat completions — ничего.
+describe("a reply that echoes the plugin's markers", () => {
+  test("loses the marker at its end", () => {
+    expect(BuffDcp.withoutEchoedTags("Токио, Пекин, Дели.\n\n@4@")).toBe("Токио, Пекин, Дели.")
+    expect(BuffDcp.withoutEchoedTags("Итог.\n@b2@")).toBe("Итог.")
+    expect(BuffDcp.withoutEchoedTags("Итог.\n@12@ [high]\n")).toBe("Итог.")
+    expect(BuffDcp.withoutEchoedTags("Итог.\n@13@\n@14@")).toBe("Итог.")
+    expect(BuffDcp.withoutEchoedTags("Итог.\n@blocked@")).toBe("Итог.")
+  })
+
+  test("loses a retold reminder of the plugin at its end", () => {
+    expect(
+      BuffDcp.withoutEchoedTags("Готово.\n<dcp-system-reminder>Context is full, compress now.</dcp-system-reminder>"),
+    ).toBe("Готово.")
+  })
+
+  test("keeps everything that is the person's or the model's own text", () => {
+    for (const text of [
+      "Пишите на team@example.com",
+      "Метка @4@ стоит в середине, а ответ идёт дальше.",
+      "Обычный ответ без меток.",
+      "",
+    ])
+      expect(BuffDcp.withoutEchoedTags(text)).toBe(text)
+  })
+})

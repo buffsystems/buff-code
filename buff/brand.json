@@ -20,6 +20,6 @@
   "repository": "https://github.com/buffsystems/buff-code",
   "installScript": "https://buff.systems/install",
   "offlineModelCatalog": true,
-  "version": "0.44.1",
-  "release": 97
+  "version": "0.44.4",
+  "release": 98
 }
