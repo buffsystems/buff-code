@@ -12,10 +12,15 @@ const { FileMatcher } = createRequire(import.meta.resolve("electron-builder"))("
 
 const channels = [
   // Buff Code's own identities (#377).
-  { channel: "dev", appId: "systems.buff.code.dev" },
-  { channel: "beta", appId: "systems.buff.code.beta" },
-  { channel: "prod", appId: "systems.buff.code" },
+  { channel: "dev", appId: "systems.buff.code.dev", name: "buff-code-dev" },
+  { channel: "beta", appId: "systems.buff.code.beta", name: "buff-code-beta" },
+  { channel: "prod", appId: "systems.buff.code", name: "buff-code" },
 ] as const
+
+const { AppInfo } = createRequire(import.meta.resolve("electron-builder"))("app-builder-lib/out/appInfo")
+const { getWindowsInstallationDirName } = createRequire(import.meta.resolve("electron-builder"))(
+  "app-builder-lib/out/targets/targetUtil",
+)
 
 for (const channel of channels) {
   test(`disables security code AutoFill by default for ${channel.channel}`, async () => {
@@ -24,6 +29,28 @@ for (const channel of channels) {
     try {
       const config = (await import(`./electron-builder.config.ts?autofill=${channel.channel}`)).default as Configuration
       expect(config.mac?.extendInfo?.NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac).toBe(true)
+    } finally {
+      if (previous === undefined) delete process.env.OPENCODE_CHANNEL
+      else process.env.OPENCODE_CHANNEL = previous
+    }
+  })
+
+  // #1176: the Windows installer names the install folder after the package, not the product, and
+  // the package name inherited from opencode gave "…\\Programs\\@opencodedesktop".
+  test(`installs on Windows into a folder of its own name for ${channel.channel}`, async () => {
+    const previous = process.env.OPENCODE_CHANNEL
+    process.env.OPENCODE_CHANNEL = channel.channel
+    try {
+      const config = (await import(`./electron-builder.config.ts?folder=${channel.channel}`)).default as Configuration
+      const metadata = {
+        ...(await Bun.file(path.join(import.meta.dirname, "package.json")).json()),
+        ...config.extraMetadata,
+      }
+      const info = new AppInfo({ metadata, config, framework: {}, devMetadata: {} }, undefined)
+      const oneClickPerUser = config.nsis?.oneClick !== false && config.nsis?.perMachine !== true
+      expect(getWindowsInstallationDirName(info, !oneClickPerUser)).toBe(channel.name)
+      // Linux packages keep the names they are installed under.
+      expect(info.linuxPackageName).toBe(channel.name)
     } finally {
       if (previous === undefined) delete process.env.OPENCODE_CHANNEL
       else process.env.OPENCODE_CHANNEL = previous

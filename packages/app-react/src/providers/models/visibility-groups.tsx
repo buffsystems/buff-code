@@ -6,6 +6,7 @@
 import "../providers.css"
 import { Button, Switch } from "@buff/ui/react"
 import { BUFF_ACCOUNT, BUFF_PROVIDER } from "@opencode/app/react-reuse/buff-providers"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { BuffContextWindow } from "@opencode/schema/buff-context-window"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { BuffProvider } from "@opencode/schema/buff-provider"
@@ -132,6 +133,11 @@ export function ModelVisibilityGroups(props: {
                 {expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
                 <ProviderIcon id={group.provider} />
                 <span>{group.name}</span>
+                {group.provider === BuffClaudeCode.PROVIDER && (
+                  <span className="ui-hint font-normal" data-slot="claude-code-note" title={t(BuffClaudeCode.NOTE)}>
+                    {t(BuffClaudeCode.TAG)}
+                  </span>
+                )}
               </button>
               <span className="flex items-center gap-2">
                 {lists.manual.has(group.provider) ? (
@@ -144,9 +150,13 @@ export function ModelVisibilityGroups(props: {
                     {t("Add model")}
                   </Button>
                 ) : (
-                  // Buff's own models come with the sign-in, not from a list a person refreshes.
+                  // Buff's own models come with the sign-in, not from a list a person refreshes;
+                  // Claude Code names its models itself (#1174).
                   group.provider !== BUFF_PROVIDER &&
-                  group.provider !== BUFF_ACCOUNT && <RefreshModels actions={lists} providerID={group.provider} />
+                  group.provider !== BUFF_ACCOUNT &&
+                  group.provider !== BuffClaudeCode.PROVIDER && (
+                    <RefreshModels actions={lists} providerID={group.provider} />
+                  )
                 )}
                 {props.providerSwitch && (
                   <Switch

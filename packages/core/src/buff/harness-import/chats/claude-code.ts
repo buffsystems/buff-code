@@ -121,6 +121,9 @@ export async function convert(file: string, options: Options): Promise<Converted
     }
   }
   const sessionID = sessionOf(file)
+  // Buff (#1174): чат можно продолжить самим Claude Code — ответвлением его сессии от последнего
+  // ответа живой ветки; сама сессия остаётся как была.
+  book.resume({ session: sessionID, ...resumeAt(links, entries, last) })
   return book.build({
     sessionID,
     title: titles.custom || titles.ai || titles.summary,
@@ -128,6 +131,16 @@ export async function convert(file: string, options: Options): Promise<Converted
     created,
     options,
   })
+}
+
+/** Последний ответ модели живой ветки: до него Claude Code и поднимет сессию. */
+function resumeAt(links: Map<string, string | undefined>, entries: Map<string, Entry>, leaf: string | undefined) {
+  const seen = new Set<string>()
+  for (let at = leaf; at && !seen.has(at); at = links.get(at)) {
+    seen.add(at)
+    if (entries.get(at)?.kind === "assistant") return { uuid: at }
+  }
+  return {}
 }
 
 /**
@@ -239,7 +252,7 @@ function fileOf(block: Record<string, unknown>): InlineFile | undefined {
   return { mime: str(source.media_type) || "application/octet-stream", data: str(source.data) }
 }
 
-function resultContent(content: unknown): Content[] {
+export function resultContent(content: unknown): Content[] {
   if (typeof content === "string") return [{ type: "text", text: content }]
   if (!Array.isArray(content)) return []
   return content.filter(isRecord).flatMap((b): Content[] => {

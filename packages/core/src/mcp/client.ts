@@ -27,7 +27,9 @@ import {
 import { Cause, Effect, Exit, Schema } from "effect"
 import { ConfigMCP } from "@opencode/schema/config/mcp"
 import type { Session } from "@opencode/schema/session"
+import { App } from "../app.js"
 import { BuffOffice } from "../buff/office.js"
+import { BuffChildEnv } from "../buff/child-env.js"
 import { BuffConnectionScript } from "../buff/connection-script.js"
 import { McpStdio } from "./stdio.js"
 
@@ -128,7 +130,7 @@ export const connect = Effect.fnUntraced(function* (
   // Remote only. A provider with no stored token and a no-op redirect ends in UnauthorizedError → needs_auth.
   authProvider?: OAuthClientProvider,
   elicitation?: ElicitationHandler,
-  clientInfo: Implementation = { name: "opencode", version: "unknown" },
+  clientInfo: Implementation = { name: App.make().name, version: "unknown" },
 ) {
   // The SDK takes list-changed handlers at construction, but consumers register after connect. On a
   // modern connection the SDK opens the subscriptions/listen stream behind these itself.
@@ -207,11 +209,11 @@ export const connect = Effect.fnUntraced(function* (
         command: office?.command ?? (command === BuffConnectionScript.SELF ? process.execPath : command),
         args: office?.args ?? args,
         cwd: config.cwd ? path.resolve(directory, config.cwd) : directory,
-        environment: {
-          ...(self ? { BUN_BE_BUN: "1" } : {}),
-          ...office?.environment,
-          ...config.environment,
-        },
+        environment: BuffChildEnv.mcp(
+          process.env,
+          { ...(self ? { BUN_BE_BUN: "1" } : {}), ...office?.environment, ...config.environment },
+          self || office !== undefined,
+        ),
       })
       // Buff (#1138): a server that exits at start says why on stderr — that is the reason shown.
       return yield* initialize(transport).pipe(
@@ -293,7 +295,7 @@ export const connect = Effect.fnUntraced(function* (
             {
               name: input.name,
               arguments: input.args ?? {},
-              ...(input.sessionID === undefined ? {} : { _meta: { "ai.opencode/sessionID": input.sessionID } }),
+              ...(input.sessionID === undefined ? {} : { _meta: { "systems.buff/sessionID": input.sessionID } }),
             },
             // Requesting progress keeps long calls alive under the SDK's timeout; execution is the hard wall.
             { signal, timeout: execution, onprogress: () => {} },

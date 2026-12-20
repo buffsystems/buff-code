@@ -11,12 +11,15 @@ import { createStore, produce } from "solid-js/store"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { useData } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
+import { BuffLinks } from "@opencode/schema/buff-links"
+import { useBuffText } from "@/buff/i18n"
 import { type FormState, headerRow, modelRow, validateCustomProvider } from "./form"
 
 export function CustomProviderForm(props: { autofocus?: boolean } = {}) {
   const dialog = useDialog()
   const data = useData()
   const language = useLanguage()
+  const buffText = useBuffText()
 
   const [form, setForm] = createStore<FormState>({
     providerID: "",
@@ -141,7 +144,7 @@ export function CustomProviderForm(props: { autofocus?: boolean } = {}) {
       <form onSubmit={save} class="px-2.5 pb-6 flex flex-col gap-6">
         <p class="text-14-regular text-text-base">
           {language.t("provider.custom.description.prefix")}
-          <ExternalLink href="https://opencode.ai/docs/providers/#custom-provider" tabIndex={-1}>
+          <ExternalLink href={BuffLinks.localized(BuffLinks.docs, buffText.locale())} tabIndex={-1}>
             {language.t("provider.custom.description.link")}
           </ExternalLink>
           {language.t("provider.custom.description.suffix")}

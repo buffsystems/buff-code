@@ -38,6 +38,7 @@ function input(over: Partial<ChoiceInput> = {}) {
     input: {
       selection: selection(),
       agentName: (name: string) => (name === "build" ? "Work" : name),
+      hint: (model: { provider: { name: string } }) => model.provider.name,
       on: {
         model: log("model"),
         variant: log("variant"),
@@ -52,6 +53,18 @@ function input(over: Partial<ChoiceInput> = {}) {
 }
 
 describe("the window's chat choice (#1074)", () => {
+  test("a Claude Code model (#1174): no agents, no work modes, no context cap of Buff Code", () => {
+    const claude = { id: "sonnet", name: "Sonnet", provider: { id: "claude-code", name: "Claude Code" }, limit: { context: 200_000 } }
+    const work = { work: "work", works: ["work", "plan"], onWork: () => undefined, mode: "ask", onMode: () => undefined, pickAgent: () => undefined }
+    const choice = chatChoice(
+      input({ context: 64_000, work: work as never, selection: selection({ model: claude, listed: [claude] }) }).input,
+    )
+    expect(choice.agents).toBeUndefined()
+    expect(choice.context).toBeUndefined()
+    expect(choice.works).toEqual(["work"])
+    expect(choice.mode).toBe("ask")
+  })
+
   test("the listed models from the server, the one in force by id", () => {
     const { input: i, calls } = input()
     const choice = chatChoice(i)

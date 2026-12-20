@@ -14,6 +14,10 @@ import { SessionStore } from "./store.js"
 import { toSessionError } from "./to-session-error.js"
 import { UserInterruptedError } from "./error.js"
 import { SessionInbox } from "./inbox.js"
+import { SessionHistory } from "./history.js"
+import { SessionMessage } from "./message.js"
+import { SessionError } from "@opencode/schema/session-error"
+import { Agent } from "@opencode/schema/agent"
 
 export interface Interface {
   /** Snapshots active execution owned by this process. */
@@ -111,6 +115,25 @@ export const layer = Layer.effect(
         Reloaded: (result) => drain(sessionID, result.force, result.continuation, promotable),
       })
     })
+    // Buff (#1174): a turn can fail before any step starts — the chat's model is gone (Claude Code
+    // removed, a provider disconnected). Nothing in the chat then said why: only «failed». The
+    // error is written as the answer of a step that never ran, so every client shows it as it
+    // shows any failed answer. A failure a step already recorded is not repeated.
+    const explain = Effect.fnUntraced(function* (sessionID: SessionSchema.ID, error: SessionError.Error) {
+      const session = yield* store.get(sessionID)
+      if (!session?.model) return
+      const last = yield* SessionHistory.lastMessage(db, sessionID)
+      if (last?.type === "assistant" && last.error) return
+      const assistantMessageID = SessionMessage.ID.create()
+      yield* bus.publish(SessionEvent.Step.Started, {
+        sessionID,
+        assistantMessageID,
+        agent: session.agent ?? Agent.ID.make("build"),
+        model: session.model,
+        started: Date.now(),
+      })
+      yield* bus.publish(SessionEvent.Step.Failed, { sessionID, assistantMessageID, error })
+    })
     const coordinator = yield* SessionRunCoordinator.make<SessionSchema.ID, SessionRunner.RunError, InterruptReason>({
       started: (sessionID) =>
         reportLifecycle(
@@ -138,6 +161,7 @@ export const layer = Layer.effect(
               )
               return
             }
+            yield* explain(sessionID, outcome.error)
             yield* bus.publish(
               SessionEvent.Execution.Failed,
               {

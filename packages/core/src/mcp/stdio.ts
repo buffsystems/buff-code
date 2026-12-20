@@ -25,14 +25,15 @@ export interface Options {
   readonly args: ReadonlyArray<string>
   readonly cwd: string
   /**
-   * Environment declared by the server config, and nothing else.
+   * Environment declared by the server config, and nothing else — besides the upstream names to
+   * withhold from the server (Buff #1176), which carry no value.
    *
    * The host environment is merged in by the spawner via `extendEnv`, which keeps the merge on the
    * side that actually runs the process: the local driver extends with the host's `process.env`
    * (what the MCP SDK's transport did), while a workspace driver extends with the sandbox's own
    * environment. Host variables therefore never cross the seam into a remote workspace.
    */
-  readonly environment: Record<string, string>
+  readonly environment: Record<string, string | undefined>
 }
 
 /**

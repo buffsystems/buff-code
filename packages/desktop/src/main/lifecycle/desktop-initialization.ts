@@ -4,6 +4,7 @@ import * as BuffNetworkStore from "../buff/network-store"
 import { app } from "electron"
 import { Context, Effect, Layer } from "effect"
 import { DesktopLogging } from "../native/logging"
+import { UPDATER_STORE } from "../storage/keys"
 import { getStore } from "../storage/store"
 import { marks } from "./marks"
 import {
@@ -37,7 +38,7 @@ export const layer = Layer.effect(
     marks.init = Date.now()
     return Service.of({
       version: app.getVersion(),
-      updaterStore: getStore("opencode.updater"),
+      updaterStore: getStore(UPDATER_STORE),
     })
   }),
 )

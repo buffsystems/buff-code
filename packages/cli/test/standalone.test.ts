@@ -73,3 +73,8 @@ function running(pid: number) {
     return false
   }
 }
+
+test("the lease password is set under both names, so an exported BUFF_PASSWORD cannot replace it", async () => {
+  const { Standalone } = await import("../src/services/standalone")
+  expect(Standalone.leaseEnv("lease")).toEqual({ OPENCODE_PASSWORD: "lease", BUFF_PASSWORD: "lease" })
+})

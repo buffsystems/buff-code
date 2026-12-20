@@ -4,6 +4,7 @@ import { Context, Effect, Layer } from "effect"
 import { ChildProcess } from "effect/unstable/process"
 import path from "path"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { BuffEnv } from "@opencode/schema/buff-env"
 import { AppProcess } from "@opencode/util/process"
 import { Location } from "./location.js"
 import type { Info } from "./formatter/builtins.js"
@@ -66,7 +67,8 @@ const layer = Layer.effect(
           .run(
             ChildProcess.make(cmd[0], cmd.slice(1), {
               cwd: location.directory,
-              env: formatter.environment,
+              // Buff (#1176): форматтер — программа человека, апстримных OPENCODE_* она не видит.
+              env: { ...BuffEnv.unset(process.env), ...formatter.environment },
               extendEnv: true,
               stdin: "ignore",
               stdout: "ignore",

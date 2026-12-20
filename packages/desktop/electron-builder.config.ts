@@ -51,6 +51,15 @@ const APP_IDS = {
   prod: "systems.buff.code",
 } as const
 
+// Имя пакета в сборке (#1176). Установщик Windows называет папку установки по нему, а не по
+// названию программы: с именем из исходников (@opencode/desktop) выходило
+// «…\\Programs\\@opencodedesktop». Пакеты Linux уже носят эти же имена — для них ничего не меняется.
+const PACKAGE_NAMES = {
+  dev: "buff-code-dev",
+  beta: "buff-code-beta",
+  prod: "buff-code",
+} as const
+
 const getBase = (appId: string): Configuration => ({
   artifactName: "buff-code-desktop-${os}-${arch}.${ext}",
   directories: {
@@ -63,6 +72,7 @@ const getBase = (appId: string): Configuration => ({
   // https://developer.gnome.org/documentation/guidelines/maintainer/integrating.html
   // https://www.electron.build/docs/linux/
   extraMetadata: {
+    name: PACKAGE_NAMES[channel],
     desktopName: `${appId}.desktop`,
   },
   files: [

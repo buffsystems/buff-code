@@ -29,6 +29,7 @@ import { promptContextActions, usePromptContextMirror } from "./prompt-context"
 import { createSessionRevert } from "./revert"
 import { BuffBalanceChip, BuffFundsStrip } from "../../buff/billing/billing"
 import { BuffUsageChip } from "../../buff/subscription/subscription"
+import { ClaudeCodeChip } from "../../buff/claude-code/chip"
 import { BuffContextChip } from "../../buff/context/chip"
 import { BuffGitChip } from "../../buff/git/chip"
 import { BuffGoalBar } from "../../buff/goal/goal-bar"
@@ -261,6 +262,7 @@ function ActiveComposer(props: { directory: string }) {
           <span className="ms-auto">
             <BuffBalanceChip {...scope} />
             <BuffUsageChip {...scope} />
+            <ClaudeCodeChip {...scope} />
           </span>
         </div>
       </div>

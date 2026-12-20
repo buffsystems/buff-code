@@ -302,7 +302,11 @@
           }
         }
       ],
-      "finish": "tool-calls"
+      "finish": "tool-calls",
+      "providerState": {
+        "session": "claude-session",
+        "uuid": "m9"
+      }
     },
     {
       "time": {

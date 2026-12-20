@@ -5,6 +5,7 @@
 
 import type { ChatChoice, ChatProject } from "@buff/ui/chat-logic"
 import type { CatalogModel, ModelKey } from "../../../providers/models/catalog"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { BuffSetup } from "@opencode/schema/buff-setup"
 import { pickerModels } from "../models/model-picker"
 import type { Selection } from "../models/selection"
@@ -20,6 +21,8 @@ export type ChoiceInput = {
   context?: number
   work?: WorkChoice
   project?: ChatProject
+  /** What a listed model is, beside its name: its provider and, for Claude Code, how it runs (#1174). */
+  hint(model: CatalogModel): string
   /** An agent in words: the person's own keep their name. */
   agentName(name: string): string
   on: {
@@ -44,14 +47,18 @@ export function chatChoice(input: ChoiceInput): ChatChoice {
   const selection = input.selection
   const model = selection.model
   const listed = selection.paid ? pickerModels(selection.listed) : []
-  const agents = selection.agentsVisible ? selection.agents.filter((agent) => !WORK_AGENTS.has(agent.name)) : []
+  // Claude Code (#1174) runs the turn itself: with its own instructions and its own handling of a
+  // long chat. Buff Code's agents, work modes and context cap do not reach it — they are not offered.
+  const claude = model?.provider.id === BuffClaudeCode.PROVIDER
+  const agents =
+    selection.agentsVisible && !claude ? selection.agents.filter((agent) => !WORK_AGENTS.has(agent.name)) : []
   // A window nobody named (#898) is not the model's: the choices then know no maximum.
   const window = model && !model.limit.assumed ? model.limit.context : undefined
   return {
     ...(input.project ? { project: input.project } : {}),
     model: model ? { id: modelChoiceID(model), name: model.name } : {},
     modelDisabled: selection.loading,
-    models: listed.map((item) => ({ id: modelChoiceID(item), name: item.name, hint: item.provider.name })),
+    models: listed.map((item) => ({ id: modelChoiceID(item), name: item.name, hint: input.hint(item) })),
     onPickModel: (id) => {
       const item = listed.find((entry) => modelChoiceID(entry) === id)
       if (item) input.on.model({ providerID: item.provider.id, modelID: item.id })
@@ -66,7 +73,7 @@ export function chatChoice(input: ChoiceInput): ChatChoice {
           onPickVariant: (id: string) => input.on.variant(id === "default" ? undefined : id),
         }
       : {}),
-    ...(input.context !== undefined && model
+    ...(input.context !== undefined && model && !claude
       ? { context: { tokens: input.context, ...(window ? { window } : {}) }, onPickContext: input.on.context }
       : {}),
     ...(agents.length > 1
@@ -79,7 +86,7 @@ export function chatChoice(input: ChoiceInput): ChatChoice {
     ...(input.work
       ? {
           work: input.work.work,
-          works: input.work.works,
+          works: claude ? [input.work.work] : input.work.works,
           onWork: input.work.onWork,
           mode: input.work.mode,
           onMode: input.work.onMode,

@@ -22,3 +22,24 @@ test("session environment omits server credentials", () => {
   expect(environment.OPENCODE_SERVER_PASSWORD).toBeUndefined()
   expect(environment.OPENCODE_SESSION_ENV_TEST).toBe("included")
 })
+
+// #1176: десктоп и люди задают пароль сервера и под именем Buff — в окружение сессии не попадает и оно.
+test("session environment omits server credentials given under Buff's names", () => {
+  const names = ["BUFF_PASSWORD", "BUFF_SERVER_PASSWORD", "BUFF_SESSION_ENV_TEST"]
+  const previous = names.map((name) => process.env[name])
+  for (const name of names) process.env[name] = "value"
+
+  const environment = Env.session()
+  Env.forgetCredentials()
+  const left = names.map((name) => process.env[name])
+
+  names.forEach((name, index) => {
+    if (previous[index] === undefined) delete process.env[name]
+    else process.env[name] = previous[index]
+  })
+
+  expect(environment.BUFF_PASSWORD).toBeUndefined()
+  expect(environment.BUFF_SERVER_PASSWORD).toBeUndefined()
+  expect(environment.BUFF_SESSION_ENV_TEST).toBe("value")
+  expect(left).toEqual([undefined, undefined, "value"])
+})

@@ -377,7 +377,7 @@ const optionalRequest = (daemon: DaemonTransport, value: object) =>
   daemon.requestIfRunning(value).pipe(Effect.mapError(unavailable))
 
 const unexpected = (response: WireResponse) =>
-  Effect.fail(new UnavailableError({ message: `unexpected opencode-pty response: ${response.type}` }))
+  Effect.fail(new UnavailableError({ message: `unexpected buff-pty response: ${response.type}` }))
 
 const unavailable = (error: unknown) =>
   new UnavailableError({ message: error instanceof Error ? error.message : String(error) })
@@ -386,10 +386,10 @@ const runtimeDirectory = () => {
   const root =
     process.env.OPENCODE_PTY_RUNTIME_DIR ??
     (process.env.XDG_RUNTIME_DIR
-      ? path.join(process.env.XDG_RUNTIME_DIR, "opencode-pty")
+      ? path.join(process.env.XDG_RUNTIME_DIR, "buff-pty")
       : path.join(
           os.tmpdir(),
-          `opencode-pty-${typeof process.getuid === "function" ? process.getuid() : process.env.USER || "unknown"}`,
+          `buff-pty-${typeof process.getuid === "function" ? process.getuid() : process.env.USER || "unknown"}`,
         ))
   return path.join(root, crypto.randomUUID())
 }

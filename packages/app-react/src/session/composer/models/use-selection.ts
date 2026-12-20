@@ -2,6 +2,7 @@
 // from the core data, the window's model preferences, and the pick kept per session (persisted
 // per workspace) or per draft (in memory until its session exists).
 
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { useEffect, useMemo, useRef } from "react"
 import { resolveSessionComposerSelection } from "@opencode/app/react-reuse/session-composer-selection"
 import { createStore, type Store } from "../../../core/store"
@@ -12,6 +13,8 @@ import { useStore } from "../../../react/use-store"
 import { createPersistedDocument } from "../draft/document"
 import { workspaceTarget } from "../draft/target"
 import { useSettings } from "../../../shell/settings-context"
+import { showToast } from "../../../shell/notifications/toast"
+import { useI18n } from "../../../i18n/provider"
 import { normalizeAgentList, normalizeProviderList, type ModelKey } from "../../../providers/models/catalog"
 import { modelPreferences } from "../../../providers/models/preferences"
 import {
@@ -69,6 +72,8 @@ const none = createStore<SelectionState | undefined>(undefined)
 export type ModelSelectionHandle = {
   selection: Selection
   setModel(item: ModelKey | undefined, options?: { recent?: boolean }): void
+  /** Buff (#1174): the chat has started with another model — it cannot be handed to Claude Code. */
+  refused(item: ModelKey): boolean
   setVariant(value: string | undefined): void
   cycleVariant(): void
   setAgent(name: string): void
@@ -85,6 +90,7 @@ export function useModelSelection(input: {
   draftID?: string
 }): ModelSelectionHandle {
   const core = useCore()
+  const buff = useI18n().buff
   const storage = core.platform.storage
   const scope = core.scope(input.server.key)
   const prefs = modelPreferences(storage)
@@ -187,8 +193,21 @@ export function useModelSelection(input: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.agent, input.sessionID, savedLoaded])
 
-  const latest = useRef({ selection, pick })
-  latest.current = { selection, pick }
+  // Buff (#1174): Claude Code keeps the conversation itself, so only a chat without messages, or one
+  // whose last answer is its own, can be switched to it. The server refuses the same.
+  const claudeRefused = useServerData(input.server, (state) => {
+    if (!input.sessionID) return false
+    const messages = state.session.message[input.sessionID] ?? []
+    return BuffClaudeCode.switchRefused({
+      current: state.session.info[input.sessionID]?.model?.providerID,
+      target: BuffClaudeCode.PROVIDER,
+      started: messages.some((message) => message.type === "user"),
+      resumable: BuffClaudeCode.resumable(messages),
+    })
+  })
+
+  const latest = useRef({ selection, pick, claudeRefused, t: buff.t })
+  latest.current = { selection, pick, claudeRefused, t: buff.t }
 
   // Once the server's session carries the pick a send applied, the local pick is dropped.
   useEffect(() => {
@@ -238,9 +257,16 @@ export function useModelSelection(input: {
 
   const actions: Omit<ModelSelectionHandle, "selection"> = useMemo(
     () => ({
+      refused(item: ModelKey) {
+        return item.providerID === BuffClaudeCode.PROVIDER && latest.current.claudeRefused
+      },
       setModel(item: ModelKey | undefined, options?: { recent?: boolean }) {
-        const { selection, pick } = latest.current
+        const { selection, pick, t } = latest.current
         if (item && !selection.valid(item)) return
+        if (item && actions.refused(item)) {
+          showToast({ title: t(BuffClaudeCode.SWITCH_REFUSED) })
+          return
+        }
         write(chooseModel(selection, pick, item))
         if (!item) return
         prefs.setVisibility(item, true)

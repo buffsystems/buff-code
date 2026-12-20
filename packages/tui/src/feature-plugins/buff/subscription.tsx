@@ -62,7 +62,7 @@ function lines(text: string, width: number): string[] {
  * вошло в ширину, идёт следующими рядами — без названия, по словам. Каждая строка — свой ряд:
  * до него доходит выбор, и в низкой консоли список прокручивается к любой строке.
  */
-function laid(title: string, parts: readonly string[], width: number): Omit<Row, "value">[] {
+export function laid(title: string, parts: readonly string[], width: number): Omit<Row, "value">[] {
   const head = (count: number) => parts.slice(0, count).join(" · ")
   const kept = parts.findLastIndex((_, index) => `${title} ${head(index + 1)}`.length <= width) + 1
   const rest = parts.slice(kept).join(" · ")
@@ -70,7 +70,7 @@ function laid(title: string, parts: readonly string[], width: number): Omit<Row,
 }
 
 /** Строки без названия: ряд рисует их с отступом в один знак. */
-const below = (text: string, width: number): Omit<Row, "value">[] =>
+export const below = (text: string, width: number): Omit<Row, "value">[] =>
   lines(text, width - 1).map((description) => ({ title: "", description }))
 
 /** День коротко: «24.12.2026». */

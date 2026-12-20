@@ -22,6 +22,7 @@ import BuffHook from "../feature-plugins/buff/hook"
 import BuffPermissionMode from "../feature-plugins/buff/permission-mode"
 import BuffGit from "../feature-plugins/buff/git"
 import BuffBilling from "../feature-plugins/buff/billing"
+import BuffClaudeCode from "../feature-plugins/buff/claude-code"
 import BuffSubscription from "../feature-plugins/buff/subscription"
 import BuffFiles from "../feature-plugins/buff/files"
 import BuffAutomation from "../feature-plugins/buff/automation"
@@ -55,6 +56,7 @@ export const builtins = [
   // Buff: остаток организации и свой расход (#455).
   BuffBilling,
   // Buff: расход подписки личного аккаунта (#966).
+  BuffClaudeCode,
   BuffSubscription,
   BuffFiles,
   // Buff: задачи агенту по расписанию (#447).

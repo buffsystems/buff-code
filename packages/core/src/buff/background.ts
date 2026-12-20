@@ -6,6 +6,7 @@ import { define } from "@opencode/plugin/effect/plugin"
 import { BuffBackground } from "@opencode/schema/buff-background"
 import { Shell } from "@opencode/schema/shell"
 import { Job } from "../job.js"
+import { ClaudeTasks } from "./claude/tasks.js"
 import { Session } from "../session.js"
 import { SessionSchema } from "../session/schema.js"
 import { Shell as ShellService } from "../shell.js"
@@ -25,6 +26,12 @@ export interface Deps {
 }
 
 export const stop = Effect.fnUntraced(function* (deps: Deps, id: string) {
+  // Buff (#1174): субагента и фоновую команду Claude Code останавливает сам Claude Code.
+  const claude = ClaudeTasks.stoppers.get(id)
+  if (claude) {
+    yield* claude
+    return { stopped: true }
+  }
   const job = yield* deps.job(id)
   if (!job) {
     // Идентификатор команды начинается с «sh_» (`Shell.ID`), всё прочее — сессия агента.

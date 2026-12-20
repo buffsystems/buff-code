@@ -16,14 +16,21 @@ type Options = {
 
 const startupDirectory = process.cwd()
 
+/**
+ * Explicit entries win over anything inherited, so a user-exported password cannot shadow the
+ * child's lease credential. Buff (#1176): both spellings — the child copies BUFF_PASSWORD over
+ * OPENCODE_PASSWORD at start, so an exported BUFF_PASSWORD would otherwise replace the lease.
+ */
+export function leaseEnv(password: string): Record<string, string> {
+  return { OPENCODE_PASSWORD: password, BUFF_PASSWORD: password }
+}
+
 function command(password: string, options: Options) {
   const [executable, ...args] = options.command ?? [...selfCommand(), "serve"]
   if (!executable) throw new Error("Failed to resolve standalone server command")
   return ChildProcess.make(executable, [...args, "--stdio", "--port", "0"], {
     cwd: startupDirectory,
-    // Explicit entry wins over anything inherited, so a user-exported
-    // OPENCODE_PASSWORD cannot shadow the child's lease credential.
-    env: { OPENCODE_PASSWORD: password },
+    env: leaseEnv(password),
     extendEnv: true,
     // The server treats EOF on this pipe as the end of its ownership lease.
     // The OS closes it even when the TUI is killed before Effect finalizers run.

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import electron from "electron"
 
@@ -17,14 +17,37 @@ export type SettingsStore = ReturnType<typeof createSettingsStore>
 //
 // We cannot instantiate the store at module load time because module import hoisting causes this
 // to run before app.setPath("userData", ...) has executed, which would result in files being
-// written to the default directory (e.g. bad: %APPDATA%\@opencode\desktop\opencode.settings vs
-// good: %APPDATA%\ai.opencode.desktop.dev\opencode.settings).
+// written to the default directory (e.g. bad: %APPDATA%\@opencode\desktop\buff.settings vs
+// good: %APPDATA%\systems.buff.code\buff.settings).
 export function getStore(name = SETTINGS_STORE) {
   const cached = cache.get(name)
   if (cached) return cached
-  const next = createSettingsStore(path.join(electron.app.getPath("userData"), name))
+  const file = path.join(electron.app.getPath("userData"), name)
+  adoptLegacyStore(file)
+  const next = createSettingsStore(file)
   cache.set(name, next)
   return next
+}
+
+// Buff (#1176): файлы настроек звались по апстриму — opencode.settings, opencode.updater. Профиль,
+// собранный прежней сборкой, переезжает на новое имя при первом обращении; настройки не теряются.
+const legacyName = (name: string) => name.replace(/^buff\./, "opencode.")
+
+/** Забрать файл прежнего имени — только когда нового ещё нет; есть оба — новый главнее, прежний не трогаем. */
+export function legacyStoreAction(input: { current: boolean; legacy: boolean }) {
+  return !input.current && input.legacy ? "adopt" : "keep"
+}
+
+export function adoptLegacyStore(file: string) {
+  const legacy = path.join(path.dirname(file), legacyName(path.basename(file)))
+  if (legacy === file) return
+  if (legacyStoreAction({ current: existsSync(file), legacy: existsSync(legacy) }) !== "adopt") return
+  try {
+    renameSync(legacy, file)
+  } catch {
+    // Не переименовался (файл занят) — берём копию: запуск не ждёт, настройки на месте.
+    copyFileSync(legacy, file)
+  }
 }
 
 export function createSettingsStore(file: string) {

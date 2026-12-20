@@ -4,6 +4,7 @@ import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
 import { Form } from "@opencode/core/form"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { DateTime, Effect, Stream } from "effect"
 import { HttpApiBuilder, HttpApiSchema } from "effect/unstable/httpapi"
 import { Api } from "../api"
@@ -249,7 +250,14 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fn(function* (ctx) {
           yield* session
             .switchModel({ sessionID: ctx.params.sessionID, model: ctx.payload.model })
-            .pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+            .pipe(
+              Effect.catchTag("Session.NotFoundError", missingSession),
+              // Buff (#1174): начатый чат на Claude Code не переключается.
+              Effect.catchTag(
+                "Session.ModelSwitchRefusedError",
+                () => new InvalidRequestError({ message: BuffClaudeCode.SWITCH_REFUSED, kind: "model-switch" }),
+              ),
+            )
           return HttpApiSchema.NoContent.make()
         }),
       )
@@ -435,6 +443,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.compact",
         Effect.fn(function* (ctx) {
+          // Buff (#1174): разговор Claude Code хранит и сокращает сам — сжимать его здесь нечем.
+          const current = yield* session
+            .get(ctx.params.sessionID)
+            .pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+          if (current.model?.providerID === BuffClaudeCode.PROVIDER)
+            return yield* new InvalidRequestError({ message: BuffClaudeCode.NO_COMPACT, kind: "claude-code" })
           return {
             data: yield* session
               .compact({ sessionID: ctx.params.sessionID, id: ctx.payload.id, delivery: ctx.payload.delivery })

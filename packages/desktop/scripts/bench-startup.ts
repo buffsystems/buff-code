@@ -489,7 +489,7 @@ function prepareHome() {
     // Seed only the app's own state (tabs, drafts, settings, window placement); Chromium profile
     // data, caches, logs and the staged CLI are recreated by the app.
     const seed = resolve(args.values.seed)
-    const keep = /^(drafts\.sqlite(-wal|-shm)?|opencode\.[a-z]+|\.?window-state.*\.json|opencode)$/
+    const keep = /^(drafts\.sqlite(-wal|-shm)?|(buff|opencode)\.[a-z]+|\.?window-state.*\.json|opencode)$/
     cpSync(seed, userData, {
       recursive: true,
       filter: (source) => source === seed || keep.test(relative(seed, source).split(/[\\/]/)[0] ?? ""),

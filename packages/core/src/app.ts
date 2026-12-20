@@ -15,13 +15,22 @@ export const Metadata = Context.Reference<Info>("@opencode/App", {
 
 export function make(input: Partial<Info> = {}): Info {
   return {
-    name: input.name ?? "opencode",
+    name: input.name ?? "buff-code",
     version: input.version ?? "unknown",
     channel: input.channel ?? "unknown",
   }
 }
 
 export function useragent(app: Info) {
+  return `buff/${app.channel}/${app.version}/${app.name}`
+}
+
+/**
+ * Buff (#1177): вход через ChatGPT, GitHub Copilot и xAI идёт под приложениями, которые у этих
+ * сервисов зарегистрировал opencode. Пока у Buff Code нет своих, они получают прежние байты —
+ * иначе вход перестанет работать. Больше этим именем никто не называется.
+ */
+export function legacyUseragent(app: Info) {
   return `opencode/${app.channel}/${app.version}/${app.name}`
 }
 

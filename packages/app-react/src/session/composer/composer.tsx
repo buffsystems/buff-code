@@ -8,6 +8,8 @@ import { agentLabel } from "../agent-label"
 import { composerPlaceholder } from "@opencode/app/react-reuse/composer-placeholder"
 import { setCursorPosition, getCursorPosition } from "@opencode/app/react-reuse/composer-dom"
 import type { ComposerSuggestion } from "@opencode/app/react-reuse/composer-types"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
+import { useClaudeCode } from "../../buff/claude-code/section"
 import { Skill } from "@opencode/schema/skill"
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { formatKeybindParts, formatKeybind } from "../../commands/keybind"
@@ -365,14 +367,27 @@ export function Composer(props: ComposerProps) {
       />
     ))
   }
+  const claudeState = useClaudeCode(props.server, props.directory || undefined, false).status?.state
   const choice = chatChoice({
     selection: handle.selection,
     context: contextLimit?.current,
     work: props.work,
     project: props.project,
     agentName: (name) => agentLabel(name, i18n.buff.t),
+    hint: (model) =>
+      BuffClaudeCode.modelHint(
+        model.provider,
+        handle.refused({ providerID: model.provider.id, modelID: model.id }),
+        i18n.buff.t,
+        claudeState === "signed-out",
+      ),
     on: {
-      model: (key) => handle.setModel(key, { recent: true }),
+      model: (key) => {
+        // Claude Code (#1174) has no Plan or Self-setup of Buff Code: the chat goes back to Work.
+        if (key.providerID === BuffClaudeCode.PROVIDER && !handle.refused(key) && props.work?.work !== "work")
+          props.work?.onWork("work")
+        handle.setModel(key, { recent: true })
+      },
       variant: handle.setVariant,
       context: (id) => {
         if (!contextLimit) return

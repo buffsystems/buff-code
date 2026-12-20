@@ -94,8 +94,8 @@ export const cli = {
   "Warning: Server at {url} has version {server}; this client is {client}. Continuing anyway.":
     "Внимание: у сервера {url} версия {server}, у этого клиента — {client}. Продолжаю.",
   "Background server version does not match this client": "Версия фоновой службы не совпадает с версией клиента",
-  "Server at {url} requires a password; set OPENCODE_PASSWORD":
-    "Сервер {url} требует пароль: задайте OPENCODE_PASSWORD",
+  "Server at {url} requires a password; set BUFF_PASSWORD":
+    "Сервер {url} требует пароль: задайте BUFF_PASSWORD",
   "Server at {url} rejected the password": "Сервер {url} не принял пароль",
   "Could not reach server at {url}": "Не удалось связаться с сервером {url}",
   "Server at {url} did not provide a compatible V2 health response":

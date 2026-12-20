@@ -530,7 +530,9 @@ export const make = Effect.fn("PluginHost.make")(function* (
         }),
       get: (input) => sessions.get(input.sessionID),
       switchAgent: sessions.switchAgent,
-      switchModel: sessions.switchModel,
+      // Buff (#1174): начатый чат на Claude Code не переключается — он остаётся на своей модели.
+      switchModel: (input) =>
+        sessions.switchModel(input).pipe(Effect.catchTag("Session.ModelSwitchRefusedError", () => Effect.void)),
       prompt: sessions.prompt,
       generate: (input) => sessions.generate(input).pipe(Effect.map((text) => ({ text }))),
       command: (input) => sessions.command({ ...input, command: input.name }),

@@ -7,6 +7,7 @@ import {
   displayName,
   effectiveWorkspaceOrder,
   errorMessage,
+  getProjectAvatarSource,
   hasProjectPermissions,
   homeProjectNavigation,
   homeProjectDirectories,
@@ -286,5 +287,14 @@ describe("layout workspace helpers", () => {
     expect(errorMessage({ data: { message: "boom" } }, "fallback")).toBe("boom")
     expect(errorMessage(new Error("broken"), "fallback")).toBe("broken")
     expect(errorMessage("unknown", "fallback")).toBe("fallback")
+  })
+
+  // #1176: у проекта с историей апстрима нет особой иконки — её не тянут с чужого сайта.
+  test("takes a project's avatar only from the project itself", () => {
+    const upstream = "4b0ea68d7af9a6031a7ffda7ad66e0cb83315750"
+    expect(getProjectAvatarSource(upstream, { url: "icon.png" })).toBe("icon.png")
+    expect(getProjectAvatarSource(upstream)).toBeUndefined()
+    expect(getProjectAvatarSource("project", { url: "icon.png", override: "mine.png" })).toBe("mine.png")
+    expect(getProjectAvatarSource("project", { url: "icon.png", color: "red" })).toBeUndefined()
   })
 })

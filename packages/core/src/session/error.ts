@@ -11,6 +11,12 @@ export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Session.
   sessionID: SessionSchema.ID,
 }) {}
 
+/** Buff (#1174): чат, начатый другой моделью, на Claude Code не переключается — разговор тот хранит у себя. */
+export class ModelSwitchRefusedError extends Schema.TaggedError<ModelSwitchRefusedError>()(
+  "Session.ModelSwitchRefusedError",
+  { sessionID: SessionSchema.ID },
+) {}
+
 export class MessageNotFoundError extends Schema.TaggedError<MessageNotFoundError>()("Session.MessageNotFoundError", {
   sessionID: SessionSchema.ID,
   messageID: SessionMessage.ID,

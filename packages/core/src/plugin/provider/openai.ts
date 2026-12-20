@@ -16,6 +16,8 @@ import { Variant } from "../../variant.js"
 import type { PluginInternal } from "../internal.js"
 
 const clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
+// Buff (#1177): вход через ChatGPT идёт под приложением opencode — и называет себя его именем.
+const legacyOriginator = "opencode"
 const issuer = "https://auth.openai.com"
 const callbackPort = 1455
 const callbackFallbackPort = 1457
@@ -313,8 +315,8 @@ export const OpenAIPlugin = define({
             HttpClientRequest.acceptJson,
             HttpClientRequest.bearerToken(chatgpt.access),
             HttpClientRequest.setHeaders({
-              originator: "opencode",
-              "User-Agent": App.useragent(ctx.app),
+              originator: legacyOriginator,
+              "User-Agent": App.legacyUseragent(ctx.app),
               ...(typeof account === "string" ? { "chatgpt-account-id": account } : {}),
             }),
           ),
@@ -351,7 +353,7 @@ export const OpenAIPlugin = define({
         })
         if (!chatgpt) return
         provider.headers = Provider.mergeHeaders(provider.headers, {
-          originator: "opencode",
+          originator: legacyOriginator,
           "x-codex-beta-features": "remote_compaction_v2",
           ...(typeof account === "string" ? { "chatgpt-account-id": account } : {}),
         })
@@ -404,7 +406,7 @@ export const OpenAIPlugin = define({
           if (!chatgpt) return
           if (evt.baseURL && URL.canParse(evt.baseURL) && new URL(evt.baseURL).origin === "https://api.openai.com")
             evt.baseURL = codexBaseURL
-          evt.headers.originator = "opencode"
+          evt.headers.originator = legacyOriginator
           evt.headers["session-id"] = evt.sessionID
         }),
       { providerID: Provider.ID.openai },
@@ -433,7 +435,7 @@ export const OpenAIPlugin = define({
 } satisfies PluginInternal.InternalPlugin)
 
 function headers(contentType: string, app: App.Info) {
-  return { "Content-Type": contentType, "User-Agent": App.useragent(app) }
+  return { "Content-Type": contentType, "User-Agent": App.legacyUseragent(app) }
 }
 
 function exchange(code: string, redirect: string, pkce: Pkce, app: App.Info) {
@@ -512,7 +514,7 @@ function authorizeURL(redirect: string, pkce: Pkce, state: string) {
     id_token_add_organizations: "true",
     codex_cli_simplified_flow: "true",
     state,
-    originator: "opencode",
+    originator: legacyOriginator,
   })}`
 }
 

@@ -96,7 +96,7 @@ function connectError(endpoint: Endpoint, cause: unknown) {
   if (isUnauthorizedError(cause)) {
     return new Error(
       endpoint.auth === undefined
-        ? t("Server at {url} requires a password; set OPENCODE_PASSWORD", { url: endpoint.url })
+        ? t("Server at {url} requires a password; set BUFF_PASSWORD", { url: endpoint.url })
         : t("Server at {url} rejected the password", { url: endpoint.url }),
       { cause },
     )

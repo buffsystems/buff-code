@@ -35,7 +35,8 @@ test("generates reusable keybind schemas and preserves descriptions and numeric 
   )
 })
 
-test("includes the published schema when creating cli.json", async () => {
+// #1176: своей опубликованной схемы у Buff нет, а адрес схемы апстрима в файл человека не пишется.
+test("writes no schema line when creating cli.json", async () => {
   await using directory = await tmpdir()
 
   const config = await run(
@@ -48,7 +49,7 @@ test("includes the published schema when creating cli.json", async () => {
     }),
   )
 
-  expect(config).toEqual({ $schema: "https://opencode.ai/v2/cli.json", animations: false })
+  expect(config).toEqual({ animations: false })
   expect(await Bun.file(path.join(directory.path, "cli.json")).json()).toEqual(config)
 })
 
@@ -168,8 +169,8 @@ test("migrates tui and kv config into cli.json", async () => {
     }),
   )
 
+  expect(config).not.toHaveProperty("$schema")
   expect(config).toMatchObject({
-    $schema: "https://opencode.ai/v2/cli.json",
     theme: { name: "legacy", mode: "light" },
     keybinds: {
       leader: "ctrl+o",
@@ -223,13 +224,11 @@ test("migrates before the first update and does not remigrate afterward", async 
   )
 
   expect(config).toEqual({
-    $schema: "https://opencode.ai/v2/cli.json",
     theme: { name: "legacy" },
     animations: false,
     mouse: false,
   })
   expect(await Bun.file(path.join(directory.path, "cli.json")).json()).toEqual({
-    $schema: "https://opencode.ai/v2/cli.json",
     theme: { name: "legacy" },
     animations: false,
     mouse: false,

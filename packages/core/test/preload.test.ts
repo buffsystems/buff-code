@@ -2,8 +2,13 @@ import { describe, expect, test } from "bun:test"
 import os from "os"
 import path from "path"
 import { Global } from "@opencode/util/global"
+import { ClaudeCli } from "../src/buff/claude/cli"
 
 describe("Core test environment", () => {
+  test("does not launch an installed Claude Code (#1174)", () => {
+    expect(ClaudeCli.binary()).toBeUndefined()
+  })
+
   test("disables public npm security audits", () => {
     expect(process.env.NPM_CONFIG_AUDIT).toBe("false")
   })

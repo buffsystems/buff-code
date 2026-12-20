@@ -18,3 +18,38 @@ describe("переменные окружения Buff Code", () => {
     expect(BuffEnv.aliases({ BUFF_CONFIG_DIR: "/new", OPENCODE_CONFIG_DIR: "/old" })).toEqual({ OPENCODE_CONFIG_DIR: "/new" })
   })
 })
+
+// #1176: то, что запускает человек или модель (команда, терминал, сервер MCP, сценарий рабочего
+// дерева), апстримных имён не видит — ни двойников BUFF_X, ни служебных переменных самого Buff Code.
+describe("окружение запускаемых процессов", () => {
+  const env = {
+    PATH: "/bin",
+    BUFF_CONFIG_DIR: "/cfg",
+    OPENCODE_CONFIG_DIR: "/cfg",
+    OPENCODE_CLIENT: "desktop",
+    OPENCODE_PTY_RUNTIME_DIR: "/run",
+    OPENCODEX: "чужая",
+  }
+
+  test("OPENCODE_* не доходят, остальное — как было", () => {
+    expect(BuffEnv.child(env)).toEqual({ PATH: "/bin", BUFF_CONFIG_DIR: "/cfg", OPENCODEX: "чужая" })
+  })
+
+  test("исходное окружение не меняется", () => {
+    BuffEnv.child(env)
+    expect(env.OPENCODE_CLIENT).toBe("desktop")
+  })
+
+  test("в Windows имена переменных регистр не различают", () => {
+    expect(BuffEnv.child({ Path: "C:\\bin", OpenCode_Client: "desktop" })).toEqual({ Path: "C:\\bin" })
+  })
+
+  test("для запуска поверх окружения хоста те же имена гасятся пустым значением", () => {
+    expect(BuffEnv.unset(env)).toEqual({
+      OPENCODE_CONFIG_DIR: undefined,
+      OPENCODE_CLIENT: undefined,
+      OPENCODE_PTY_RUNTIME_DIR: undefined,
+    })
+    expect(Object.keys(BuffEnv.unset(env))).toHaveLength(3)
+  })
+})

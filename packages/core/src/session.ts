@@ -33,6 +33,7 @@ import {
   InboxConflictError,
   MessageDecodeError,
   MessageNotFoundError,
+  ModelSwitchRefusedError,
   NotFoundError,
   PromptConflictError,
   SkillNotFoundError,
@@ -106,6 +107,7 @@ export {
   InboxConflictError,
   MessageDecodeError,
   MessageNotFoundError,
+  ModelSwitchRefusedError,
   NotFoundError,
   PromptConflictError,
   SkillNotFoundError,
@@ -170,7 +172,10 @@ export interface Interface {
     follow?: boolean
   }) => Stream.Stream<SessionEvent.DurableEvent | EventLog.Synced, NotFoundError>
   readonly switchAgent: (input: { sessionID: SessionSchema.ID; agent: Agent.ID }) => Effect.Effect<void, NotFoundError>
-  readonly switchModel: (input: { sessionID: SessionSchema.ID; model: Model.Ref }) => Effect.Effect<void, NotFoundError>
+  readonly switchModel: (input: {
+    sessionID: SessionSchema.ID
+    model: Model.Ref
+  }) => Effect.Effect<void, NotFoundError | ModelSwitchRefusedError>
   /** The session's own context window cap (#835); undefined — back to the model's window. */
   readonly switchContext: (input: { sessionID: SessionSchema.ID; limit: SessionSchema.ContextLimit | undefined }) => Effect.Effect<void, NotFoundError>
   readonly rename: (input: { sessionID: SessionSchema.ID; title: string }) => Effect.Effect<void, NotFoundError>

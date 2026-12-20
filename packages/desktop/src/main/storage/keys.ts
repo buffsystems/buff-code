@@ -1,4 +1,5 @@
-export const SETTINGS_STORE = "opencode.settings"
+export const SETTINGS_STORE = "buff.settings"
+export const UPDATER_STORE = "buff.updater"
 export const DEFAULT_SERVER_URL_KEY = "defaultServerUrl"
 export const FIRST_LAUNCH_ONBOARDING_COMPLETE_KEY = "firstLaunchOnboardingComplete"
 export const WSL_SERVERS_KEY = "wslServers"

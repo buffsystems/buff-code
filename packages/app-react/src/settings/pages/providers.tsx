@@ -17,6 +17,7 @@ import {
   type ConnectedRow,
 } from "@opencode/app/react-reuse/buff-providers"
 import type { Provider } from "@opencode/app/react-reuse/server-types"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { BuffProvider } from "@opencode/schema/buff-provider"
 import { Plus } from "lucide-react"
 import { at, useBuffList } from "../../buff/settings/rpc"
@@ -29,6 +30,7 @@ import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
 import { showToast } from "../../shell/notifications/toast"
 import { BuffBillingSection } from "../../buff/billing/billing"
+import { ClaudeCodeSection } from "../../buff/claude-code/section"
 import { BuffSubscriptionSection } from "../../buff/subscription/subscription"
 import { useBuffContextChoice } from "../../buff/context/choice"
 import { popularProviders, useProviderCatalog } from "../../providers/catalog/use-catalog"
@@ -105,7 +107,10 @@ export function SettingsProviders() {
   const connected = catalog.connected
     .filter((item) => !ownIDs.has(item.id))
     .filter((item) => item.id !== "opencode" || Object.values(item.models).some((model) => model.cost.input > 0))
-  const rows = connectedRows(connected, catalog.integrations).filter((row) => !ownIDs.has(row.id))
+  // Claude Code (#1174) has its own section: no key to check or replace, nothing to disconnect.
+  const rows = connectedRows(connected, catalog.integrations).filter(
+    (row) => !ownIDs.has(row.id) && row.id !== BuffClaudeCode.PROVIDER,
+  )
   const provider = (row: ConnectedRow) => connected.find((item) => item.id === row.id)
   const connectedIDs = new Set(connected.map((item) => item.id))
   const popular = catalog.popular
@@ -273,6 +278,8 @@ export function SettingsProviders() {
             </div>
           </SettingsSection>
         </div>
+
+        <ClaudeCodeSection server={scope.server} directory={directory} />
 
         <BuffBillingSection server={scope.server} directory={directory} />
         <BuffSubscriptionSection server={scope.server} directory={directory} />

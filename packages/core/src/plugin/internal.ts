@@ -114,6 +114,8 @@ import { BuffSearchPlugin } from "../buff/search.js"
 import { BuffExportPlugin } from "../buff/export.js"
 import { BuffArtifactsPlugin } from "../buff/artifacts.js"
 import { BuffBackgroundStop } from "../buff/background.js"
+import { ClaudeRpcPlugin } from "../buff/claude/rpc-plugin.js"
+import { ClaudeTasksPlugin } from "../buff/claude/tasks-plugin.js"
 import { BuffTrust } from "../buff/trust.js"
 import { BuffAutomationPlugin } from "../buff/automation.js"
 import { BuffAutomationService } from "../buff/automation-service.js"
@@ -384,6 +386,8 @@ const post = [
   BuffGitPlugin.Plugin,
   BuffSnapshotGitPlugin.Plugin,
   BuffBackgroundStop.Plugin,
+  ClaudeTasksPlugin.Plugin,
+  ClaudeRpcPlugin.Plugin,
   BuffTrust.Plugin,
   BuffAutomationPlugin.Plugin,
   BuffWorkflowPlugin.Plugin,

@@ -128,6 +128,30 @@ describe("SkillDiscovery.pull", () => {
     }),
   )
 
+  // Buff (#1176): the cache marks its version under Buff Code's name; a cache written by an older
+  // version carries upstream's marker and is simply fetched again.
+  it.live(
+    "marks the cached version as .buff-version and refreshes a cache that has the old marker",
+    Effect.gen(function* () {
+      const catalog = yield* fixture
+      const first = yield* catalog.pull([{ name: "deploy", version: "1", files: ["SKILL.md"] }], {
+        "/catalog/deploy/SKILL.md": "# Old",
+      })
+      const root = first.directories[0]
+      expect(yield* Effect.promise(() => Bun.file(path.join(root, ".buff-version")).text())).toBe("1")
+      expect(yield* Effect.promise(() => Bun.file(path.join(root, ".opencode-version")).exists())).toBe(false)
+
+      yield* Effect.promise(() => fs.rename(path.join(root, ".buff-version"), path.join(root, ".opencode-version")))
+      const again = yield* catalog.pull([{ name: "deploy", version: "1", files: ["SKILL.md"] }], {
+        "/catalog/deploy/SKILL.md": "# New",
+      })
+      expect(again.requests).toContain(`${catalog.base}deploy/SKILL.md`)
+      expect(yield* Effect.promise(() => Bun.file(path.join(root, "SKILL.md")).text())).toBe("# New")
+      expect(yield* Effect.promise(() => Bun.file(path.join(root, ".buff-version")).text())).toBe("1")
+      expect(yield* Effect.promise(() => Bun.file(path.join(root, ".opencode-version")).exists())).toBe(false)
+    }),
+  )
+
   it.live(
     "publishes complete updates and removes stale files",
     Effect.gen(function* () {

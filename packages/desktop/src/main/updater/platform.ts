@@ -2,6 +2,7 @@ import { BuffLinks } from "@opencode/schema/buff-links"
 import { app, autoUpdater } from "electron"
 import pkg from "electron-updater"
 import { execFile } from "node:child_process"
+import { rm } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
@@ -10,6 +11,7 @@ import { CHANNEL } from "../constants"
 import { openExternalURL } from "../files"
 import { setAppQuitting } from "../windows"
 import type { Platform } from "./index"
+import { legacyUpdaterCache } from "./legacy-cache"
 import { MacInstall } from "./mac-install"
 import { requiresStableMacInstaller, stableMacDownload } from "./migration"
 
@@ -42,6 +44,12 @@ export const make = Effect.gen(function* () {
     allowDowngrade: updateClient.allowDowngrade,
     currentVersion: app.getVersion(),
   })
+  // Buff (#1176): прежняя папка загрузок обновлений больше не нужна; не удалилась — не беда.
+  const legacy = legacyUpdaterCache(process.platform, process.env, homedir())
+  if (legacy)
+    yield* Effect.promise(() => rm(legacy, { recursive: true, force: true }).catch(() => undefined)).pipe(
+      Effect.forkDetach,
+    )
   const beforeQuit = () => setAppQuitting()
   autoUpdater.on("before-quit-for-update", beforeQuit)
   const mac = process.platform === "darwin" ? yield* macInstaller : undefined

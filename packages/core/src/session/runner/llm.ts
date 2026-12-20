@@ -37,6 +37,8 @@ import { SessionStep } from "./step.js"
 import { ToolOutput } from "../../tool-output.js"
 import { Plugin } from "../../plugin.js"
 import { MAX_STEPS_PROMPT } from "./max-steps.js"
+import { ClaudeHistory } from "../../buff/claude/history.js"
+import { ClaudeTurn } from "../../buff/claude/turn.js"
 
 const CONTINUE_AFTER_INCOMPLETE_STREAM =
   "The previous response was interrupted. Continue from where you left off without repeating completed content."
@@ -57,6 +59,7 @@ const layer = Layer.effect(
     const config = yield* Config.Service
     const forms = yield* Form.Service
     const kv = yield* KV.Service
+    const claudeTurn = yield* ClaudeTurn.Service
     // Title generation starts once input is visible and must not delay model execution.
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
@@ -225,6 +228,7 @@ const layer = Layer.effect(
       const remembered = yield* BuffLongChatGate.remembered({ entries, kv, sessionID })
       if (remembered === BuffLongChat.CONTINUE) return
       const loaded = yield* prepareContext(sessionID).pipe(Effect.flatMap(context.load))
+      if (loaded.model.ref.providerID === ClaudeHistory.PROVIDER) return
       if (!loaded.tools.definitions.some((tool) => tool.name === BuffDcpForced.TOOL)) return
       const shorten = remembered === BuffLongChat.COMPRESS || (yield* BuffLongChatGate.ask({ forms, kv, config, sessionID }))
       if (shorten) yield* runStep(loaded, 1, true)
@@ -260,7 +264,13 @@ const layer = Layer.effect(
           context: loaded,
           prepare: context.request.compaction,
         }
-        const overflowing = compaction.requiredBy({ messages: loaded.messages, resolved: loaded.model, context: loaded })
+        // Buff (#1174): Claude Code keeps and compacts its own context, and counts its own steps.
+        const claude = loaded.model.ref.providerID === ClaudeHistory.PROVIDER
+        // Чат разбудила отметка о фоновой задаче, а Claude Code продолжать не стал: шага нет.
+        if (claude && (yield* claudeTurn.idle(loaded))) return false
+        const overflowing = claude
+          ? undefined
+          : compaction.requiredBy({ messages: loaded.messages, resolved: loaded.model, context: loaded })
         // Buff (#1142): a filled window is first compressed by the pruning plugin, through the model;
         // pictures over the request's budget are not something it can shrink.
         const backstop = shortenOnly
@@ -280,7 +290,7 @@ const layer = Layer.effect(
           assistantMessageID = SessionMessage.ID.create()
           continue
         }
-        const stepLimitReached = loaded.agent.info.steps !== undefined && step >= loaded.agent.info.steps
+        const stepLimitReached = !claude && loaded.agent.info.steps !== undefined && step >= loaded.agent.info.steps
         const compress = backstop === "compress" && !stepLimitReached
         const transcript = SessionModelRequest.baseTranscript({
           agent: loaded.agent.info,
@@ -313,6 +323,14 @@ const layer = Layer.effect(
           agent: loaded.agent.id,
           model: loaded.model,
           prepared,
+          engine: claude
+            ? claudeTurn.engine({
+                context: loaded,
+                agent: loaded.agent.id,
+                messageID: assistantMessageID,
+                metadataKey: loaded.model.model.route.providerMetadataKey ?? loaded.model.model.provider,
+              })
+            : undefined,
           retry: (cause, error, proposed) =>
             retry.decide({
               cause,
@@ -450,5 +468,6 @@ export const node = makeLocationNode({
     Snapshot.node,
     ToolOutput.node,
     Database.node,
+    ClaudeTurn.node,
   ],
 })

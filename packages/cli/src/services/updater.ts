@@ -13,9 +13,13 @@ declare const BUFF_BINARY: string | undefined
 const updateApi = typeof BUFF_UPDATE_API === "string" ? BUFF_UPDATE_API : "https://buff.systems/update/api"
 const installScript = typeof BUFF_INSTALL_SCRIPT === "string" ? BUFF_INSTALL_SCRIPT : "https://buff.systems/install"
 
-export const methods = ["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew"] as const
+const known = ["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew"] as const
 
-export type Method = (typeof methods)[number]
+export type Method = (typeof known)[number]
+// Buff (#1176): Buff Code распространяется только своим скриптом установки (`buff/install`) — пакетов
+// в npm и формулы Homebrew у него нет. Остальные способы апстрима не предлагаются и не распознаются.
+export const methods = ["curl"] as const satisfies ReadonlyArray<Method>
+const distributed = (method: Method | undefined) => methods.some((item) => item === method)
 export type RunResult = { readonly type: "available" | "installed"; readonly version: string }
 export type CheckResult = RunResult | { readonly type: "unavailable"; readonly message: string }
 
@@ -99,7 +103,7 @@ const make = Effect.gen(function* () {
       )
   })
 
-  const method = Effect.fnUntraced(function* () {
+  const detect = Effect.fnUntraced(function* () {
     // Where OUR install script puts the console: ~/.<binary>/bin/<binary> (buff/install).
     const name = typeof BUFF_BINARY === "string" ? BUFF_BINARY : "opencode"
     const binary = path.join(global.home, `.${name}`, "bin", process.platform === "win32" ? `${name}.exe` : name)
@@ -134,8 +138,11 @@ const make = Effect.gen(function* () {
     })?.check.method
   })
 
+  // Пакет апстрима у менеджера пакетов или его формула Homebrew — не установка Buff Code.
+  const method = () => detect().pipe(Effect.map((found) => (distributed(found) ? found : undefined)))
+
   const removal = (method: Method) => {
-    if (method === "curl" || method === "brew" || !installedPackage) return undefined
+    if (!distributed(method) || method === "curl" || method === "brew" || !installedPackage) return undefined
     const commands = {
       npm: ["npm", "uninstall", "--global", installedPackage],
       pnpm: ["pnpm", "remove", "--global", installedPackage],

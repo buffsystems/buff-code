@@ -939,11 +939,11 @@ describe("ShellTool", () => {
               const sessions = yield* Session.Service
               yield* sessions.environment({
                 sessionID,
-                variables: { OPENCODE_SESSION_ENV_TEST: "from-session" },
+                variables: { BUFF_SESSION_ENV_TEST: "from-session" },
               })
               const command = isWindows
-                ? "[Console]::Out.Write($env:OPENCODE_SESSION_ENV_TEST)"
-                : 'printf %s "$OPENCODE_SESSION_ENV_TEST"'
+                ? "[Console]::Out.Write($env:BUFF_SESSION_ENV_TEST)"
+                : 'printf %s "$BUFF_SESSION_ENV_TEST"'
 
               const settled = yield* executeTool(registry, call({ command }))
 

@@ -128,14 +128,13 @@ it.live("vp force-installs a renamed V2 package that replaces the existing binar
   }),
 )
 
-it.live("vp removes the package from its managed global store", () =>
+// #1176: пакет апстрима у менеджера пакетов — не установка Buff Code, удалять его нечем и незачем.
+it.live("uninstall never runs a package manager against upstream's package", () =>
   Effect.gen(function* () {
     const test = yield* fixture()
-    const removal = test.updater.removal("vp")
-    if (!removal) return yield* Effect.die("Expected vp removal command")
-    expect(removal.command).toEqual(["vp", "uninstall", "-g", "@opencode/cli"])
-    yield* removal.run
-    expect(test.commands).toEqual([["vp", "uninstall", "-g", "@opencode/cli"]])
+    expect(Updater.methods.map((method) => test.updater.removal(method))).toEqual([undefined])
+    expect(test.updater.removal("vp")).toBeUndefined()
+    expect(test.commands).toEqual([])
   }),
 )
 ;[0, 1].forEach((exitCode) => {
@@ -221,8 +220,10 @@ it.live("install failures expose stderr and process errors do not report success
     expect(missing.commands).toHaveLength(1)
   }),
 )
+// #1176: Buff Code ставится только своим скриптом установки. Пакет апстрима, найденный у менеджера
+// пакетов, — не наша установка: обновлять и удалять её этим менеджером нельзя.
 ;(["npm", "pnpm", "bun", "yarn", "vp", undefined] as const).forEach((method) => {
-  it.live(`method detection identifies ${method ?? "an unknown installation"} using the V2 package`, () =>
+  it.live(`method detection does not take upstream's package (${method ?? "none"}) for a Buff Code install`, () =>
     Effect.gen(function* () {
       const test = yield* fixture((command) => ({
         stdout: Buffer.from(
@@ -235,7 +236,7 @@ it.live("install failures expose stderr and process errors do not report success
               : "opencode-ai@1.0.0",
         ),
       }))
-      expect(yield* test.updater.method()).toBe(method)
+      expect(yield* test.updater.method()).toBeUndefined()
       expect(test.commands).toEqual([
         ["npm", "list", "-g", "--depth=0", "@opencode/cli"],
         ["pnpm", "list", "-g", "--depth=0", "@opencode/cli"],
@@ -254,7 +255,7 @@ it.live("method detection tolerates unavailable package managers", () =>
         ? { stdout: Buffer.from("@opencode/cli@2.3.4") }
         : { error: new AppProcess.AppProcessError({ command: command.command }) },
     )
-    expect(yield* test.updater.method()).toBe("yarn")
+    expect(yield* test.updater.method()).toBeUndefined()
     expect(test.commands).toHaveLength(5)
   }),
 )
@@ -301,7 +302,7 @@ if (typeof OPENCODE_CLI_NAME === "string" && OPENCODE_CLI_NAME === "opencode2-no
         }),
         "@opencode/cli-node",
       )
-      expect(yield* test.updater.method()).toBe("npm")
+      expect(yield* test.updater.method()).toBeUndefined()
       yield* test.updater.upgrade("npm", "v2.3.4")
       yield* test.updater.upgrade("pnpm", "v2.3.4")
       yield* test.updater.upgrade("vp", "v2.3.4")
@@ -318,3 +319,7 @@ if (typeof OPENCODE_CLI_NAME === "string" && OPENCODE_CLI_NAME === "opencode2-no
     }),
   )
 }
+
+test("only the install script is offered as an installation method", () => {
+  expect([...Updater.methods]).toEqual(["curl"])
+})

@@ -108,6 +108,7 @@ import { PanelProvider, usePanel } from "./context/panel"
 import { SessionFrame } from "./component/session-frame"
 import { createTuiClipboard } from "./clipboard"
 import { t } from "./feature-plugins/buff/locale"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { useLongChatSwitch } from "./feature-plugins/buff/long-chat"
 import { currentLocale } from "./feature-plugins/buff/locale-state"
 
@@ -717,6 +718,11 @@ function App(props: { pair?: DialogPairCredentials }) {
   })
 
   const connected = useConnected()
+  // Buff (#1174): a chat Claude Code runs has no Buff Code agents or work modes to move along.
+  const cycleAgent = (direction: 1 | -1) =>
+    local.model.current()?.providerID === BuffClaudeCode.PROVIDER
+      ? toast.show({ variant: "info", message: t(BuffClaudeCode.NO_MODES) })
+      : longChatSwitch(() => local.agent.move(direction))
   const appCommands = createMemo(() =>
     [
       {
@@ -909,7 +915,7 @@ function App(props: { pair?: DialogPairCredentials }) {
         title: t("Agent cycle"),
         category: t("Agent"),
         palette: undefined,
-        run: () => void longChatSwitch(() => local.agent.move(1)),
+        run: () => void cycleAgent(1),
       },
       {
         name: "variant.cycle",
@@ -951,7 +957,7 @@ function App(props: { pair?: DialogPairCredentials }) {
         title: t("Agent cycle reverse"),
         category: t("Agent"),
         palette: undefined,
-        run: () => void longChatSwitch(() => local.agent.move(-1)),
+        run: () => void cycleAgent(-1),
       },
       {
         name: "provider.connect",

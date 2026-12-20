@@ -17,9 +17,9 @@ const RENAMED: Record<string, string> = {
 /**
  * Заголовки запроса к модели под нашими именами (#510). По X-Buff-Session шлюз к моделям (#501)
  * привязывает расход к сессии, по контексту раннера — к задаче, фазе и роли. Апстримные
- * x-opencode-* наружу не уходят, агент запроса — buff/…; нейтральные (x-session-affinity,
- * X-Session-Id) остаются — на них держится привязка к провайдеру. Своему провайдеру разработчика
- * (#562) наши имена не уходят: сессия и клиент Buff ему ни к чему.
+ * x-opencode-* наружу не уходят; агент запроса buff/… называет само ядро (`App.useragent`).
+ * Нейтральные (x-session-affinity, X-Session-Id) остаются — на них держится привязка к провайдеру.
+ * Своему провайдеру разработчика (#562) наши имена не уходят: сессия и клиент Buff ему ни к чему.
  */
 export function rebrand(
   headers: Record<string, string>,
@@ -30,8 +30,7 @@ export function rebrand(
   for (const [name, value] of Object.entries(headers)) {
     const lower = name.toLowerCase()
     if (buff && RENAMED[lower]) out[RENAMED[lower]] = value
-    if (lower === "user-agent") out[name] = value.replace(/^opencode\//, "buff/")
-    else if (!lower.startsWith("x-opencode-")) out[name] = value
+    if (!lower.startsWith("x-opencode-")) out[name] = value
   }
   return runner && buff ? { ...BuffRunner.headers(runner), ...out } : out
 }

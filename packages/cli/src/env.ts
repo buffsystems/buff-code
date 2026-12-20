@@ -12,13 +12,25 @@ export const password = Config.redacted("OPENCODE_PASSWORD").pipe(
   Config.withDefault(undefined),
 )
 
+// Buff (#510, #1176): the same credential may arrive under Buff's names — `buff-env.ts` copies them
+// to upstream's, and both spellings stay out of what sessions and tools inherit.
+const CREDENTIALS: ReadonlySet<string> = new Set([
+  "OPENCODE_PASSWORD",
+  "OPENCODE_SERVER_PASSWORD",
+  "BUFF_PASSWORD",
+  "BUFF_SERVER_PASSWORD",
+])
+
 export function session() {
   return Object.fromEntries(
     Object.entries(process.env).filter(
-      (entry): entry is [string, string] =>
-        entry[1] !== undefined && entry[0] !== "OPENCODE_PASSWORD" && entry[0] !== "OPENCODE_SERVER_PASSWORD",
+      (entry): entry is [string, string] => entry[1] !== undefined && !CREDENTIALS.has(entry[0]),
     ),
   )
+}
+
+export function forgetCredentials() {
+  for (const name of CREDENTIALS) delete process.env[name]
 }
 
 export * as Env from "./env"

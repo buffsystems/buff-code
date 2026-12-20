@@ -19,28 +19,34 @@ describe("upgrade command", () => {
   test("detects the installation method and resolves the latest version", async () => {
     const result = await cli([])
     expect(result.exitCode).toBe(0)
-    expect(result.events).toEqual(["method", "latest", { method: "npm", version: "0.0.0-beta-new" }])
+    expect(result.events).toEqual(["method", "latest", { method: "curl", version: "0.0.0-beta-new" }])
     expect(result.stdout).toContain("Upgrade complete")
   })
 
   test("accepts an explicit version and method without detection or a version lookup", async () => {
-    const result = await cli(["v0.0.0-beta-target", "--method", "pnpm"])
+    const result = await cli(["v0.0.0-beta-target", "--method", "curl"])
     expect(result.exitCode).toBe(0)
-    expect(result.events).toEqual([{ method: "pnpm", version: "v0.0.0-beta-target" }])
+    expect(result.events).toEqual([{ method: "curl", version: "v0.0.0-beta-target" }])
     expect(result.stdout).toContain("0.0.0-beta-old → 0.0.0-beta-target")
   })
 
   test("accepts the short method flag and an explicit major upgrade", async () => {
-    const result = await cli(["2.0.0", "-m", "bun"])
+    const result = await cli(["2.0.0", "-m", "curl"])
     expect(result.exitCode).toBe(0)
-    expect(result.events).toEqual([{ method: "bun", version: "2.0.0" }])
+    expect(result.events).toEqual([{ method: "curl", version: "2.0.0" }])
   })
 
-  test("accepts vp as an explicit installation method", async () => {
-    const result = await cli(["2.0.0", "--method", "vp"])
-    expect(result.exitCode).toBe(0)
-    expect(result.events).toEqual([{ method: "vp", version: "2.0.0" }])
-  })
+  // #1176: Buff Code ставится только своим скриптом установки — пакетов в npm и Homebrew у него нет.
+  test.each(["npm", "pnpm", "bun", "yarn", "vp", "brew"])(
+    "does not offer %s: Buff Code is not distributed that way",
+    async (method) => {
+      const help = await cli(["upgrade", "--help"], {}, "../src/index.ts")
+      expect(help.stdout).not.toContain(method)
+      const result = await cli(["2.0.0", "--method", method])
+      expect(result.exitCode).not.toBe(0)
+      expect(result.events).toEqual([])
+    },
+  )
 
   test("skips the already installed version", async () => {
     const result = await cli(["v0.0.0-beta-old"])

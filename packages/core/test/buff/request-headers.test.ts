@@ -29,11 +29,6 @@ describe("заголовки запроса к модели", () => {
     expect(out["User-Agent"]).toBe("buff/latest/2.0.11-buff.19/cli")
   })
 
-  test("агент запроса называет Buff Code, а не апстрим", () => {
-    const out = BuffRequestHeaders.rebrand({ ...upstream, "User-Agent": "opencode/latest/2.0.11-buff.19/cli" }, null, true)
-    expect(out["User-Agent"]).toBe("buff/latest/2.0.11-buff.19/cli")
-  })
-
   test("у корневого чата родителя нет — заголовка тоже", () => {
     const { ["x-parent-session-id"]: _, ...root } = upstream
     expect(BuffRequestHeaders.rebrand(root, null, true)["X-Buff-Parent-Session"]).toBeUndefined()

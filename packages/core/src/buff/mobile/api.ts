@@ -11,6 +11,9 @@ import { BuffAttachment } from "@opencode/schema/buff-attachment"
 import { isSizeRefusal } from "@opencode/schema/buff-turn-failure"
 import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import type { BuffGoal } from "@opencode/schema/buff-goal"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
+import { BuffI18n } from "@opencode/schema/buff-i18n"
+import { BuffLocale } from "../locale.js"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { BuffPermissionMode } from "@opencode/schema/buff-permission-mode"
@@ -25,6 +28,7 @@ import { projectOps } from "./api-projects.js"
 import { handOver, insideFolder, insideHome, readPart, storageOps, thumbnail } from "./api-storage.js"
 import { FILE_ID, filesDoorOf, tokenOf, type FilesDoor } from "./files-door.js"
 import { memoryOps } from "./api-memory.js"
+import { claudeOps } from "./api-claude.js"
 import { importOps } from "./api-imports.js"
 import { harnessOps } from "./api-harness.js"
 import { mcpOps } from "./api-mcp.js"
@@ -1001,8 +1005,13 @@ export function mobileApi(
         body: { permissions: BuffPermissionMode.rules(mode, args.plan === true) },
       })
     },
-    "session.agent": async (args) =>
-      call("POST", `/api/session/${str(args, "session")}/agent`, { body: { agent: str(args, "agent") } }),
+    "session.agent": async (args) => {
+      const session = str(args, "session")
+      // #1174: чат ведёт Claude Code — агентов и режимов работы Buff Code у него нет.
+      const info = data<SessionInfo>(await call("GET", `/api/session/${session}`))
+      if (info.model?.providerID === BuffClaudeCode.PROVIDER) throw phoneRefusal(BuffClaudeCode.NO_MODES)
+      return call("POST", `/api/session/${session}/agent`, { body: { agent: str(args, "agent") } })
+    },
     // Окно контекста сессии (#835, режимы ИИ): число токенов; 0 — всё окно модели.
     "session.context": async (args) =>
       call("POST", `/api/session/${str(args, "session")}/context-limit`, {
@@ -1108,11 +1117,29 @@ export function mobileApi(
         return m && keys.includes(modelKey(m)) ? modelKey(m) : keys[0]
       }
       const chosen = recent && keys.includes(recent) ? recent : await fallback()
+      // #1174: Claude Code's models say how they run — in the phone's language.
+      const claude = list.some((m) => m.providerID === BuffClaudeCode.PROVIDER)
+        ? BuffClaudeCode.modelHint(
+            {
+              id: BuffClaudeCode.PROVIDER,
+              name:
+                (await providerNames(p.canonical).catch(() => undefined))?.get(BuffClaudeCode.PROVIDER) ??
+                BuffClaudeCode.PROVIDER,
+            },
+            false,
+            (text, params) => BuffI18n.t(args.lang === "ru" || args.lang === "en" ? args.lang : BuffLocale.current(), text, params),
+            // Пока в Claude Code не вошли, подпись говорит об этом.
+            (await rpc<BuffClaudeCode.Status>(kit, p.canonical, "buff.claude-code", "status").catch(() => undefined))
+              ?.state === "signed-out",
+          )
+        : undefined
       return {
         models: list.map((m) => ({
           id: modelKey(m),
           name: m.name,
           provider: m.providerID,
+          // Режимы работы и агенты Buff Code до Claude Code не доходят: у его моделей — только «Работа».
+          ...(claude && m.providerID === BuffClaudeCode.PROVIDER ? { hint: claude, works: ["work"] } : {}),
           // A window nobody named (#898) is not sent as the model's: the phone then shows no number.
           ...(m.limit?.context && !m.limit.assumed ? { context: m.limit.context } : {}),
           // #757: какие файлы модель читает — телефон предлагает только такие модели после отказа.
@@ -1236,6 +1263,7 @@ export function mobileApi(
     chatOps(kit),
     projectOps(kit, memory.projectHome, memory.projectInstructions),
     memory.ops,
+    claudeOps(kit),
     mcpOps(kit),
     pluginOps(kit),
     storageOps(kit, { part: READ_PART, isText: BuffMobileText.isText }),

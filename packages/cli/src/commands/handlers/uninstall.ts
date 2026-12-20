@@ -2,6 +2,7 @@ import { confirm, intro, log, outro, spinner } from "@clack/prompts"
 import { Service } from "@opencode/client/effect/service"
 import { Global } from "@opencode/util/global"
 import { Effect, FileSystem } from "effect"
+import { rmdir } from "node:fs/promises"
 import path from "node:path"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
@@ -9,6 +10,7 @@ import { ServerConnection } from "../../services/server-connection"
 import { Updater } from "../../services/updater"
 import { handlePromptErrors, prompt, requireInteractive } from "../../ui/prompt"
 import { errorMessage } from "../../util/error"
+import { cleanShellConfig, companions, emptyAfter, removeCommand, sharedBin } from "../../util/shell-path"
 
 export default Runtime.handler(
   Commands.commands.uninstall,
@@ -31,6 +33,13 @@ export default Runtime.handler(
       ? (yield* fs.readDirectory(global.state)).filter((name) => /^service(?:-.*)?\.json$/.test(name))
       : []
     const shell = method === "curl" ? yield* shellConfigs(global.home) : []
+    // Buff (#1179): скрипт установки кладёт рядом с программой ripgrep, git и плагины — они уходят
+    // вместе с ней. Сама программа удаляет себя там, где система это позволяет (не на Windows).
+    const beside =
+      method === "curl"
+        ? companions(yield* fs.readDirectory(installDirectory)).map((name) => path.join(installDirectory, name))
+        : []
+    const removesItself = method === "curl" && process.platform !== "win32"
 
     log.info(`Installation method: ${method ?? "unknown"}`)
     log.message("The following global files will be removed (shared by Buff Code versions and channels):")
@@ -45,7 +54,8 @@ export default Runtime.handler(
     )
     shell.forEach((file) => log.info(`  Shell PATH: ${file}`))
     if (removal) log.info(`  Package: ${removal.command.join(" ")}`)
-    if (method === "curl") log.info(`  Binary (manual removal): ${process.execPath}`)
+    beside.forEach((file) => log.info(`  Bundled tool: ${file}`))
+    if (method === "curl") log.info(`  Binary${removesItself ? "" : " (manual removal)"}: ${process.execPath}`)
     if (!method) log.warn("Could not detect the installation method. Remove the installation manually after cleanup.")
 
     if (input.dryRun) {
@@ -97,7 +107,7 @@ export default Runtime.handler(
     )
     yield* Effect.forEach(shell, (file) =>
       fs.readFileString(file).pipe(
-        Effect.flatMap((content) => fs.writeFileString(file, cleanShellConfig(content))),
+        Effect.flatMap((content) => fs.writeFileString(file, cleanShellConfig(content, installDirectory))),
         Effect.catch((error) => Effect.sync(() => errors.push(`Shell config ${file}: ${errorMessage(error)}`))),
       ),
     )
@@ -114,20 +124,39 @@ export default Runtime.handler(
         ),
       )
     }
-    if (method === "curl") {
+    yield* Effect.forEach(beside, (file) =>
+      fs
+        .remove(file, { recursive: true, force: true })
+        .pipe(Effect.catch((error) => Effect.sync(() => errors.push(`${file}: ${errorMessage(error)}`)))),
+    )
+    if (removesItself) {
+      yield* fs
+        .remove(process.execPath, { force: true })
+        .pipe(Effect.catch((error) => Effect.sync(() => errors.push(`${process.execPath}: ${errorMessage(error)}`))))
+      // Пустые каталоги установки (~/.buff/bin и ~/.buff) убираются; с чужим содержимым остаются.
+      yield* Effect.forEach(emptyAfter(installDirectory), (directory) =>
+        Effect.promise(() =>
+          rmdir(directory).then(
+            () => true,
+            () => false,
+          ),
+        ),
+      )
+    } else if (method === "curl") {
       log.message("To finish removing the binary, run:")
-      log.info(`  rm '${process.execPath.replaceAll("'", "'\\''")}'`)
+      log.info(`  ${removeCommand(process.execPath, process.platform)}`)
     }
     if (errors.length) yield* Effect.fail(new Error(errors.join("\n")))
     outro("Done")
   }, handlePromptErrors),
 )
 
+const installDirectory = path.dirname(process.execPath)
+
 const shellConfigs = Effect.fnUntraced(function* (home: string) {
   const fs = yield* FileSystem.FileSystem
-  const bin = path.dirname(process.execPath)
   // V1 and V2 curl installs share a PATH entry; retain it while another binary uses it.
-  if ((yield* fs.readDirectory(bin)).some((name) => name !== path.basename(process.execPath))) return []
+  if (sharedBin(yield* fs.readDirectory(installDirectory), path.basename(process.execPath))) return []
   const xdg = process.env.XDG_CONFIG_HOME || path.join(home, ".config")
   const zsh = process.env.ZDOTDIR || home
   const candidates: Record<string, string[]> = {
@@ -151,17 +180,8 @@ const shellConfigs = Effect.fnUntraced(function* (home: string) {
   const files = [...new Set(candidates[path.basename(process.env.SHELL || "bash")] ?? candidates.bash)]
   return yield* Effect.filter(files, (file) =>
     fs.readFileString(file).pipe(
-      Effect.map((content) => cleanShellConfig(content) !== content),
+      Effect.map((content) => cleanShellConfig(content, installDirectory) !== content),
       Effect.orElseSucceed(() => false),
     ),
   )
 })
-
-function cleanShellConfig(content: string) {
-  const lines = content.split("\n")
-  const entry = (line: string) =>
-    /^(?:export PATH=|fish_add_path\s)/.test(line.trim()) && line.includes(".opencode/bin")
-  return lines
-    .filter((line, index) => !entry(line) && !(line.trim() === "# opencode" && entry(lines[index + 1] ?? "")))
-    .join("\n")
-}

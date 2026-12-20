@@ -16,7 +16,7 @@ export function configureApplication() {
   try {
     process.chdir(homedir())
   } catch {}
-  process.env.OPENCODE_DISABLE_EMBEDDED_WEB_UI = "true"
+  process.env.BUFF_DISABLE_EMBEDDED_WEB_UI = "true"
 
   app.setName(APP_NAME)
   app.setAppUserModelId(APP_ID)

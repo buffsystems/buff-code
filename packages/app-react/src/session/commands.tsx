@@ -5,6 +5,7 @@
 
 import { ChatConnectionsDialog } from "./chat-connections-dialog"
 import { fetchSessionExport, saveSessionExport, sessionExportFilename } from "@opencode/app/react-reuse/session-export"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { BuffFeatures } from "@opencode/schema/buff-features"
 import { formatServerError } from "@opencode/app/react-reuse/server-errors"
 import { BuffMemory } from "@opencode/schema/buff-memory"
@@ -33,6 +34,10 @@ export function useSessionCommands() {
   const directory = info?.location.directory
   const dialog = useDialog()
   const messages = useServerData(session.server, (state) => state.session.message[session.sessionID]?.length ?? 0)
+  const claude = useServerData(
+    session.server,
+    (state) => state.session.info[session.sessionID]?.model?.providerID === BuffClaudeCode.PROVIDER,
+  )
   const sessionCategory = i18n.t("command.category.session")
 
   const copy = async (value: string, failed: { title: string; description: string }) => {
@@ -109,7 +114,8 @@ export function useSessionCommands() {
       description: i18n.t("command.session.compact.description"),
       category: sessionCategory,
       slash: "compact",
-      disabled: messages === 0,
+      // Claude Code (#1174) keeps and shortens its conversation itself.
+      disabled: messages === 0 || claude,
       onSelect: () => void session.server.api().session.compact({ sessionID: session.sessionID }),
     },
     ...(BuffFeatures.sessionTransfer
@@ -151,6 +157,8 @@ export function useSessionCommands() {
       title: i18n.buff.t("Pause or resume memory in this chat"),
       category: sessionCategory,
       slash: "pause-memory",
+      // Buff Code's memory does not reach a chat Claude Code runs (#1174): nothing to pause.
+      disabled: claude,
       onSelect: () => void pauseMemory(),
     },
     {

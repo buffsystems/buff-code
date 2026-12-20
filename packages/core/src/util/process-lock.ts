@@ -84,7 +84,7 @@ function acquireWindows(file: string) {
   return Effect.callback<Server, ProcessLock.LockError>((resume) => {
     const server = createServer()
     let probe: Socket | undefined
-    const pipe = `\\\\.\\pipe\\opencode-process-lock-${Hash.sha256(path.resolve(file).toLowerCase())}`
+    const pipe = `\\\\.\\pipe\\buff-process-lock-${Hash.sha256(path.resolve(file).toLowerCase())}`
     const onError = (cause: NodeJS.ErrnoException) => {
       server.off("listening", onListening)
       probe = connect(pipe)

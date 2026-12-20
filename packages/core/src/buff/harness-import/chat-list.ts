@@ -32,6 +32,19 @@ export async function claudeChats(claudeHome: string): Promise<ChatRef[]> {
   return out
 }
 
+/** Buff (#1174): один чат Claude Code по его номеру — без обхода всей истории. */
+export async function claudeChat(claudeHome: string, sessionID: string): Promise<ChatRef | undefined> {
+  if (!/^[0-9a-zA-Z-]+$/.test(sessionID)) return undefined
+  const root = path.join(claudeHome, "projects")
+  for (const dir of await readdir(root).catch(() => [] as string[])) {
+    const file = path.join(root, dir, `${sessionID}.jsonl`)
+    if (!(await stat(file).catch(() => undefined))?.size) continue
+    const peek = await HarnessChatsClaudeCode.peek(file).catch(() => undefined)
+    if (peek) return refOf(file, peek)
+  }
+  return undefined
+}
+
 async function rollouts(dir: string, depth: number): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
   const out: string[] = []

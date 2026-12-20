@@ -6,6 +6,7 @@ import { Duration, Effect } from "effect"
 import type { Scope } from "effect"
 import { ChildProcess } from "effect/unstable/process"
 import { define, type Context } from "@opencode/plugin/effect/plugin"
+import { BuffEnv } from "@opencode/schema/buff-env"
 import { BuffHook } from "@opencode/schema/buff-hook"
 import { Tool } from "@opencode/schema/tool"
 import { FSUtil } from "@opencode/util/fs-util"
@@ -90,7 +91,8 @@ export const register = Effect.fn("BuffHook.register")(function* (ctx: Context, 
       .run(
         ChildProcess.make(shell, ShellSelect.args(shell, hook.command), {
           cwd: ctx.location.directory,
-          env: { BUFF_HOOK_EVENT: payload, BUFF_HOOK_ID: hook.id },
+          // #1176: команду хука пишет человек — апстримных OPENCODE_* она не видит.
+          env: { ...BuffEnv.unset(process.env), BUFF_HOOK_EVENT: payload, BUFF_HOOK_ID: hook.id },
           extendEnv: true,
         }),
         { combineOutput: true, stdin: payload },

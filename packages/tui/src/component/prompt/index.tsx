@@ -81,6 +81,7 @@ import { PromptMetadataRow } from "./metadata"
 import { t } from "../../feature-plugins/buff/locale"
 import { currentLocale } from "../../feature-plugins/buff/locale-state"
 import { BuffSetup } from "@opencode/schema/buff-setup"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 
 export type PromptProps = {
   sessionID?: string
@@ -1637,6 +1638,9 @@ export function Prompt(props: PromptProps) {
     const current = local.agent.current()?.id
     const has = (id: string) => local.agent.list().some((agent) => agent.id === id)
     if (!current || (!has("plan") && !has(BuffSetup.AGENT))) return undefined
+    // Buff (#1174): Claude Code runs the turn with its own instructions — Plan and Self-setup of
+    // Buff Code do not reach it, so the switch is not offered.
+    if (local.model.current()?.providerID === BuffClaudeCode.PROVIDER) return undefined
     const working = current !== "plan" && current !== BuffSetup.AGENT
     return [
       { label: working && current !== "build" ? Locale.titlecase(current) : t("Work"), active: working },

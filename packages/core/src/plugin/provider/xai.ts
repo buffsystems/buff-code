@@ -51,6 +51,7 @@ const device = (app: App.Info) =>
         {
           method: "POST",
           headers: headers(app),
+          // Buff (#1177): вход идёт под приложением opencode — referrer остаётся его.
           body: new URLSearchParams({ client_id: clientID, scope, referrer: "opencode" }).toString(),
         },
         Device,
@@ -226,7 +227,7 @@ function headers(app: App.Info) {
   return {
     "Content-Type": "application/x-www-form-urlencoded",
     Accept: "application/json",
-    "User-Agent": App.useragent(app),
+    "User-Agent": App.legacyUseragent(app),
   }
 }
 

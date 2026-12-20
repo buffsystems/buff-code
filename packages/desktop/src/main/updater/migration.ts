@@ -15,6 +15,7 @@ export function requiresStableMacInstaller(platform: string, channel: string) {
 export function stableMacDownload(input: unknown, arch: string) {
   if (arch !== "arm64" && arch !== "x64") return undefined
   const artifact = Option.getOrUndefined(decode(input))
-  const file = artifact?.metadata.files[`opencode-desktop-mac-${arch}.dmg`]
+  // Имя установщика — как у сборки Buff (electron-builder: artifactName).
+  const file = artifact?.metadata.files[`buff-code-desktop-mac-${arch}.dmg`]
   return file && { version: artifact.version, url: file.url }
 }

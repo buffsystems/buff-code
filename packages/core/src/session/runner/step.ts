@@ -29,6 +29,7 @@ import { SessionUsage } from "../usage.js"
 import { SessionRunnerModel } from "./model.js"
 import { createLLMEventPublisher } from "./publish-llm-event.js"
 import { SessionRunnerRetry } from "./retry.js"
+import type { ClaudeTurn } from "../../buff/claude/turn.js"
 
 export type Outcome = Data.TaggedEnum<{
   Completed: { readonly needsContinuation: boolean }
@@ -55,6 +56,8 @@ interface Input {
     retry: boolean,
   ) => Effect.Effect<{ readonly retry: false } | SessionRunnerRetry.Decision>
   readonly recoverContinuation: boolean
+  /** Buff (#1174): the answer comes from an engine that runs its own tools (Claude Code), not from a model request. */
+  readonly engine?: ClaudeTurn.Engine
   /** The runner owns compaction policy; the attempt invokes it only before durable output, with the provider's message. */
   readonly recoverOverflow: (message: string) => Effect.Effect<boolean>
 }
@@ -89,6 +92,7 @@ export const make = Effect.gen(function* () {
     const executeTool = (call: ToolCall) => {
       if (input.prepared.request.toolChoice?.type === "none")
         return new Tool.Error({ message: "Tools are disabled after the maximum agent steps" })
+      if (input.engine) return input.engine.result(call)
       return input.prepared.executeTool({
         sessionID: input.sessionID,
         agent: input.agent,
@@ -102,7 +106,7 @@ export const make = Effect.gen(function* () {
     // A local execution starts only after its Tool.Called publication completes.
     let overflowFailure: ProviderErrorEvent | undefined
     // Read to the end, not just the finish event, so the next request can reuse this response.
-    const providerStream = llm.stream(input.prepared.request, input.prepared.options).pipe(
+    const providerStream = (input.engine?.stream ?? llm.stream(input.prepared.request, input.prepared.options)).pipe(
       Stream.runForEach((event) =>
         Effect.gen(function* () {
           if (overflowFailure || publisher.hasProviderError()) return

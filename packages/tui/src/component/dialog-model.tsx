@@ -1,4 +1,5 @@
 import { createMemo, createResource, createSignal } from "solid-js"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { BuffModelLists } from "@opencode/schema/buff-model-lists"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { BuffProvider } from "@opencode/schema/buff-provider"
@@ -15,6 +16,8 @@ import { useConnected } from "./use-connected"
 import { useData } from "../context/data"
 import { modelPreferenceKey } from "../model-preference"
 import { useLocation } from "../context/location"
+import { useRoute } from "../context/route"
+import { claudeCodeStatus } from "../feature-plugins/buff/claude-code"
 import { useTheme } from "../context/theme"
 import { t } from "../feature-plugins/buff/locale"
 
@@ -53,6 +56,21 @@ export function DialogModel(props: {
   const favoritePriority = new Set(local.model.favorite().map(modelPreferenceKey))
 
   const connected = useConnected()
+  // Buff (#1174): Claude Code keeps the conversation itself — a chat started with another model
+  // cannot be handed to it. The row says so, and picking it explains instead of switching.
+  const route = useRoute()
+  const claudeRefused = createMemo(() => {
+    if (route.data.type !== "session") return false
+    const messages = data.session.message.list(route.data.sessionID) ?? []
+    return BuffClaudeCode.switchRefused({
+      current: data.session.get(route.data.sessionID)?.model?.providerID,
+      target: BuffClaudeCode.PROVIDER,
+      started: messages.some((message) => message.type === "user"),
+      resumable: BuffClaudeCode.resumable(messages),
+    })
+  })
+  const providerLabel = (id: string, name: string | undefined) =>
+    BuffClaudeCode.modelHint({ id, name: name ?? id }, claudeRefused(), t, claudeCodeStatus()?.state === "signed-out")
   const providers = createMemo(
     () => new Map((data.location.provider.list(location.ref) ?? []).map((item) => [item.id, item])),
   )
@@ -87,7 +105,7 @@ export function DialogModel(props: {
             value: { providerID: model.providerID, modelID: model.id },
             title: model.name,
             releaseDate: model.time.released,
-            description: provider?.name ?? model.providerID,
+            description: providerLabel(model.providerID, provider?.name),
             category,
             footer: free(model) ? t("Free") : undefined,
             onSelect: () => {
@@ -121,7 +139,7 @@ export function DialogModel(props: {
             title: model.name,
             releaseDate: model.time.released,
             description: favorite ? t("(Favorite)") : undefined,
-            category: connected() ? (provider?.name ?? model.providerID) : undefined,
+            category: connected() ? providerLabel(model.providerID, provider?.name) : undefined,
             footer: free(model) ? t("Free") : undefined,
             onSelect() {
               onSelect(model.providerID, model.id)
@@ -227,6 +245,8 @@ export function DialogModel(props: {
   // Buff (#562): модель выбирается с вариантом по умолчанию; окно вариантов само не открывается и
   // не перехватывает следующий ввод — вариант меняют командой /variants.
   function onSelect(providerID: string, modelID: string) {
+    if (providerID === BuffClaudeCode.PROVIDER && claudeRefused())
+      return toast.show({ variant: "warning", message: t(BuffClaudeCode.SWITCH_REFUSED) })
     local.model.set({ providerID, modelID }, { recent: true })
     dialog.clear()
     props.onSelected?.({ providerID, modelID })

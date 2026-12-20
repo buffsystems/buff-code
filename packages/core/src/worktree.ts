@@ -23,6 +23,7 @@ import { ProjectTable } from "./project/sql.js"
 import { AppProcess } from "@opencode/util/process"
 import { ChildProcess } from "effect/unstable/process"
 import { WorktreeStrategies } from "./worktree/strategies.js"
+import { BuffChildEnv } from "./buff/child-env.js"
 
 export type { Strategy, Editor } from "./worktree/strategies.js"
 
@@ -240,10 +241,7 @@ const layer = Layer.effect(
           .run(
             ChildProcess.make(windows ? command : "bash", windows ? [] : ["-lc", command], {
               cwd: result.directory,
-              env: {
-                OPENCODE_WORKTREE_BASE: sourceDirectory,
-                OPENCODE_WORKTREE_PATH: result.directory,
-              },
+              env: BuffChildEnv.worktree(process.env, sourceDirectory, result.directory),
               extendEnv: true,
               stdin: "ignore",
               shell: windows,

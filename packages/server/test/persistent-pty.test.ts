@@ -403,7 +403,7 @@ function testDirectory(mode: "xdg" | "override") {
       if (mode === "override") process.env.OPENCODE_PTY_RUNTIME_DIR = runtime
       return {
         database: path.join(root, "opencode.db"),
-        directory: mode === "override" ? runtime : path.join(runtime, "opencode-pty"),
+        directory: mode === "override" ? runtime : path.join(runtime, "buff-pty"),
         environment,
         root,
       }

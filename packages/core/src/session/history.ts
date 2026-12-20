@@ -182,4 +182,37 @@ export const firstUserMessage = Effect.fn("SessionHistory.firstUserMessage")(fun
   return message?.type === "user" ? message : undefined
 })
 
+/** Returns the session's latest message of any kind. */
+export const lastMessage = Effect.fn("SessionHistory.lastMessage")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+) {
+  const row = yield* db
+    .select()
+    .from(SessionMessageTable)
+    .where(eq(SessionMessageTable.session_id, sessionID))
+    .orderBy(desc(SessionMessageTable.seq))
+    .get()
+    .pipe(Effect.orDie)
+  if (!row) return undefined
+  return yield* decodeMessageRow(row).pipe(Effect.orElseSucceed(() => undefined))
+})
+
+/** Returns the session's latest assistant message. */
+export const lastAssistantMessage = Effect.fn("SessionHistory.lastAssistantMessage")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+) {
+  const row = yield* db
+    .select()
+    .from(SessionMessageTable)
+    .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "assistant")))
+    .orderBy(desc(SessionMessageTable.seq))
+    .get()
+    .pipe(Effect.orDie)
+  if (!row) return undefined
+  const message = yield* decodeMessageRow(row).pipe(Effect.orElseSucceed(() => undefined))
+  return message?.type === "assistant" ? message : undefined
+})
+
 export * as SessionHistory from "./history.js"

@@ -19,7 +19,7 @@ await Effect.runPromise(
       method: () =>
         Effect.sync(() => {
           record("method")
-          return Updater.methods.find((method) => method === (process.env.UPGRADE_TEST_METHOD ?? "npm"))
+          return Updater.methods.find((method) => method === (process.env.UPGRADE_TEST_METHOD ?? "curl"))
         }),
       latest: () =>
         Effect.suspend(() => {

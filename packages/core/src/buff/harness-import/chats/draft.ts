@@ -52,6 +52,7 @@ export function draft(source: Source, stats: Stats) {
   const calls = new Set<string>()
   const results = new Map<string, ToolResult>()
   let open: AssistantDraft | undefined
+  let resume: Record<string, unknown> | undefined
   /** Первые слова человека — название, когда другого нет. */
   const firstPrompt = () => drafts.find((d): d is Extract<Draft, { type: "user" }> => d.type === "user")?.text
 
@@ -88,6 +89,13 @@ export function draft(source: Source, stats: Stats) {
       calls.add(call.id)
       a.parts.push({ type: "tool", call })
       touch(a, call.time)
+    },
+    /**
+     * Buff (#1174): где источник сам может продолжить этот разговор — ложится на последний ответ
+     * модели так же, как у чата, который ведёт Claude Code из Buff Code.
+     */
+    resume(state: Record<string, unknown>) {
+      resume = state
     },
     /** Результат инструмента; вызова нет — отброшен (его ответ ушёл с другой ветки). */
     result(id: string, result: ToolResult) {
@@ -209,7 +217,11 @@ export function draft(source: Source, stats: Stats) {
         turn ||= made.length > 0
         return [...closed, ...made]
       })
-      const messages = [...body, ...idle()]
+      const answered = body.findLastIndex((m) => (m as { type: string }).type === "assistant")
+      const messages = [
+        ...body.map((m, index) => (resume && index === answered ? { ...(m as object), providerState: resume } : m)),
+        ...idle(),
+      ]
       stats.messages = messages.filter((m) => (m as { type: string }).type !== "idle").length
       const updated = Math.max(created, clock - 1)
       const key = dedupKey(source, input.sessionID)

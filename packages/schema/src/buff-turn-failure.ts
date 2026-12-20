@@ -1,4 +1,5 @@
 import { BuffAttachment } from "./buff-attachment.js"
+import { BuffClaudeCode } from "./buff-claude-code.js"
 import { BuffI18n } from "./buff-i18n.js"
 
 /**
@@ -96,6 +97,40 @@ function accountReading(error: TurnError, t: BuffI18n.T): Pick<TurnFailure, "tex
   if (error.type === "provider.transport")
     return { text: t("No connection to Buff. Check the internet connection and try again.") }
   return { text: error.message.trim() }
+}
+
+/**
+ * Отказ Claude Code (#1174): ход ведёт программа человека, со своим входом и лимитами плана, —
+ * ключа или адреса провайдера тут нет. Слова Claude Code цитируются; что сделать — говорим мы.
+ */
+function claudeReading(error: TurnError, t: BuffI18n.T): Pick<TurnFailure, "text" | "action"> {
+  const said = shortQuote(error.message)
+  if (error.type === "provider.auth")
+    return {
+      text: t(
+        "Claude Code is not signed in, or its sign-in has expired ({said}). Run claude in a terminal, sign in there and repeat the message.",
+        { said },
+      ),
+    }
+  if (error.type === "provider.quota" || error.type === "provider.rate-limit")
+    return {
+      text: t(
+        "The limit of your Claude Code plan is reached ({said}). Wait until it resets or choose another model.",
+        { said },
+      ),
+    }
+  // Чат остался на модели Claude Code, а его самого на компьютере больше нет.
+  if (error.type === "provider.no-route" || error.type === "provider.unknown")
+    return {
+      text: t(
+        "Claude Code is not available on this computer, and this chat runs on its model. Install Claude Code and sign in there, or choose another model for the chat.",
+      ),
+    }
+  if (error.type === "provider.internal")
+    return { text: t("Failure on the Claude side ({said}). Retry later.", { said }) }
+  if (error.type === "provider.transport")
+    return { text: t("Claude Code stopped unexpectedly ({said}). Repeat the message.", { said }) }
+  return { text: said ? t("Claude Code could not finish the turn ({said}).", { said }) : "" }
 }
 
 /**
@@ -260,7 +295,9 @@ export function turnFailure(
   const read =
     providerID === ACCOUNT
       ? accountReading(error, t)
-      : size
+      : providerID === BuffClaudeCode.PROVIDER
+        ? claudeReading(error, t)
+        : size
         ? sizeReading(error, t)
         : providerID === BUFF
           ? reading(error, t)

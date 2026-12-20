@@ -257,12 +257,17 @@ test("пользователь не читает «OpenCode» как имя на
       reason: "облачный сервис апстрима (OpenCode Zen/Console) — имя провайдера, как Anthropic или OpenAI",
     },
     {
+      path: /^packages\/app\/src\/buff\/brand\.ts$/,
+      text: /^OpenCode Zen$/,
+      reason: "сервис апстрима называется полностью там, где его словарь пишет просто «OpenCode» (#1176)",
+    },
+    {
       path: /^packages\/core\/src\/plugin\/skill\.ts$/,
       text: /OpenCode|opencode/,
       reason: "встроенные навыки апстрима о нём самом — в Buff Code вырезаны (UPSTREAM_CUT, #445)",
     },
     {
-      path: /^packages\/cli\/src\/commands\/handlers\/uninstall\.ts$/,
+      path: /^packages\/cli\/src\/util\/shell-path\.ts$/,
       text: /^# opencode$/,
       reason: "метка, которую установщик апстрима оставил в профиле оболочки, — по ней её убирают",
     },

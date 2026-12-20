@@ -98,6 +98,58 @@ describe("api", () => {
     ])
   })
 
+  test("a chat Claude Code runs takes no agent from the phone (#1174)", async () => {
+    const posted: string[] = []
+    const claude = mobileApi(async (method, route, options) => {
+      if (method === "GET" && route === "/api/session/s")
+        return { data: { id: "s", model: { id: "sonnet", providerID: "claude-code" } } }
+      if (method === "POST") posted.push(route)
+      return call(method, route, options)
+    })
+    await expect(claude.run(record, "session.agent", { session: "s", agent: "plan", lang: "ru" })).rejects.toThrow(
+      "нет агентов и режимов работы",
+    )
+    expect(posted).toEqual([])
+  })
+
+  test("Claude Code's models say how they run, in the phone's language (#1174)", async () => {
+    let signedOut = false
+    const claude = mobileApi(async (method, route, options) => {
+      if (route === "/api/model")
+        return {
+          location: {},
+          data: [
+            { id: "sonnet", providerID: "claude-code", name: "Sonnet" },
+            { id: "m", providerID: "own", name: "Mine" },
+          ],
+        }
+      if (route === "/api/provider") return { data: [{ id: "claude-code", name: "Claude Code" }] }
+      if (route === "/api/rpc/buff.claude-code/status")
+        return { output: { state: signedOut ? "signed-out" : "signed-in", windows: [], apiKey: false } }
+      return call(method, route, options)
+    })
+    expect((await claude.run(record, "models.list", { project: "p1", lang: "ru" })).models).toEqual([
+      {
+        id: "claude-code/sonnet",
+        name: "Sonnet",
+        provider: "claude-code",
+        hint: "Claude Code · через CLI",
+        works: ["work"],
+      },
+      { id: "own/m", name: "Mine", provider: "own" },
+    ])
+    signedOut = true
+    expect((await claude.run(record, "models.list", { project: "p1", lang: "ru" })).models).toMatchObject([
+      { hint: "Claude Code · вход не выполнен" },
+      {},
+    ])
+    signedOut = false
+    expect((await claude.run(record, "models.list", { project: "p1", lang: "en" })).models).toMatchObject([
+      { hint: "Claude Code · through the CLI" },
+      {},
+    ])
+  })
+
   test("a model's window goes to the phone only when somebody named it (#898)", async () => {
     const sized = mobileApi(async (method, route, options) => {
       if (route === "/api/model")

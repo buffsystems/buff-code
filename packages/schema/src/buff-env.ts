@@ -35,3 +35,27 @@ export function aliases(env: Record<string, string | undefined>): Record<string,
   }
   return out
 }
+
+const UPSTREAM = "OPENCODE_"
+
+function upstream(name: string): boolean {
+  return name.toUpperCase().startsWith(UPSTREAM)
+}
+
+/**
+ * Окружение процесса, который запускает человек или модель (#1176): команда, терминал, сервер MCP,
+ * сценарий рабочего дерева. Апстримные имена — двойники BUFF_X и служебные переменные самого
+ * Buff Code — ему не передаются. Своим процессам (служба, демон терминалов) окружение идёт целиком.
+ */
+export function child<V>(env: Readonly<Record<string, V>>): Record<string, V> {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !upstream(name)))
+}
+
+/** То же для запуска, где окружение хоста подмешивает сам запускающий: имена с пустым значением. */
+export function unset(env: Readonly<Record<string, unknown>>): Record<string, undefined> {
+  return Object.fromEntries(
+    Object.keys(env)
+      .filter(upstream)
+      .map((name) => [name, undefined]),
+  )
+}

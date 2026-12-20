@@ -4,6 +4,7 @@ import { DateTime, Effect, Fiber, Scope } from "effect"
 import type { Agent } from "@opencode/schema/agent"
 import type { Model } from "@opencode/schema/model"
 import type { Permission } from "@opencode/schema/permission"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { Event } from "@opencode/schema/event"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Bus } from "../bus.js"
@@ -16,12 +17,14 @@ import {
   CompactionConflictError,
   InboxConflictError,
   MessageNotFoundError,
+  ModelSwitchRefusedError,
   NotFoundError,
   PromptConflictError,
   SyntheticConflictError,
 } from "./error.js"
 import { SessionEvent } from "./event.js"
 import { SessionExecution } from "./execution.js"
+import { SessionHistory } from "./history.js"
 import { SessionInbox } from "./inbox.js"
 import { SessionMessage } from "./message.js"
 import { SessionPrompt } from "./prompt.js"
@@ -108,6 +111,14 @@ export const make = Effect.fn("Session.make")(function* () {
       (session.model.variant ?? "default") === (input.model.variant ?? "default")
     )
       return
+    const answered = yield* SessionHistory.lastAssistantMessage(database.db, sessionID)
+    const refused = BuffClaudeCode.switchRefused({
+      current: session.model?.providerID,
+      target: input.model.providerID,
+      started: (yield* SessionHistory.firstUserMessage(database.db, sessionID)) !== undefined,
+      resumable: answered !== undefined && BuffClaudeCode.resumable([answered]),
+    })
+    if (refused) return yield* new ModelSwitchRefusedError({ sessionID })
     yield* bus.publish(SessionEvent.ModelSelected, { sessionID, model: input.model, previous: session.model })
   })
   const mutatePending = (

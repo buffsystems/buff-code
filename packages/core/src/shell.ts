@@ -15,6 +15,7 @@ import { Location } from "./location.js"
 import { Global } from "@opencode/util/global"
 import { ShellSelect } from "./shell/select.js"
 import { WindowsToolsCurrent } from "./buff/windows-tools/current.js"
+import { BuffChildEnv } from "./buff/child-env.js"
 import type { ShellCreateBefore } from "@opencode/plugin/effect/shell"
 import { PluginHooks } from "./plugin/hooks.js"
 import { SessionEnvironment } from "./session/environment.js"
@@ -261,11 +262,7 @@ const layer = () =>
           timeout: input.timeout ?? 0,
           shell: input.shell ?? (yield* shell.resolve({ priority: "config" })),
           // Buff (#1135): инструменты для Windows — в PATH только этой команды.
-          env: WindowsToolsCurrent.env({
-            ...(sessionEnvironment ?? process.env),
-            TERM: "xterm-256color",
-            OPENCODE_TERMINAL: "1",
-          }),
+          env: WindowsToolsCurrent.env(BuffChildEnv.terminal(sessionEnvironment ?? process.env)),
         }
         yield* hooks.trigger("shell", "create.before", invocation)
         if (before) yield* before(invocation)

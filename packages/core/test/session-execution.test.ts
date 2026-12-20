@@ -20,6 +20,9 @@ import { SessionEvent } from "@opencode/core/session/event"
 import { SessionInbox } from "@opencode/core/session/inbox"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionRunner } from "@opencode/core/session/runner/index"
+import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { Model } from "@opencode/core/model"
+import { Provider } from "@opencode/core/provider"
 import { SessionInboxTable, SessionTable } from "@opencode/core/session/sql"
 import { SessionStore } from "@opencode/core/session/store"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, LayerMap, Scope } from "effect"
@@ -120,6 +123,45 @@ describe("SessionExecution lifecycle", () => {
       yield* Scope.close(scope, Exit.void)
       expect((yield* claims(database))[interrupted]).toBe(true)
       expect(yield* execution.isActive(interrupted)).toBe(false)
+    }),
+  )
+
+  // #1174: the chat's model is gone (Claude Code removed, a provider disconnected) — the turn
+  // failed before any step and left nothing in the chat but «failed».
+  it.effect("a turn that fails before its first step leaves the error in the chat", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const store = yield* SessionStore.Service
+      const sessionID = Session.ID.make("ses_model_gone")
+      yield* seedSessions(database, [sessionID])
+      yield* database.db
+        .update(SessionTable)
+        .set({ model: { id: "haiku", providerID: "claude-code" } })
+        .where(eq(SessionTable.id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildExecution(scope, () =>
+        Effect.fail(
+          new SessionRunnerModel.ModelUnavailableError({
+            providerID: Provider.ID.make("claude-code"),
+            modelID: Model.ID.make("haiku"),
+          }),
+        ),
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* execution.resume(sessionID).pipe(Effect.exit)
+      yield* execution.awaitIdle(sessionID)
+      expect(yield* store.context(sessionID)).toMatchObject([
+        {
+          type: "assistant",
+          model: { id: "haiku", providerID: "claude-code" },
+          finish: "error",
+          error: { type: "provider.no-route", message: "Model unavailable: claude-code/haiku" },
+        },
+        { type: "idle", outcome: "failed" },
+      ])
     }),
   )
 

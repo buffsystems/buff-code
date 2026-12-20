@@ -6,7 +6,7 @@ export type WindowBootstrap = {
   defaultServerUrl?: string | null
 }
 
-const prefix = "--opencode-window="
+const prefix = "--buff-window="
 
 export function windowBootstrapArgument(bootstrap: WindowBootstrap) {
   return prefix + encodeURIComponent(JSON.stringify(bootstrap))

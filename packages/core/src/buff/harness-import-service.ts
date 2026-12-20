@@ -194,6 +194,38 @@ const make = Effect.gen(function* () {
       const open = where.scope === "project" ? await project(where.directory) : undefined
       return answerOf(where, open?.id)
     },
+    /**
+     * Buff (#1174): сессия Claude Code — чатом Buff Code, как она есть сейчас. Чат несёт отметку,
+     * по которой Claude Code продолжит разговор ответвлением; сама сессия остаётся как была.
+     * Возвращает чат и модель последнего ответа; сессии нет или она пуста — `undefined`.
+     */
+    continueClaude: async (session: string): Promise<{ sessionID: string; model?: string } | undefined> => {
+      const e = env()
+      const ref = await HarnessImport.claudeChat(e.homes.claude, session)
+      if (!ref) return undefined
+      const there = ref.cwd ? await realpath(ref.cwd).catch(() => undefined) : undefined
+      const data = await HarnessImport.convertChat({
+        ref,
+        directory: there ?? e.homes.home,
+        home: e.homes.home,
+        untitled: BuffLocale.t("untitled chat"),
+        empty: BuffLocale.t("the chat file is empty"),
+      }).catch(() => undefined)
+      if (!data) return undefined
+      const info = await run_(
+        transfer.import({
+          data,
+          location: { directory: AbsolutePath.make(data.info.location.directory) },
+          keepUpdated: true,
+        }),
+      )
+      // Общий перенос чатов этот уже не возьмёт второй раз.
+      await HarnessImport.Ledger.write(e.buff.data, (ledger) => {
+        ledger.chats[HarnessImport.Ledger.chatKey(ref)] = info.id
+      })
+      const model = data.messages.findLast((message) => message.type === "assistant")?.model?.id
+      return { sessionID: info.id, ...(model ? { model } : {}) }
+    },
     /** Идущий или последний перенос чатов; «идёт» из прошлого запуска процесса — прерван. */
     chats: async (): Promise<BuffHarnessImport.Chats | null> => {
       if (current) return current

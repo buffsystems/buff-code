@@ -283,12 +283,16 @@ describe("Worktree", () => {
         .set({
           commands: {
             start:
-              "bun -e \"await Bun.write('setup.json', JSON.stringify([process.env.OPENCODE_WORKTREE_BASE, process.env.OPENCODE_WORKTREE_PATH, process.cwd()]))\"",
+              "bun -e \"await Bun.write('setup.json', JSON.stringify([process.env.BUFF_WORKTREE_BASE, process.env.BUFF_WORKTREE_PATH, process.cwd(), Object.keys(process.env).filter((name) => name.startsWith('OPENCODE_')).sort()]))\"",
           },
         })
         .where(eq(ProjectTable.id, input.projectID))
         .run()
         .pipe(Effect.orDie)
+      // Buff (#1176): the script sees Buff Code's names; of upstream's only the two worktree
+      // names existing scripts rely on, never the host's other OPENCODE_* variables.
+      process.env.OPENCODE_BUFF_TEST_ALIAS = "1"
+      yield* Effect.addFinalizer(() => Effect.sync(() => delete process.env.OPENCODE_BUFF_TEST_ALIAS))
       const created = yield* worktree.create({
         directory: parent,
         name: "worktree",
@@ -298,6 +302,7 @@ describe("Worktree", () => {
         input.sourceDirectory,
         created.directory,
         created.directory,
+        ["OPENCODE_WORKTREE_BASE", "OPENCODE_WORKTREE_PATH"],
       ])
       yield* worktree.remove({ directory: created.directory, force: true })
     }),

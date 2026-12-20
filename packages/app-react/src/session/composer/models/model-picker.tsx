@@ -11,7 +11,9 @@ import {
 } from "@buff/ui/react"
 import { popularProviders } from "@opencode/app/react-reuse/provider-order"
 import { matchesModelSearch } from "@opencode/app/react-reuse/model-search"
+import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { SlidersHorizontal } from "lucide-react"
+import { showToast } from "../../../shell/notifications/toast"
 import { useI18n } from "../../../i18n/provider"
 import type { CatalogModel } from "../../../providers/models/catalog"
 import type { ModelSelectionHandle } from "./use-selection"
@@ -67,14 +69,25 @@ function ModelList(props: ListProps & { onSettings?: () => void }) {
     return <NoneSwitchedOn onSettings={props.onSettings} />
   // A narrowed list looks through every connected model: the one that reads the files may be hidden.
   const models = pickerModels(props.only ? selection.all.filter(props.only) : selection.listed)
+  // Claude Code's models run through its program on this computer (#1174): the row says how.
+  const claudeHint = (model: CatalogModel) =>
+    model.provider.id === BuffClaudeCode.PROVIDER
+      ? i18n.buff.t(
+          props.handle.refused({ providerID: model.provider.id, modelID: model.id })
+            ? BuffClaudeCode.NEW_CHAT_ONLY
+            : BuffClaudeCode.TAG,
+        )
+      : undefined
   const items: CommandItem[] = models.map((model) => ({
     value: keyOf(model),
     label: model.name,
     group: model.provider.name,
     keywords: [model.id, model.provider.name],
-    hint: isFree(model) ? i18n.t("model.tag.free") : model.latest ? i18n.t("model.tag.latest") : undefined,
+    hint: claudeHint(model) ?? (isFree(model) ? i18n.t("model.tag.free") : model.latest ? i18n.t("model.tag.latest") : undefined),
   }))
   const current = selection.model ? keyOf(selection.model) : undefined
+  // The server cannot hand a started chat to Claude Code (#1174): the row says so and stays unpicked.
+  const refused = (model: CatalogModel) => props.handle.refused({ providerID: model.provider.id, modelID: model.id })
   return (
     <CommandList
       items={items}
@@ -87,6 +100,10 @@ function ModelList(props: ListProps & { onSettings?: () => void }) {
       onSelect={(item) => {
         const model = models.find((entry) => keyOf(entry) === item.value)
         if (!model) return
+        if (refused(model)) {
+          showToast({ title: i18n.buff.t(BuffClaudeCode.SWITCH_REFUSED) })
+          return
+        }
         props.onSelected()
         props.handle.setModel({ providerID: model.provider.id, modelID: model.id }, { recent: true })
         props.onChosen?.({ providerID: model.provider.id, modelID: model.id })

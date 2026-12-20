@@ -16,6 +16,7 @@ import { extensions } from "./ru-extensions.js"
 import { memory } from "./ru-memory.js"
 import { phone } from "./ru-phone.js"
 import { chatImport } from "./ru-import.js"
+import { claudeCode } from "./ru-claude-code.js"
 import { harnessImport } from "./ru-harness-import.js"
 import { share } from "./ru-share.js"
 import { subscription } from "./ru-subscription.js"
@@ -52,6 +53,7 @@ export const AREAS: Readonly<Record<string, Catalog>> = {
   invite,
   desktop,
   chatImport,
+  claudeCode,
   harnessImport,
   windowsTools,
   memory,

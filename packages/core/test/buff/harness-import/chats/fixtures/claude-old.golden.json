@@ -156,7 +156,11 @@
           "text": "Added a test in test/login.test.ts."
         }
       ],
-      "finish": "stop"
+      "finish": "stop",
+      "providerState": {
+        "session": "claude-old",
+        "uuid": "a3"
+      }
     },
     {
       "time": {

@@ -107,7 +107,7 @@ const oauth = (app: App.Info) =>
                     headers: {
                       Accept: "application/json",
                       Authorization: `Bearer ${access}`,
-                      "User-Agent": App.useragent(app),
+                      "User-Agent": App.legacyUseragent(app),
                       "X-GitHub-Api-Version": userApiVersion,
                     },
                   },
@@ -193,7 +193,7 @@ export const GithubCopilotPlugin = define({
           CopilotModels.load(url, {
             ...provider?.headers,
             Authorization: `Bearer ${credential.refresh}`,
-            "User-Agent": App.useragent(ctx.app),
+            "User-Agent": App.legacyUseragent(ctx.app),
             "X-GitHub-Api-Version": apiVersion,
           }),
         catch: (cause) => cause,
@@ -366,7 +366,7 @@ function headers(app: App.Info) {
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
-    "User-Agent": App.useragent(app),
+    "User-Agent": App.legacyUseragent(app),
   }
 }
 
@@ -406,7 +406,7 @@ function applyHeaders(
     headers.delete("x-api-key")
     headers.set("Authorization", `Bearer ${token}`)
   }
-  headers.set("User-Agent", App.useragent(app))
+  headers.set("User-Agent", App.legacyUseragent(app))
   headers.set("Openai-Intent", "conversation-edits")
   headers.set("X-GitHub-Api-Version", apiVersion)
   // The step may already have declared itself agent-initiated (subagent, title, compaction);

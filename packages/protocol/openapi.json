@@ -1799,7 +1799,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -2681,7 +2688,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -12742,6 +12756,10 @@
           },
           "permissions": {
             "$ref": "#/components/schemas/Permission.Ruleset"
+          },
+          "memory": {
+            "type": "string",
+            "enum": ["user", "project", "local"]
           }
         },
         "required": ["id", "name", "request", "mode", "hidden", "permissions"],
@@ -12882,6 +12900,10 @@
           },
           "permissions": {
             "$ref": "#/components/schemas/Permission.Ruleset"
+          },
+          "memory": {
+            "type": "string",
+            "enum": ["user", "project", "local"]
           }
         },
         "additionalProperties": false
@@ -13162,6 +13184,16 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "text": {
+                "type": "object",
+                "properties": {
+                  "inline_max_bytes": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -13236,6 +13268,134 @@
               "buffer": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "percent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          },
+          "memory": {
+            "type": "object",
+            "properties": {
+              "index_max_lines": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "index_max_bytes": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "index_target_lines": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "index_near_percent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "index_line_soft_chars": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "index_line_warn_chars": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "extraction": {
+                "type": "boolean"
+              },
+              "extraction_gate": {
+                "type": "boolean"
+              },
+              "extraction_messages": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "extraction_max_steps": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "extraction_max_chars": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "consolidation": {
+                "type": "boolean"
+              },
+              "consolidation_min_hours": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "consolidation_min_chats": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "idle_minutes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "min_interval_minutes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "usage_max_percent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          },
+          "instruction_files": {
+            "type": "object",
+            "properties": {
+              "compat": {
+                "type": "string",
+                "enum": ["fallback", "both", "none"]
+              },
+              "exclude": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["user", "project", "local"]
+                }
+              },
+              "max_file_bytes": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "startup_warn_chars": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "on_demand_max_chars": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "extra_directories": {
+                "type": "boolean"
+              },
+              "import_depth": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "rules_max_expanded_patterns": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "rules_max_expanded_bytes": {
+                "type": "integer",
+                "exclusiveMinimum": 0
               }
             },
             "additionalProperties": false
@@ -13328,6 +13488,28 @@
                 "minimum": 0
               },
               "shell_timeout_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "code_mode_only": {
+                "type": "boolean"
+              },
+              "long_chat_warnings": {
+                "type": "boolean"
+              },
+              "long_chat_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "long_chat_idle_minutes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "long_chat_pause": {
+                "type": "string",
+                "enum": ["ask", "compress", "continue"]
+              },
+              "compress_user_message_tokens": {
                 "type": "integer",
                 "minimum": 0
               },
@@ -13574,6 +13756,118 @@
                 "type": "null"
               }
             ]
+          },
+          "memory": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": ["Infinity", "-Infinity", "NaN"]
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "instruction_files": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": ["Infinity", "-Infinity", "NaN"]
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "experimental": {
+            "type": "object",
+            "properties": {
+              "code_mode_only": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "long_chat_warnings": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "long_chat_tokens": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "long_chat_idle_minutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "long_chat_pause": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["compress", "continue"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "compress_user_message_tokens": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -17953,6 +18247,10 @@
           "outcome": {
             "type": "string",
             "enum": ["succeeded", "failed", "interrupted"]
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["user", "superseded", "inactivity"]
           }
         },
         "required": ["id", "time", "type", "outcome"],

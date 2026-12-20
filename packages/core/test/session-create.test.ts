@@ -1063,12 +1063,12 @@ describe("Session.create", () => {
         const created = yield* session.create({
           location: Location.Ref.make({ directory: AbsolutePath.make(directory) }),
         })
-        yield* session.environment({ sessionID: created.id, variables: { OPENCODE_SESSION_ENV_TEST: "attached" } })
+        yield* session.environment({ sessionID: created.id, variables: { BUFF_SESSION_ENV_TEST: "attached" } })
 
         const command =
           process.platform === "win32"
-            ? "[Console]::Out.Write($env:OPENCODE_SESSION_ENV_TEST)"
-            : 'printf %s "$OPENCODE_SESSION_ENV_TEST"'
+            ? "[Console]::Out.Write($env:BUFF_SESSION_ENV_TEST)"
+            : 'printf %s "$BUFF_SESSION_ENV_TEST"'
         yield* session.shell({ sessionID: created.id, command })
 
         const messages = yield* session.messages({ sessionID: created.id, order: "asc" })
@@ -1157,6 +1157,37 @@ describe("Session.create", () => {
       expect(yield* session.messages({ sessionID: created.id, order: "asc" })).toMatchObject([
         { type: "model-switched", model, previous },
       ])
+    }),
+  )
+
+  // Buff (#1174): разговор Claude Code хранит у себя — начатый другой моделью чат ему не передать.
+  it.effect("refuses to switch a started chat to Claude Code, and lets an empty or a Claude Code chat switch", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const { db } = yield* Database.Service
+      const bus = yield* Bus.Service
+      const other = Model.Ref.make({ id: Model.ID.make("sonnet"), providerID: Provider.ID.anthropic })
+      const claude = Model.Ref.make({ id: Model.ID.make("haiku"), providerID: Provider.ID.make("claude-code") })
+
+      const empty = yield* session.create({ location, model: other })
+      yield* session.switchModel({ sessionID: empty.id, model: claude })
+      expect(yield* session.get(empty.id)).toMatchObject({ model: claude })
+
+      const started = yield* session.create({ location, model: other })
+      yield* session.prompt({ sessionID: started.id, text: "Hello", resume: false })
+      yield* SessionInbox.promote(db, bus, started.id, "steer")
+      expect(
+        yield* session.switchModel({ sessionID: started.id, model: claude }).pipe(
+          Effect.flip,
+          Effect.map((error) => error._tag),
+        ),
+      ).toBe("Session.ModelSwitchRefusedError")
+      expect(yield* session.get(started.id)).toMatchObject({ model: other })
+
+      yield* session.prompt({ sessionID: empty.id, text: "Hello", resume: false })
+      yield* SessionInbox.promote(db, bus, empty.id, "steer")
+      yield* session.switchModel({ sessionID: empty.id, model: other })
+      expect(yield* session.get(empty.id)).toMatchObject({ model: other })
     }),
   )
 
