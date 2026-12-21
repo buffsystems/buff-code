@@ -11,6 +11,7 @@ import { useLocal } from "../context/local"
 import { DialogSelect } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
 import { DialogIntegration } from "./dialog-integration"
+import { DialogModelManage } from "./dialog-model-manage"
 import * as fuzzysort from "fuzzysort"
 import { useConnected } from "./use-connected"
 import { useData } from "../context/data"
@@ -266,6 +267,15 @@ export function DialogModel(props: {
                 onConnected={(providerID) => dialog.replace(() => <DialogModel providerID={providerID} />)}
               />
             ))
+          },
+        },
+        {
+          command: "model.dialog.manage",
+          title: t("Manage models"),
+          selection: "none",
+          hidden: !connected(),
+          onTrigger() {
+            dialog.replace(() => <DialogModelManage />)
           },
         },
         {

@@ -179,8 +179,18 @@ async function pack(arch: Arch, stage: string, part: string, out: string): Promi
   return { file, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length }
 }
 
-/** Исходный выпуск — один раз в кэш пакета, со сверкой суммы. */
-async function fetchSource(source: Source) {
+const fetching = new Map<string, Promise<string>>()
+
+/** Исходный выпуск — один раз в кэш пакета, со сверкой суммы; архитектуры собираются разом и делят его. */
+function fetchSource(source: Source) {
+  const known = fetching.get(source.url)
+  if (known) return known
+  const pending = download(source)
+  fetching.set(source.url, pending)
+  return pending
+}
+
+async function download(source: Source) {
   const file = path.join(cache, "sources", decodeURIComponent(source.url.split("/").at(-1)!))
   if (await Bun.file(file).exists()) return file
   await mkdir(path.dirname(file), { recursive: true })

@@ -2,8 +2,8 @@
 export const claudeCode = {
   "Runs through Claude Code installed on this computer": "Работает через Claude Code, установленный на этом компьютере",
   "through the CLI": "через CLI",
-  "Claude Code is not available on this computer, and this chat runs on its model. Install Claude Code and sign in there, or choose another model for the chat.":
-    "Claude Code на этом компьютере недоступен, а этот чат идёт на его модели. Установите Claude Code и войдите в нём — или выберите для чата другую модель.",
+  "Claude Code is not installed on this computer or is switched off, and this chat runs on its model. Install it and sign in there, or switch it on in the provider settings — or choose another model for the chat.":
+    "Claude Code на этом компьютере не установлен или выключен, а этот чат идёт на его модели. Установите его и войдите в нём либо включите в настройках провайдеров — или выберите для чата другую модель.",
   "not signed in": "вход не выполнен",
   "Claude Code keeps and shortens its conversation itself: «Compact chat» does not apply to this chat.":
     "Claude Code сам хранит и сокращает свой разговор: «Сжать чат» к этому чату не применяется.",
@@ -48,6 +48,15 @@ export const claudeCode = {
   "Buff: Claude Code — sign-in, limits, sessions": "Buff: Claude Code — вход, лимиты, сессии",
   "Claude Code: not signed in": "Claude Code: вход не выполнен",
   "Claude Code: not installed": "Claude Code: не установлен",
+  "Claude Code: switched off": "Claude Code: выключен",
+  "Switched off: its models are not offered, and Buff Code does not start it":
+    "Выключен: его моделей нет в списках, и Buff Code его не запускает",
+  "Claude Code: switched on": "Claude Code: включён",
+  "Switch on": "Включить",
+  "Switch off": "Выключить",
+  "Use Claude Code in Buff Code": "Использовать Claude Code в Buff Code",
+  "Switch Claude Code on in the provider settings, or choose another model for the chat.":
+    "Включите Claude Code в настройках провайдеров — или выберите для чата другую модель.",
   "Claude Code: sign in again soon": "Claude Code: скоро нужен новый вход",
   "Claude Code is not signed in, or its sign-in has expired ({said}). Run claude in a terminal, sign in there and repeat the message.":
     "Вход в Claude Code не выполнен или истёк ({said}). Запустите claude в терминале, войдите там и повторите сообщение.",

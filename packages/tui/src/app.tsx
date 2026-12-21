@@ -58,6 +58,7 @@ import { LocationProvider, useLocation } from "./context/location"
 import { LocalProvider, useLocal } from "./context/local"
 import { PermissionProvider } from "./context/permission"
 import { DialogModel } from "./component/dialog-model"
+import { DialogModelManage } from "./component/dialog-model-manage"
 import { useConnected } from "./component/use-connected"
 import { DialogMcp } from "./component/dialog-mcp"
 import { DialogStatus } from "./component/dialog-status"
@@ -150,6 +151,7 @@ const pinnedSessionBindingCommands = [
 const appBindingCommands = [
   "command.palette.show",
   "model.list",
+  "model.manage",
   "model.cycle_recent",
   "model.cycle_recent_reverse",
   "model.cycle_favorite",
@@ -854,6 +856,16 @@ function App(props: { pair?: DialogPairCredentials }) {
         slash: { name: "models" },
         run: () => {
           dialog.replace(() => <DialogModel />)
+        },
+      },
+      {
+        // Buff (#1203): какие модели показывать — как «Управление моделями» в окне.
+        name: "model.manage",
+        title: t("Manage models"),
+        category: t("Agent"),
+        slash: { name: "models-manage" },
+        run: () => {
+          dialog.replace(() => <DialogModelManage />)
         },
       },
       {

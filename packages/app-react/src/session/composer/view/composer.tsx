@@ -15,6 +15,7 @@ import type { Attachments } from "../attachments/attachments"
 import { uploads } from "../attachments/uploads"
 import type { ComposerController, ComposerDelivery } from "../editor/controller"
 import { promptText } from "../draft/draft"
+import { pressedMark } from "../editor/dom"
 import { AttachmentStrip } from "./attachments"
 import { AddMenu, AlternateDelivery, ExitShell } from "./controls"
 import { EditorField } from "./editor-field"
@@ -80,6 +81,27 @@ export function ComposerView(props: ComposerViewProps) {
     return () => controller.setViewport(null)
   }, [controller])
   useEffect(() => props.attachments?.mount(), [props.attachments])
+  // #1201: a plain press on an attachment's mark in the text opens the attachment, as its chip does.
+  useEffect(() => {
+    const element = editor.current
+    if (!element) return
+    const down = { x: 0, y: 0 }
+    const press = (event: PointerEvent) => Object.assign(down, { x: event.clientX, y: event.clientY })
+    const open = (event: MouseEvent) => {
+      const n = pressedMark(element, event.target, {
+        moved: Math.hypot(event.clientX - down.x, event.clientY - down.y),
+        selected: !(window.getSelection()?.isCollapsed ?? true),
+      })
+      const attachment = n === undefined ? undefined : draft.current().filter(isAttachment).find((part) => part.mark === n)
+      if (attachment) openAttachment(dialog, draft, attachment)
+    }
+    element.addEventListener("pointerdown", press)
+    element.addEventListener("click", open)
+    return () => {
+      element.removeEventListener("pointerdown", press)
+      element.removeEventListener("click", open)
+    }
+  }, [dialog, draft])
 
   const alternate = props.queue && canSubmit ? (props.queue.editing() ? "steer" : props.queue.alternate()) : undefined
   const header = !shell && (attachments.length > 0 || inFlight.length > 0 || comments.length > 0) && (

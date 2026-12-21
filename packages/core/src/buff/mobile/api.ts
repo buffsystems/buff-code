@@ -924,10 +924,14 @@ export function mobileApi(
       const where = await directoryOf(str(args, "session"))
       const path = typeof args.path === "string" ? args.path.replace(/^\/+/, "") : ""
       if (path.split("/").includes("..")) throw phoneRefusal("Only inside the project")
-      return {
-        entries:
-          data<unknown[]>(await call("GET", "/api/fs/list", { query: { "location[directory]": where, path } })) ?? [],
-      }
+      const entries =
+        data<{ path: string }[]>(
+          await call("GET", "/api/fs/list", { query: { "location[directory]": where, path } }),
+        ) ?? []
+      // #1202: the clients tell a folder by its closing `/`; on Windows the core separates by `\`.
+      // Elsewhere `\` is a legal character of a name and stays.
+      const windows = /^([a-z]:[\\/]|\\\\)/i.test(where)
+      return { entries: windows ? entries.map((e) => ({ ...e, path: e.path.replaceAll("\\", "/") })) : entries }
     },
     // Файл проекта на телефон: только внутри каталога сессии (сервер отказывает в выходе за него), частями.
     "files.read": async (args) => {

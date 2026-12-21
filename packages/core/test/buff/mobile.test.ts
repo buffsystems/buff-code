@@ -852,6 +852,29 @@ describe("api", () => {
     expect((calls.at(-1)?.body as { files: { mention?: unknown }[] }).files[0]?.mention).toBeUndefined()
   })
 
+  test("a folder's listing separates by a slash on Windows too; elsewhere a backslash is part of a name (#1202)", async () => {
+    const list = (directory: string, entries: unknown[]) =>
+      mobileApi(async (method, route) => {
+        if (route.startsWith("/api/session/")) return { data: { location: { directory } } }
+        return route === "/api/fs/list" ? { data: entries } : call(method, route)
+      }).run(record, "files.list", { session: "s1", path: "tasks/" })
+    const windows = [
+      { path: "tasks\\Хон 16\\", type: "directory" },
+      { path: "tasks\\plan.md", type: "file" },
+    ]
+    const slashed = {
+      ok: true as const,
+      entries: [
+        { path: "tasks/Хон 16/", type: "directory" },
+        { path: "tasks/plan.md", type: "file" },
+      ],
+    }
+    expect(await list("C:\\NX for Claude", windows)).toEqual(slashed)
+    expect(await list("\\\\nas\\share", windows)).toEqual(slashed)
+    const linux = [{ path: "tasks/a\\b.txt", type: "file" }]
+    expect(await list("/work/shop", linux)).toEqual({ ok: true, entries: linux })
+  })
+
   test("files only inside the session's project, read in parts; RPC only from the list", async () => {
     const big = new Uint8Array(200 * 1024).fill(65)
     const filesApi = mobileApi(

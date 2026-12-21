@@ -6,6 +6,7 @@ import { Effect } from "effect"
 import type { Scope } from "effect"
 import { Model } from "../../model.js"
 import { Provider } from "../../provider.js"
+import { KV } from "../../kv.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
 import { BuffClaudeMirror } from "../claude-mirror-service.js"
@@ -13,6 +14,7 @@ import { ClaudeCli } from "./cli.js"
 import { ClaudeHistory } from "./history.js"
 import type { ClaudeProtocol } from "./protocol.js"
 import { ClaudeStatus } from "./status.js"
+import { ClaudeSwitch } from "./switched.js"
 
 /**
  * Claude Code для клиентов (#1174): вход, срок, лимиты плана; сессии, запущенные на компьютере не
@@ -32,11 +34,15 @@ export function pick(models: ReadonlyArray<ClaudeProtocol.ListedModel>, answered
   return (same ?? family ?? models[0])?.value
 }
 
-export const Plugin = define<BuffClaudeMirror.Service | Session.Service | Scope.Scope>({
+export const Plugin = define<BuffClaudeMirror.Service | KV.Service | Session.Service | Scope.Scope>({
   id: "buff.claude-code",
   effect: Effect.fn(function* (ctx) {
     const mirror = yield* BuffClaudeMirror.Service
     const sessions = yield* Session.Service
+    let announce: Effect.Effect<void> = Effect.void
+    const chosen = yield* ClaudeSwitch.open(Effect.suspend(() => announce))
+    // Выключенного не спрашивают; если его и нет на компьютере, говорится это.
+    const off = () => chosen.off() && ClaudeCli.binary() !== undefined
 
     // Тип назван явно: иначе он выводится через чаты и замыкается на список плагинов.
     const resume = (session: string): Effect.Effect<{ sessionID?: string }> =>
@@ -58,17 +64,23 @@ export const Plugin = define<BuffClaudeMirror.Service | Session.Service | Scope.
         return { sessionID: brought.sessionID }
       })
 
-    yield* ctx.rpc
+    const registration = yield* ctx.rpc
       .register(BuffClaudeCode.Rpc, {
         status: (input) =>
-          ClaudeStatus.ask(input.refresh ? 0 : STATUS_AGE).pipe(
-            Effect.map((asked) => ClaudeStatus.compose({ ...asked, env: process.env })),
-          ),
+          off()
+            ? Effect.succeed({ state: "off" as const, windows: [], apiKey: false })
+            : ClaudeStatus.ask(input.refresh ? 0 : STATUS_AGE).pipe(
+                Effect.map((asked) => ClaudeStatus.compose({ ...asked, env: process.env })),
+              ),
         running: () =>
-          ClaudeCli.agents().pipe(Effect.map((text) => ({ sessions: ClaudeStatus.running(text, ClaudeCli.own) }))),
+          off()
+            ? Effect.succeed({ sessions: [] })
+            : ClaudeCli.agents().pipe(Effect.map((text) => ({ sessions: ClaudeStatus.running(text, ClaudeCli.own) }))),
         continue: (input) => resume(input.session),
         stop: (input) => ClaudeStatus.stop(input.pid).pipe(Effect.map((stopped) => ({ stopped }))),
+        enable: (input) => chosen.set(input.enabled).pipe(Effect.as(undefined)),
       })
       .pipe(Effect.orDie)
+    announce = registration.events.emit("changed", {}).pipe(Effect.ignore)
   }),
 })

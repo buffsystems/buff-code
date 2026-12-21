@@ -48,10 +48,10 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
   function update(model: ModelKey, state: Visibility) {
     const index = store.user.findIndex((x) => x.modelID === model.modelID && x.providerID === model.providerID)
     if (index >= 0) {
-      setStore("user", index, (current) => ({ ...current, visibility: state }))
+      setStore("user", index, (current) => ({ ...current, visibility: state, at: Date.now() }))
       return
     }
-    setStore("user", store.user.length, { ...model, visibility: state })
+    setStore("user", store.user.length, { ...model, visibility: state, at: Date.now() })
   }
 
   // On unless the person switched it off (#1143).

@@ -42,6 +42,9 @@ export type AttachmentsInput = {
 // Buff (#459): files picked in this window, for their preview while it stays open.
 const pickedFiles = new Map<string, File>()
 export const pickedFile = (id: string) => pickedFiles.get(id)
+// #1201: …and by the path they went by, for the sent message's preview.
+const pickedPaths = new Map<string, File>()
+export const pickedFileAt = (path: string) => pickedPaths.get(path)
 
 export function createAttachments(input: AttachmentsInput) {
   const draft = input.draft
@@ -89,6 +92,7 @@ export function createAttachments(input: AttachmentsInput) {
     }
     const id = crypto.randomUUID()
     if (file) pickedFiles.set(id, file)
+    if (file) pickedPaths.set(attachment.path, file)
     draft.attach({ type: "path", id, ...attachment }, input.locale())
     return true
   }

@@ -70,6 +70,27 @@ function textNodes(content: string, held: ReadonlySet<number>): Node[] {
   return nodes
 }
 
+/** How far a press may travel and still be a press, not a drag (px). */
+const PRESS_SLOP = 4
+
+/**
+ * The number of the attachment's mark a plain press landed on (#1201): none for a drag, a selection
+ * or anywhere else — those keep editing the text.
+ */
+export function pressedMark(
+  editor: HTMLElement,
+  target: EventTarget | null,
+  press: { moved: number; selected: boolean },
+): number | undefined {
+  if (press.selected || press.moved > PRESS_SLOP) return undefined
+  const node = target instanceof Node ? target : undefined
+  const element = node instanceof HTMLElement ? node : node?.parentElement
+  const mark = element?.closest<HTMLElement>(".composer-mark[data-mark]")
+  if (!mark || !editor.contains(mark)) return undefined
+  const n = Number(mark.dataset.mark)
+  return Number.isInteger(n) ? n : undefined
+}
+
 /** The prompt the element shows (without attachments, which live beside the text). */
 export function parseEditor(editor: HTMLElement): ComposerPrompt {
   const parts: ComposerPrompt = []

@@ -15,8 +15,8 @@ import { define } from "./rpc.js"
 /** Провайдер, чьи модели ведёт `claude`: `claude-code/<модель>`. */
 export const PROVIDER = "claude-code"
 
-/** Не установлен; установлен, но входа нет; вход есть. */
-export const State = Schema.Literals(["missing", "signed-out", "signed-in"])
+/** Не установлен; установлен, но выключен человеком (#1203); входа нет; вход есть. */
+export const State = Schema.Literals(["missing", "off", "signed-out", "signed-in"])
 export type State = typeof State.Type
 
 /** Окно лимита плана — тем же видом, что окна подписки Buff: показывают его одни и те же слова и полосы. */
@@ -81,8 +81,10 @@ export const Rpc = define({
       input: portable(Schema.Struct({ pid: Schema.Number })),
       output: portable(Schema.Struct({ stopped: Schema.Boolean })),
     },
+    /** Включить или выключить его модели в Buff Code (#1203); сам Claude Code остаётся как был. */
+    enable: { input: portable(Schema.Struct({ enabled: Schema.Boolean })), output: portable(Schema.Undefined) },
   },
-  events: {},
+  events: { changed: { schema: portable(Schema.Struct({})) } },
 })
 
 // --- правила -------------------------------------------------------------------------------
@@ -133,6 +135,8 @@ export const SWITCH_REFUSED = "A chat that has already started cannot be switche
 export const MISSING = "Claude Code is not installed on this computer"
 export const SIGNED_OUT = "Not signed in to Claude Code. Run claude in a terminal and sign in there."
 export const SIGNED_IN = "Signed in"
+export const OFF = "Switched off: its models are not offered, and Buff Code does not start it"
+export const USE = "Use Claude Code in Buff Code"
 export const EXPIRES_SOON = "The sign-in to Claude Code expires soon. Run claude in a terminal and sign in again."
 export const API_KEY = "ANTHROPIC_API_KEY is set: Claude Code bills requests to that key, not to the plan limits"
 
@@ -163,6 +167,7 @@ export function windowLabel(id: string, t: BuffI18n.T): string {
  */
 export function chatLabel(status: Status, now: number, t: BuffI18n.T): string | undefined {
   if (status.state === "missing") return t("Claude Code: not installed")
+  if (status.state === "off") return t("Claude Code: switched off")
   if (status.state !== "signed-in") return t("Claude Code: not signed in")
   if (expiresSoon(status, now)) return t("Claude Code: sign in again soon")
   return shortLabel(status, t)
@@ -206,6 +211,7 @@ export interface PhoneView {
 /** Под строкой у поля ввода: что сделать. Саму беду называет строка — здесь её не повторяют. */
 export const CHAT_MISSING =
   "Install Claude Code on the computer and sign in there, or choose another model for the chat."
+export const CHAT_OFF = "Switch Claude Code on in the provider settings, or choose another model for the chat."
 export const CHAT_SIGN_IN = "Run claude in a terminal on the computer and sign in there."
 export const CHAT_SIGN_IN_AGAIN = "Run claude in a terminal on the computer and sign in again."
 
@@ -221,6 +227,7 @@ export function phoneView(status: Status, now: number, t: BuffI18n.T, intl: stri
   const chat = (): PhoneView["chat"] => {
     const text = chatLabel(status, now, t)
     if (status.state === "missing") return { text: text!, lead: t(CHAT_MISSING) }
+    if (status.state === "off") return { text: text!, lead: t(CHAT_OFF) }
     if (!signedIn) return { text: text!, lead: t(CHAT_SIGN_IN) }
     if (soon) return { text: text!, lead: t(CHAT_SIGN_IN_AGAIN) }
     if (!busiest || BuffSubscription.windowTone(busiest, {}) === "ok") return undefined
@@ -267,6 +274,7 @@ export const folder = (directory: string): string => directory.split(/[\\/]/).fi
 /** Состояние одной строкой — для настроек провайдера. */
 export function describe(status: Status, t: BuffI18n.T): string {
   if (status.state === "missing") return t(MISSING)
+  if (status.state === "off") return t(OFF)
   if (status.state === "signed-out") return t(SIGNED_OUT)
   const how = status.method === "claude.ai" && status.plan ? t("plan {plan}", { plan: status.plan }) : status.method
   return [t(SIGNED_IN), how].filter(Boolean).join(" · ")

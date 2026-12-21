@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test"
 import { createMarkdownParser } from "@opencode/ui/context/marked-parser"
 import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
-import { inlineText, markName, markReferences, typedMath, withBreaks } from "./user-message"
+import { markName, markReferences, typedMath, withBreaks } from "./user-message"
 
 test("a single break becomes a hard one; paragraphs and code fences stay as written", () => {
   expect(withBreaks("**Проверь:**\n1. Воронка\n2. Цены\n\nИтог")).toBe("**Проверь:**  \n1. Воронка  \n2. Цены\n\nИтог")
@@ -60,13 +60,10 @@ test("marks are placed by the files' mentions and the path references' marks", (
     [7, 19, 1, true],
     [22, 39, 2, false],
   ])
+  // autonomous-dev/cloud-front#1201: a path file's mark knows its reference, so a press opens it.
+  expect(found[1]!.reference?.path).toBe("/tmp/big.zip")
+  expect(found[0]!.reference).toBeUndefined()
   expect(markName(found[0]!.mark)).toBe("Картинка")
   expect(markName(found[1]!.mark)).toBe("big.zip")
   expect(markName(BuffComposerParts.findMarks(text)[2]!)).toBe("Текст · 3 строки")
-})
-
-test("a text file sent inline is read back from its data URL", () => {
-  const data = `data:text/plain;base64,${btoa(String.fromCharCode(...new TextEncoder().encode("строка")))}`
-  expect(inlineText(data)).toBe("строка")
-  expect(inlineText("file:///a.txt")).toBeUndefined()
 })

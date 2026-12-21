@@ -364,12 +364,19 @@ test("consolidation end to end: enough chats, the lock, a removal that goes to t
       // Уборка видит обе памяти, записи — с номерами; память аккаунта отмечена как убранная.
       expect(said(task)).toContain(`- [${mine.id}] works-in-retail (user) — Works in retail`)
       expect(said(task)).toContain(`- [${twin.id}] all-prices-in-rub (project) — All prices in RUB`)
-      const marks = (yield* Effect.promise(() =>
-        fs.readFile(path.join(w.account, BuffMemoryPassLedger.LEDGER), "utf8"),
-      ))
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line) as BuffMemoryPassLedger.Pass)
+      // Отметка аккаунта ставится после записи в журнал проекта и снятия замков: её ждут отдельно.
+      const marks = yield* until(
+        () =>
+          fs.readFile(path.join(w.account, BuffMemoryPassLedger.LEDGER), "utf8").then(
+            (text) =>
+              text
+                .split("\n")
+                .filter(Boolean)
+                .map((line) => JSON.parse(line) as BuffMemoryPassLedger.Pass),
+            () => [],
+          ),
+        (all) => all.length >= 1,
+      )
       expect(marks).toEqual([
         expect.objectContaining({ kind: "consolidation", by: w.memory, tokens: expect.objectContaining({ total: 0 }) }),
       ])

@@ -1,4 +1,4 @@
-// Чип вставленного текста (#459): «Развернуть в текст» возвращает текст в поле ввода целиком.
+// Чип вставленного текста (#459): «Развернуть в сообщение» возвращает текст в поле ввода целиком.
 import { expect, test } from "bun:test"
 import type { Prompt } from "@/composer/state"
 import { chipPart, expandChip } from "./attachment-prompt"

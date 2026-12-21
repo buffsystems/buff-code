@@ -62,7 +62,7 @@ describe("отказ хода Claude Code словами для человека
   test("Claude Code удалён, а чат остался на его модели — поставить его или выбрать другую модель", () => {
     const failure = read("provider.no-route", "Model unavailable: claude-code/haiku")
     expect(failure.text).toBe(
-      "Claude Code is not available on this computer, and this chat runs on its model. Install Claude Code and sign in there, or choose another model for the chat.",
+      "Claude Code is not installed on this computer or is switched off, and this chat runs on its model. Install it and sign in there, or switch it on in the provider settings — or choose another model for the chat.",
     )
     expect(failure.action).toBeUndefined()
   })

@@ -96,6 +96,7 @@ export const ModelState = Persistence.struct({
       modelID: Schema.String,
       visibility: Schema.Literals(["show", "hide"]),
       favorite: Schema.optional(Schema.Boolean),
+      at: Schema.optional(Schema.Number),
     }),
   ),
   recent: Persistence.array(Persistence.struct({ providerID: Schema.String, modelID: Schema.String })),

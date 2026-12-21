@@ -216,7 +216,7 @@ export const session = {
   "This file type is not shown here.": "Этот тип файла здесь не показывается.",
   "The preview is available until the window restarts.": "Просмотр доступен, пока окно не перезапускали.",
   "Open in app": "Открыть в приложении",
-  "Expand into text": "Развернуть в текст",
+  "Expand into message": "Развернуть в сообщение",
   Delete: "Удалить",
   "Already finished.": "Уже завершилось.",
   "Could not stop.": "Не удалось остановить.",

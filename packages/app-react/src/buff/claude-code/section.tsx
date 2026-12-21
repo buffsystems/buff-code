@@ -14,10 +14,10 @@ import { confirm } from "../../dialog/confirm"
 import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
 import { useConnection } from "../../react/core"
-import { SettingsList, SettingsSection } from "../../settings/kit"
+import { SettingsList, SettingsSection, SwitchRow } from "../../settings/kit"
 import { showToast } from "../../shell/notifications/toast"
 import { useOpenSession } from "../page"
-import { at } from "../settings/rpc"
+import { at, useRpcChanged } from "../settings/rpc"
 import "../subscription/subscription.css"
 
 const STATUS_MS = 5 * 60_000
@@ -38,11 +38,17 @@ export function useClaudeCode(server: Server, directory: string | undefined, ses
   })
   const running = useQuery({
     queryKey: [...key, "running"],
-    enabled: sessions && connected && status.data !== undefined && status.data.state !== "missing",
+    enabled: sessions && connected && status.data !== undefined && status.data.state !== "missing" && status.data.state !== "off",
     retry: false,
     refetchInterval: RUNNING_MS,
     queryFn: () => rpc.running({}, at(directory)).then((result) => result.sessions),
   })
+  // Switched on or off here or in the console (#1203).
+  useRpcChanged(
+    connected,
+    (signal) => rpc.events.subscribe("changed", { signal }),
+    () => void client.invalidateQueries({ queryKey: key }),
+  )
   return {
     rpc,
     status: status.data,
@@ -142,6 +148,11 @@ export function ClaudeCodeSection(props: { server: Server; directory: string | u
     void work().finally(() => setBusy(undefined))
   }
 
+  const enable = (enabled: boolean) =>
+    claude.rpc.enable({ enabled }, at(props.directory)).then(
+      () => claude.recheck(),
+      () => showToast({ title: t("Could not save.") }),
+    )
   const resume = (session: BuffClaudeCode.Running) =>
     during(`continue:${session.pid}`, () =>
       claude.rpc.continue({ session: session.session }, at(props.directory)).then(
@@ -178,19 +189,32 @@ export function ClaudeCodeSection(props: { server: Server; directory: string | u
     <div className="contents" data-component="claude-code-section" data-state={status.state}>
       <SettingsSection title="Claude Code">
         <div className="flex flex-col gap-3">
+          {status.state !== "missing" && (
+            <SettingsList>
+              <SwitchRow
+                action="claude-code-enabled"
+                title={t(BuffClaudeCode.USE)}
+                checked={status.state !== "off"}
+                disabled={busy === "enable"}
+                onChange={(enabled) => during("enable", () => enable(enabled))}
+              />
+            </SettingsList>
+          )}
           <ClaudeCodeState status={status} />
-          <div className="flex gap-2">
-            <Button
-              data-action="claude-code-refresh"
-              disabled={busy === "refresh"}
-              onClick={() => during("refresh", () => claude.refresh().catch(() => undefined))}
-            >
-              {t("Refresh")}
-            </Button>
-          </div>
+          {status.state !== "off" && (
+            <div className="flex gap-2">
+              <Button
+                data-action="claude-code-refresh"
+                disabled={busy === "refresh"}
+                onClick={() => during("refresh", () => claude.refresh().catch(() => undefined))}
+              >
+                {t("Refresh")}
+              </Button>
+            </div>
+          )}
         </div>
       </SettingsSection>
-      {status.state !== "missing" && (
+      {status.state !== "missing" && status.state !== "off" && (
         <SettingsSection title={t("Claude Code sessions running outside Buff Code")}>
           <SettingsList variant="catalog">
             {claude.running.length === 0 && <div className="settings-empty-line">{t("None are running now.")}</div>}

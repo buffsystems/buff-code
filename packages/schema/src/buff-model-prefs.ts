@@ -6,18 +6,24 @@ import { define } from "./rpc.js"
 /**
  * Какие модели предлагают списки выбора (#743, #1143): каждая модель из списка провайдера включена;
  * выключена только та, которую человек выключил в «Управлении моделями», и эта отметка остаётся.
- * Модель, выбранная в чате, остаётся в списке и выключенной. Отметки хранит окно (#584) и передаёт их
- * службе машины, чтобы редактор команд и субагентов и телефон (`models.list`) предлагали тот же набор,
- * что композер окна.
+ * Модель, выбранная в чате, остаётся в списке и выключенной. Отметки ставят в окне и в консоли
+ * (#1203); служба машины сводит их и хранит, чтобы окно, консоль, редактор команд и субагентов и
+ * телефон (`models.list`) предлагали один набор.
  */
 
 export const Visibility = Schema.Literals(["show", "hide"])
 export type Visibility = typeof Visibility.Type
 
-export const Choice = Schema.Struct({ providerID: Schema.String, modelID: Schema.String, visibility: Visibility })
+export const Choice = Schema.Struct({
+  providerID: Schema.String,
+  modelID: Schema.String,
+  visibility: Visibility,
+  /** Когда выбрано, мс (#1203): из окна и консоли в силе более поздний выбор; у прежних отметок времени нет. */
+  at: Schema.optional(Schema.Number),
+})
 export type Choice = typeof Choice.Type
 
-/** Отметки окна как они есть; служба хранит последний присланный список. */
+/** Отметки человека; присланное служба сводит с тем, что хранит (`merge`), — слать можно и одну. */
 export const Prefs = Schema.Struct({ user: Schema.Array(Choice) })
 export type Prefs = typeof Prefs.Type
 
@@ -29,7 +35,7 @@ export const Rpc = define({
     prefs: { input: portable(Schema.Struct({})), output: portable(Prefs) },
     setPrefs: { input: portable(Prefs), output: portable(Schema.Undefined) },
   },
-  events: {},
+  events: { changed: { schema: portable(Schema.Struct({})) } },
 })
 
 export interface Candidate {
@@ -38,6 +44,22 @@ export interface Candidate {
 }
 
 export const key = (model: { providerID: string; modelID: string }) => `${model.providerID}:${model.modelID}`
+
+/**
+ * Две стороны отметок одним списком: о каждой модели — более поздняя, при равном времени —
+ * `incoming`. Ничего не сменилось — возвращается сам `kept`.
+ */
+export function merge(kept: readonly Choice[], incoming: readonly Choice[]): readonly Choice[] {
+  const all = new Map(kept.map((choice) => [key(choice), choice]))
+  const news = incoming.filter((choice) => {
+    const had = all.get(key(choice))
+    if (had && (had.at ?? 0) > (choice.at ?? 0)) return false
+    if (had && had.visibility === choice.visibility && had.at === choice.at) return false
+    all.set(key(choice), choice)
+    return true
+  })
+  return news.length ? [...all.values()] : kept
+}
 
 /** Включена ли модель: да, пока человек не выключил её сам. */
 export function visible(choice: Visibility | undefined): boolean {

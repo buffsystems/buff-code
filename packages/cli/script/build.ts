@@ -86,6 +86,10 @@ const appAssetsPlugin: BunPlugin = {
   },
 }
 
+// Buff (#1204): архивы инструментов Windows жмутся минутами и по одному ядру — рядом со сборкой целей, а
+// не в очереди с ней. Ошибку увидит цель, которой они нужны.
+for (const item of targets) if (item.os === "win32") windowsTools(item.arch, outdir).catch(() => undefined)
+
 for (const item of targets) {
   const opencodePty = await resolveOpencodePty({
     platform: item.os,

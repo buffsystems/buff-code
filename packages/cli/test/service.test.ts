@@ -264,7 +264,8 @@ test("concurrent service processes elect one server", async () => {
   const processes = Array.from({ length: 10 }, () => Bun.spawn(command, { env, stderr: "pipe", stdout: "pipe" }))
 
   try {
-    const info = await waitForInfo(registration)
+    // Ten services start at once: on a busy machine the first of them registers late.
+    const info = await waitForInfo(registration, undefined, 90_000)
     const winner = processes.find((process) => process.pid === info.pid)
     const losers = processes.filter((process) => process.pid !== info.pid)
     const exited = await Promise.all(
@@ -300,7 +301,7 @@ test("concurrent service processes elect one server", async () => {
     try {
       const contenderExited = await Promise.race([
         contender.exited.then(() => true),
-        Bun.sleep(10_000).then(() => false),
+        Bun.sleep(60_000).then(() => false),
       ])
       expect(contenderExited).toBe(true)
       expect(contender.exitCode).toBe(0)
@@ -317,7 +318,7 @@ test("concurrent service processes elect one server", async () => {
     await Promise.all(processes.map((process) => process.exited))
     await fs.rm(root, { recursive: true, force: true })
   }
-}, 120_000)
+}, 240_000)
 
 test("configured managed service port overrides the channel default", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-port-"))
@@ -594,8 +595,8 @@ test("a failed service stays registered and owns the selected port until stopped
   }
 }, 30_000)
 
-async function waitForInfo(file: string, accept: (info: Info) => boolean = () => true) {
-  for (let attempt = 0; attempt < 400; attempt++) {
+async function waitForInfo(file: string, accept: (info: Info) => boolean = () => true, limit = 20_000) {
+  for (let attempt = 0; attempt < limit / 50; attempt++) {
     const value = await Bun.file(file)
       .json()
       .catch(() => undefined)

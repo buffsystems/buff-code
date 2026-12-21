@@ -123,7 +123,7 @@ function claudeReading(error: TurnError, t: BuffI18n.T): Pick<TurnFailure, "text
   if (error.type === "provider.no-route" || error.type === "provider.unknown")
     return {
       text: t(
-        "Claude Code is not available on this computer, and this chat runs on its model. Install Claude Code and sign in there, or choose another model for the chat.",
+        "Claude Code is not installed on this computer or is switched off, and this chat runs on its model. Install it and sign in there, or switch it on in the provider settings — or choose another model for the chat.",
       ),
     }
   if (error.type === "provider.internal")

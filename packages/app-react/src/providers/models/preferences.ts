@@ -5,6 +5,7 @@
 
 import { Persistence } from "@opencode/app/react-reuse/persistence-schema"
 import { ModelState } from "@opencode/app/react-reuse/server-persistence"
+import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { Option, Schema } from "effect"
 import { createPersisted } from "../../core/persisted"
 import { createStore } from "../../core/store"
@@ -18,7 +19,7 @@ export type ModelState = typeof ModelState.Type
 const initial: ModelState = { user: [], recent: [], variant: {} }
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Persistence.withInitial(ModelState, initial)))
 
-export function createModelPreferences(storage: (name: string) => PlatformStorage) {
+export function createModelPreferences(storage: (name: string) => PlatformStorage, now: () => number = Date.now) {
   const cell = createPersisted<ModelState>({
     storage: storage("opencode.global.dat"),
     key: "model",
@@ -48,11 +49,19 @@ export function createModelPreferences(storage: (name: string) => PlatformStorag
           (item) => item.providerID === model.providerID && item.modelID === model.modelID,
         )
         if (index >= 0 && current.user[index]?.visibility === visibility) return current
+        const at = now()
         const user =
           index >= 0
-            ? current.user.map((item, at) => (at === index ? { ...item, visibility } : item))
-            : [...current.user, { ...model, visibility }]
+            ? current.user.map((item, position) => (position === index ? { ...item, visibility, at } : item))
+            : [...current.user, { ...model, visibility, at }]
         return { ...current, user }
+      })
+    },
+    /** The choices a connected service keeps, the console's among them (#1203): the later one stands. */
+    adopt(choices: readonly BuffModelPrefs.Choice[]) {
+      cell.set((current) => {
+        const user = BuffModelPrefs.merge(current.user, choices)
+        return user === current.user ? current : { ...current, user: [...user] }
       })
     },
     recent: () => state().recent,

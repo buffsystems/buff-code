@@ -17,8 +17,9 @@
     gap: 0.75rem;
     overflow: auto;
   }
+  /* #1201: a picture opens large — a small one grows to the dialog's width. */
   .buff-preview__image {
-    max-width: 100%;
+    width: 100%;
     max-height: 65vh;
     align-self: center;
     object-fit: contain;
@@ -31,6 +32,18 @@
   .buff-preview__text {
     margin: 0;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* #1201: the file's type and size, and its path when it went by path. */
+  .buff-preview__facts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+  }
+  .buff-preview__path {
+    font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }
   .buff-preview__actions {

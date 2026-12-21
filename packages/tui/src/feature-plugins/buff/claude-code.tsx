@@ -67,7 +67,10 @@ export function statusRows(status: BuffClaudeCode.Status, now: number, width = r
   ]
 }
 
-type Pick = { readonly kind: "row" } | { readonly kind: "session"; readonly session: BuffClaudeCode.Running }
+type Pick =
+  | { readonly kind: "row" }
+  | { readonly kind: "enable"; readonly enabled: boolean }
+  | { readonly kind: "session"; readonly session: BuffClaudeCode.Running }
 
 function Commands(props: { context: Context; refresh: (ask: boolean) => Promise<BuffClaudeCode.Status | undefined> }) {
   const { context } = props
@@ -111,12 +114,25 @@ function Commands(props: { context: Context; refresh: (ask: boolean) => Promise<
     )
   }
 
+  const enable = async (enabled: boolean) => {
+    const saved = await rpc.enable({ enabled }, { location: context.location }).then(
+      () => true,
+      () => false,
+    )
+    if (!saved) return context.ui.toast.show({ variant: "error", message: t("Could not save.") })
+    await props.refresh(false)
+    context.ui.toast.show({
+      variant: "success",
+      message: enabled ? t("Claude Code: switched on") : t("Claude Code: switched off"),
+    })
+  }
+
   const show = async () => {
     const status = await props.refresh(true)
     if (!status) return context.ui.toast.show({ variant: "error", message: t("Could not ask Claude Code.") })
     const width = rowWidth(dimensions().width)
     const running =
-      status.state === "missing"
+      status.state === "missing" || status.state === "off"
         ? []
         : await rpc.running({}, { location: context.location }).then(
             (result) => result.sessions,
@@ -125,6 +141,15 @@ function Commands(props: { context: Context; refresh: (ask: boolean) => Promise<
     const rows: { title: string; description: string; pick: Pick }[] = [
       ...statusRows(status, Date.now(), width).map((row) => ({ ...row, pick: { kind: "row" as const } })),
       ...(status.state === "missing"
+        ? []
+        : [
+            {
+              title: t(status.state === "off" ? "Switch on" : "Switch off"),
+              description: t(BuffClaudeCode.USE),
+              pick: { kind: "enable" as const, enabled: status.state === "off" },
+            },
+          ]),
+      ...(status.state === "missing" || status.state === "off"
         ? []
         : below(
             running.length
@@ -145,6 +170,7 @@ function Commands(props: { context: Context; refresh: (ask: boolean) => Promise<
     context.ui.dialog.clear()
     const pick = picked === undefined ? undefined : rows[picked]?.pick
     if (pick?.kind === "session") await act(pick.session)
+    if (pick?.kind === "enable") await enable(pick.enabled)
   }
 
   context.keymap.layer(() => ({

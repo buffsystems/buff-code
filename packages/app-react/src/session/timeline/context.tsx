@@ -1,7 +1,7 @@
 // What a timeline row reads (#584). Rows subscribe to the server's data with narrow selectors —
 // one message, one content part — so a streaming part re-renders only its own row.
 
-import type { PromptFileAttachment, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageInfo } from "@opencode/client/promise"
 import type { SessionTurnFailure } from "@opencode/session-ui/actions"
 import type { TimelineDetail } from "@opencode/session-ui/timeline/detail"
 import { Timeline, type PartRef } from "@opencode/session-ui/timeline/projection"
@@ -17,7 +17,6 @@ import type { Disclosure } from "./virtualizer"
 export type TimelineActions = {
   navigateToSession?: (sessionID: string) => void
   sessionHref?: (sessionID: string) => string
-  openAttachment?: (file: PromptFileAttachment) => void
   revert?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
   /** Buff (#458): the card of a failed turn; without it the failure shows as text. */
   turnFailure?: (failure: SessionTurnFailure) => ReactNode

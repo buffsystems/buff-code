@@ -90,7 +90,7 @@ function TextPreview(props: { part: BuffTextAttachmentPart; onExpand: () => void
                 props.onExpand()
               }}
             >
-              {t("Expand into text")}
+              {t("Expand into message")}
             </Button>
             <Button
               size="normal"
