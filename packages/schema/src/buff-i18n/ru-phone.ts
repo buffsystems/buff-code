@@ -39,8 +39,8 @@ export const phone = {
     "Служба Buff Code не запущена, а телефон подключается к машине через неё. Запустите её: buff service start",
   "The phone settings did not load.": "Не удалось открыть настройки телефона.",
   "Open Buff on the phone and scan the code.": "Откройте приложение Buff на телефоне и отсканируйте код.",
-  "Open Buff on the phone and enter this link and the code there. The link does not open in a browser.":
-    "Откройте приложение Buff на телефоне и введите там эту ссылку и код. В браузере ссылка не открывается.",
+  "Open Buff on the phone and enter this link and the code there. Opened on the phone, the link takes you to the app.":
+    "Откройте приложение Buff на телефоне и введите там эту ссылку и код. Если открыть ссылку на телефоне, она приведёт в приложение.",
   "Valid for {time}": "Действует ещё {time}",
   "The offer ran out. Enter — a new one.": "Время вышло. Enter — новый код.",
   "The phone «{name}» shows a code. If it is the same as this one, press Enter.":

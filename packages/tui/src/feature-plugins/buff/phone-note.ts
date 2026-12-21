@@ -9,11 +9,11 @@ export function phoneNote(session: { readonly metadata?: unknown }): string | un
 }
 
 /**
- * What the console says next to the link and the code (#1187). The link is typed or pasted into the Buff app; a
- * browser shows a missing page for it, so the words name the app and say so.
+ * What the console says next to the link and the code (#1187). The link is typed or pasted into the Buff app;
+ * tapped on the phone itself it opens the app, or the site's page that hands it over (#1195) — the words say so.
  */
 export const pairByLink = (): string =>
-  t("Open Buff on the phone and enter this link and the code there. The link does not open in a browser.")
+  t("Open Buff on the phone and enter this link and the code there. Opened on the phone, the link takes you to the app.")
 
 /**
  * What the console asks when a phone claimed the offer (#640). By QR the phone shows no code —

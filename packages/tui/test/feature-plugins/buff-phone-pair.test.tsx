@@ -61,7 +61,7 @@ test("pairing by link and code on a 48-column terminal: where they go, and both 
     const frame = app.captureCharFrame()
     const words = frame.replace(/\s+/g, " ")
     expect(words).toContain("Open Buff on the phone and enter this link and the code there.")
-    expect(words).toContain("The link does not open in a browser.")
+    expect(words).toContain("Opened on the phone, the link takes you to the app.")
     expect(frame.replace(/\s+/g, "")).toContain(LINK)
     expect(frame).toContain("Valid for 1")
   } finally {

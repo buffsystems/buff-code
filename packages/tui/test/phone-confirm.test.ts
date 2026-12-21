@@ -30,13 +30,13 @@ describe("pairConfirm", () => {
 describe("pairByLink", () => {
   test("the link and the code go into the Buff app, not a browser", () => {
     expect(pairByLink()).toBe(
-      "Open Buff on the phone and enter this link and the code there. The link does not open in a browser.",
+      "Open Buff on the phone and enter this link and the code there. Opened on the phone, the link takes you to the app.",
     )
   })
   test("the same in Russian", () => {
     adoptLocale("ru")
     expect(pairByLink()).toBe(
-      "Откройте приложение Buff на телефоне и введите там эту ссылку и код. В браузере ссылка не открывается.",
+      "Откройте приложение Buff на телефоне и введите там эту ссылку и код. Если открыть ссылку на телефоне, она приведёт в приложение.",
     )
     adoptLocale("en")
   })
