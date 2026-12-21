@@ -130,6 +130,7 @@ import { BuffShareService } from "../buff/share-service.js"
 import { BuffChatImportService } from "../buff/chat-import-service.js"
 import { BuffChatImportPlugin } from "../buff/chat-import.js"
 import { BuffHarnessImportService } from "../buff/harness-import-service.js"
+import { BuffClaudeMirror } from "../buff/claude-mirror-service.js"
 import { BuffHarnessImportPlugin } from "../buff/harness-import.js"
 import { BuffWindowsToolsService } from "../buff/windows-tools-service.js"
 import { BuffWindowsToolsPlugin } from "../buff/windows-tools.js"
@@ -178,6 +179,7 @@ const services = [
   BuffChatImportService.Service,
   // Buff (#1138): перенос настроек Claude Code и Codex — служба процесса.
   BuffHarnessImportService.Service,
+  BuffClaudeMirror.Service,
   // Buff (#1135): инструменты для команд в Windows — служба процесса.
   BuffWindowsToolsService.Service,
   Agent.Service,
@@ -243,6 +245,7 @@ export const requirements = LayerNode.group([
   BuffShareService.node,
   BuffChatImportService.node,
   BuffHarnessImportService.node,
+  BuffClaudeMirror.node,
   BuffWindowsToolsService.node,
   Agent.node,
   AppProcess.node,

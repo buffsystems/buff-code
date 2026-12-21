@@ -11,6 +11,7 @@ import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Bus } from "../bus.js"
 import { MobileAgent, type AgentStatus, type Phone } from "./mobile/agent.js"
 import { HARNESS_STREAM, harnessRecord } from "./mobile/harness-push.js"
+import { BuffClaudeMirror } from "./claude-mirror-service.js"
 import { BuffHarnessImportService } from "./harness-import-service.js"
 import { ancestry } from "./mobile/ancestors.js"
 import { sentMessages } from "./mobile/delta.js"
@@ -221,6 +222,7 @@ const noShares = (): ShareBridge => ({
 const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const harness = yield* BuffHarnessImportService.Service
+  const claudeChats = yield* BuffClaudeMirror.Service
   const log = yield* peerLog
   let agent: MobileAgent | null = null
   let shares: ShareBridge | null = null
@@ -398,6 +400,8 @@ const make = Effect.gen(function* () {
             // #1080: on a cloud machine the worker's files door is told by the environment.
             door: filesDoorOf(process.env),
             writing: (messages) => live.apply(messages),
+            // #1198: chats that follow a Claude Code dialog — watched here, continued there.
+            claudeChats: { follows: claudeChats.follows, working: claudeChats.working },
             // The same directory the plugin writes to (Global.Service honours OPENCODE_CONFIG_DIR).
             modelPrefs: () =>
               readPrefs(prefsFile(process.env.OPENCODE_CONFIG_DIR ?? Global.Path.config)).then((prefs) => prefs.user),
@@ -438,17 +442,26 @@ const make = Effect.gen(function* () {
                 .broadcast(HARNESS_STREAM, harnessRecord(change))
                 .catch((err: unknown) => log.warn("mobile: harness not told", { err: String(err) })),
           )
-          return { agent, timer: setInterval(check, HOME_MS), unwatch }
+          // #1198: Claude Code wrote on in a dialog a chat follows, or began or ended its work on it —
+          // the chat's new state goes to the phones watching it, and its row to the lists.
+          const unfollow = claudeChats.watch((change) => {
+            changed(change.sessionID)
+            chats.event("session.updated", change.sessionID)
+          })
+          return { agent, timer: setInterval(check, HOME_MS), unwatch, unfollow }
         }),
-        ({ agent: a, timer, unwatch }) =>
+        ({ agent: a, timer, unwatch, unfollow }) =>
           Effect.sync(() => {
             clearInterval(timer)
             unwatch()
+            unfollow()
           }).pipe(
             Effect.andThen(Effect.promise(() => a.stop().catch(() => undefined))),
             Effect.andThen(Effect.sync(() => void (agent = null))),
           ),
       ).pipe(
+        // #1198: one service a machine follows the Claude Code dialogs — this one.
+        Effect.andThen(claudeChats.start),
         Effect.andThen(
           Effect.forkScoped(
             bus.subscribe().pipe(
@@ -488,4 +501,8 @@ const layer = Layer.effect(
   }),
 )
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [Bus.node, BuffHarnessImportService.node] })
+export const node = makeGlobalNode({
+  service: Service,
+  layer,
+  deps: [Bus.node, BuffHarnessImportService.node, BuffClaudeMirror.node],
+})

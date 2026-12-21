@@ -65,10 +65,7 @@ export async function chatPush(kit: Kit, session: string, withProject: boolean):
   const home = await kit.home()
   const [marks, active, projects] = await Promise.all([
     rpc<BuffSessionMarks.State | undefined>(kit, home.directory, "buff.session-marks", "get").catch(() => undefined),
-    kit.call("GET", "/api/session/active").then(
-      (r) => new Set(Object.keys(data<Record<string, unknown>>(r) ?? {})),
-      () => new Set<string>(),
-    ),
+    kit.working(),
     kit.projects().catch(() => [] as ProjectRow[]),
   ])
   if (root.time.archived || marks?.archived?.includes(root.id) || marks?.sides?.includes(root.id))

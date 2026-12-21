@@ -177,10 +177,7 @@ export function machineOps(kit: Kit): Ops {
             ...(typeof args.cursor === "string" ? { cursor: args.cursor } : {}),
           },
         }) as Promise<{ data: ChatRow[]; cursor?: { next?: string } }>,
-        kit.call("GET", "/api/session/active").then(
-          (r) => new Set(Object.keys(data<Record<string, unknown>>(r) ?? {})),
-          () => new Set<string>(),
-        ),
+        kit.working(),
         rpc<BuffSessionMarks.State | undefined>(kit, home.directory, "buff.session-marks", "get").catch(
           () => undefined,
         ),

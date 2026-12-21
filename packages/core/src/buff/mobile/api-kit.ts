@@ -69,6 +69,8 @@ export interface Kit {
   /** Проект из списка машины; неизвестный — отказ. */
   project(id: string): Promise<ProjectRow>
   directoryOf(session: string): Promise<string>
+  /** Чаты в работе: ход ведёт движок или Claude Code ведёт диалог, за которым чат идёт (#1198). */
+  working(): Promise<Set<string>>
   /** Дверь файлов облачной машины (#1080): файлы мимо канала. Нет — файлы идут частями по каналу. */
   door?: FilesDoor
   /** Загруженный частями файл (`attachment_upload`) — целиком и один раз; не догрузился — отказ. */

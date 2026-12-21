@@ -122,6 +122,20 @@ function clientOf(args: Record<string, unknown>): { client?: "web"; zone?: strin
 /** Сколько уровней помощников под чатом просматривается в поисках их вопросов (R24). */
 const NESTED_MAX = 4
 
+/**
+ * Что пишет в разговор (#1198): в чате, который идёт за диалогом Claude Code, это отказ — диалог
+ * продолжают в Claude Code. Ветка, название, перенос, архив — можно: они диалог не меняют.
+ */
+const WRITES_CHAT = new Set([
+  "session.prompt",
+  "session.queue.send",
+  "session.retry",
+  "session.undo",
+  "session.redo",
+  "session.compact",
+  "commands.run",
+])
+
 /** Что меняет сессию (#969, R13-04): у помощника (сабагента) это отказ — его ведёт агент чата. */
 const CHANGES_SESSION = new Set([
   "session.prompt",
@@ -205,6 +219,11 @@ export interface SessionState {
   queued: { id: string; text: string; files: number }[]
   /** Длинный чат (#1145): перед сменой режима, начатой человеком, телефон и веб предупреждают. */
   longChat?: true
+  /**
+   * Чат идёт за диалогом Claude Code (#1198): здесь его смотрят, продолжают — в Claude Code, а
+   * здесь — веткой или новым чатом. `running` такого чата — работает ли Claude Code над диалогом.
+   */
+  follows?: "claude-code"
 }
 
 // Вывод инструмента бывает мегабайтами, а на телефоне он свёрнут: в ленте он идёт началом и помечен
@@ -300,6 +319,14 @@ export const BuffMobileText = {
 /** С какого размера ответ команды уходит в шлюз файлов, а не по каналу (#1080): одна часть канала. */
 const LARGE_REPLY = 48 * 1024
 
+/** Чаты, которые идут за диалогами Claude Code (#1198), — как их знает служба слежения. */
+export interface ClaudeChats {
+  /** Идёт ли чат за диалогом и работает ли над ним Claude Code; `undefined` — обычный чат. */
+  follows(session: string): Promise<{ busy: boolean } | undefined>
+  /** Чаты, над диалогами которых Claude Code работает сейчас. */
+  working(): Promise<Set<string>>
+}
+
 export function mobileApi(
   call: Call,
   watches?: Watches,
@@ -316,6 +343,8 @@ export function mobileApi(
     writing?: (messages: unknown[]) => unknown[]
     /** Сколько ждать названную модель или агента в оседающем каталоге; без этого — NAMED_MS. */
     namedMs?: number
+    /** Чаты, которые идут за диалогами Claude Code (#1198); без этого таких чатов нет. */
+    claudeChats?: ClaudeChats
   },
 ): MobileApi {
   const machine = extra?.machine ?? machineOf(process.env, process.env.OPENCODE_TEST_HOME ?? os.homedir())
@@ -360,6 +389,17 @@ export function mobileApi(
       query: { project: projectID, limit, order: "desc", ...(cursor ? { cursor } : {}) },
     }) as Promise<{ data: SessionInfo[]; cursor?: { next?: string } }>
   const listed = (x: SessionInfo) => !x.parentID && !x.time.archived
+  // Чаты в работе: ход ведёт движок — или Claude Code ведёт диалог, за которым чат идёт (#1198).
+  const working = async () => {
+    const [own, claude] = await Promise.all([
+      call("GET", "/api/session/active").then(
+        (r) => Object.keys(data<Record<string, unknown>>(r) ?? {}),
+        () => [] as string[],
+      ),
+      extra?.claudeChats?.working().catch(() => undefined),
+    ])
+    return new Set([...own, ...(claude ?? [])])
+  }
   // Сессии проекта, как их показывает окно: без дочерних (сабагенты) и архивных; где начаты,
   // идут ли сейчас и ждут ли человека — разрешения или ответа, своего или сабагента (#922).
   const sessionsOf = async (p: { id: string; canonical: string }, limit: number, cursor?: string) => {
@@ -376,10 +416,7 @@ export function mobileApi(
       )
     const [page, active, permissions, forms] = await Promise.all([
       sessionPage(p.id, limit, cursor),
-      call("GET", "/api/session/active").then(
-        (r) => new Set(Object.keys(data<Record<string, unknown>>(r) ?? {})),
-        () => new Set<string>(),
-      ),
+      working(),
       pending("/api/permission/request"),
       pending("/api/form"),
     ])
@@ -621,9 +658,11 @@ export function mobileApi(
             () => [] as unknown[],
           )
       : []
+    const followed = await extra?.claudeChats?.follows(session).catch(() => undefined)
     return {
       session,
-      running: active.includes(session),
+      running: active.includes(session) || followed?.busy === true,
+      ...(followed ? { follows: "claude-code" as const } : {}),
       messages: (await phonePage(session, extra?.writing?.(list(messages)) ?? list(messages))) as unknown[],
       permissions: [...list(permissions), ...asking.flatMap((a) => a.permissions)],
       forms: [...list(forms), ...asking.flatMap((a) => a.forms)],
@@ -1183,8 +1222,12 @@ export function mobileApi(
       const message = data<unknown>(await call("GET", `/api/session/${session}/message/${str(args, "message")}`))
       return { message: (await explainer(session, [message]))(message) }
     },
-    "session.messages": async (args) =>
-      phonePage(
+    "session.messages": async (args) => {
+      // #1198: a chat that follows a Claude Code dialog is brought up to it before its first page —
+      // what was written there while nobody looked is in the history the client opens with.
+      if (typeof args.cursor !== "string")
+        await extra?.claudeChats?.follows(str(args, "session")).catch(() => undefined)
+      return phonePage(
         str(args, "session"),
         await call("GET", `/api/session/${str(args, "session")}/message`, {
           query: {
@@ -1194,7 +1237,8 @@ export function mobileApi(
               : { order: args.order === "asc" ? "asc" : "desc" }),
           },
         }),
-      ),
+      )
+    },
     // Клиент имени чату не даёт: только бэкенд, через `deliver` (#1092).
     "session.new": async (args, record) => newChat(args, record),
     "session.prompt": async (args) => promptChat(args),
@@ -1250,6 +1294,7 @@ export function mobileApi(
     project,
     directoryOf,
     looseChat,
+    working,
     door,
     takeUpload: (id) => {
       const u = uploaded(id)
@@ -1316,6 +1361,10 @@ export function mobileApi(
         if (!handler) throw phoneRefusal("Not available from the phone: {op}", { op })
         if (CHANGES_SESSION.has(op) && typeof input.session === "string" && (await helper(input.session)))
           throw phoneRefusal("This is a helper's chat: the main chat's agent runs it, so it cannot be changed")
+        if (WRITES_CHAT.has(op) && typeof input.session === "string" && (await extra?.claudeChats?.follows(input.session)))
+          throw phoneRefusal(
+            "This chat was started in Claude Code and continues only there. To continue here, make a branch or start a new chat.",
+          )
         const result = await handler(input, record)
         const reply = { ok: true, ...(typeof result === "object" && result !== null ? (result as object) : { result }) }
         // Большой ответ — мимо канала (#1080): клиент, у которого есть шлюз файлов, забирает его по HTTP.

@@ -162,6 +162,9 @@ export const phone = {
   // веб-клиент (#969, R13-04): чат помощника только читается
   "This is a helper's chat: the main chat's agent runs it, so it cannot be changed":
     "Это чат помощника: его ведёт агент основного чата, поэтому изменить его нельзя",
+  // чат идёт за диалогом Claude Code (#1198): писать в него с телефона и веба нельзя
+  "This chat was started in Claude Code and continues only there. To continue here, make a branch or start a new chat.":
+    "Чат начат в Claude Code, продолжить его можно только там. Чтобы продолжить здесь, сделайте ветку или начните новый чат.",
   "Disconnect all phones": "Отключить все телефоны",
   "Disconnect all phones?": "Отключить все телефоны?",
   "Each phone will have to be paired with this computer again.": "Каждый телефон придётся подключать к этому компьютеру заново.",

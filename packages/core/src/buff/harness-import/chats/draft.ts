@@ -185,7 +185,7 @@ export function draft(source: Source, stats: Stats) {
           if (p.type === "reasoning")
             return { type: "reasoning", text: p.text, time: { created: p.time, completed: p.time } }
           stats.tools++
-          return toolPart(p.call, results.get(p.call.id), stats)
+          return toolPart(p.call, results.get(p.call.id), stats, options.live === true && d === drafts.at(-1))
         })
         const end = at(
           Math.max(d.completed, ...d.parts.map((p) => (p.type === "tool" ? (results.get(p.call.id)?.time ?? 0) : 0))),
@@ -220,7 +220,8 @@ export function draft(source: Source, stats: Stats) {
       const answered = body.findLastIndex((m) => (m as { type: string }).type === "assistant")
       const messages = [
         ...body.map((m, index) => (resume && index === answered ? { ...(m as object), providerState: resume } : m)),
-        ...idle(),
+        // Buff (#1198): источник ещё работает — ход идёт, закрывать его рано.
+        ...(options.live ? [] : idle()),
       ]
       stats.messages = messages.filter((m) => (m as { type: string }).type !== "idle").length
       const updated = Math.max(created, clock - 1)
@@ -251,13 +252,22 @@ export type Assistant = AssistantDraft
 
 const messageID = (time: number) => "msg_" + create(false, time)
 
-function toolPart(call: ToolCall, result: ToolResult | undefined, stats: Stats) {
+function toolPart(call: ToolCall, result: ToolResult | undefined, stats: Stats, going = false) {
   const metadata = {
     ...call.metadata,
     ...(call.original ? { importedTool: call.original } : {}),
   }
   const meta = Object.keys(metadata).length ? { metadata } : {}
   const time = { created: call.time, completed: result?.time ?? call.time }
+  // Buff (#1198): источник ещё выполняет вызов.
+  if (!result && going)
+    return {
+      type: "tool",
+      id: call.id,
+      name: call.name,
+      state: { status: "running", input: call.input, metadata },
+      time: { created: call.time },
+    }
   if (!result) {
     stats.unanswered++
     return {
