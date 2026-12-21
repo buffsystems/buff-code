@@ -2151,6 +2151,7 @@ export type ConfigEntry =
           }
         }
         compaction?: { auto?: boolean; keep?: { tokens?: number }; buffer?: number; percent?: number }
+        tool_repeat_limit?: number
         memory?: {
           index_max_lines?: number
           index_max_bytes?: number

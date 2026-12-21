@@ -1,6 +1,7 @@
 // Перенос настроек Claude Code и Codex (#1138): предложение при первом запуске на машине и при первом
 // открытии проекта, строка фонового переноса чатов и итог. Только вид — данные приходят готовыми.
 import { TextAttributes, type RGBA } from "@opentui/core"
+import { useTerminalDimensions } from "@opentui/solid"
 import { createSignal, For, onMount, Show } from "solid-js"
 import { useTheme } from "../context/theme"
 import { DialogSelect, type DialogSelectOption } from "../ui/dialog-select"
@@ -159,7 +160,16 @@ export function DialogHarnessOfferView(props: {
 }) {
   const dialog = useDialog()
   const theme = useTheme().surface("dialog")
-  onMount(() => dialog.setSize("large"))
+  const dimensions = useTerminalDimensions()
+  // The whole terminal is its room: on 24 rows a dialog that starts a quarter down has no place for its answers.
+  onMount(() => {
+    dialog.setSize("large")
+    dialog.setCentered(true)
+  })
+  // Few rows: one line of explanation, so that what comes over and both answers stay in sight.
+  const short = () => dimensions().height < 32
+  // A line under a group is shown whole or not at all: cut with «…» it reads as a glitch.
+  const fits = (lines: string[]) => lines.every((line) => line.length <= Math.min(76, dimensions().width - 12))
   const scope = props.offer.scope
   const groupLeaves = (group: HarnessGroup) => leavesOf(group.kind, group.items, group.kind === "works")
   const [picked, setPicked] = createSignal<ReadonlySet<string>>(
@@ -190,6 +200,8 @@ export function DialogHarnessOfferView(props: {
       return [node, ...itemNodes(group.kind, group.items, 1, works)]
     })
 
+  const details = (kind: HarnessGroupKind) => [target(kind, scope)].flat().map((line) => `    ${line}`)
+
   const gutter = (node: Node) => (color: RGBA) => {
     if (node.group && node.works) return <text fg={theme.text.feedback.success.base}>{" ✓ "}</text>
     if (node.works) return <text>{"   "}</text>
@@ -207,7 +219,7 @@ export function DialogHarnessOfferView(props: {
             footer: node.works ? String(node.leaves.length) : amountOf(node.leaves, picked()),
             footerColor: theme.text.muted,
             gutter: gutter(node),
-            details: [target(node.group.kind, scope)].flat().map((line) => `    ${line}`),
+            ...(fits(details(node.group.kind)) ? { details: details(node.group.kind) } : {}),
           },
         ]
       if (!node.item) return []
@@ -251,28 +263,33 @@ export function DialogHarnessOfferView(props: {
     <DialogSelect<string>
       title={scope === "machine" ? t("Bring over your Claude Code and Codex setup?") : ""}
       titleView={
-        <box flexDirection="column" flexShrink={1}>
-          <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
+        <box flexDirection="column" flexGrow={1} flexBasis={0} paddingRight={1}>
+          <text fg={theme.text.base} attributes={TextAttributes.BOLD} wrapMode="word">
             {scope === "machine"
               ? t("Bring over your Claude Code and Codex setup?")
               : t("Bring over the setup of “{project}”?", { project: props.offer.project ?? "" })}
           </text>
           <text fg={theme.text.muted} wrapMode="word">
-            {scope === "machine"
-              ? t(
-                  "This machine has Claude Code and Codex settings and chats. Buff Code copies what you tick into its own files — the Claude Code and Codex files stay as they are.",
-                )
-              : t(
-                  "This project has Claude Code and Codex settings. Buff Code copies what you tick — their files stay as they are.",
-                )}
+            {short()
+              ? t("Buff Code copies what you tick; the Claude Code and Codex files stay as they are.")
+              : scope === "machine"
+                ? t(
+                    "This machine has Claude Code and Codex settings and chats. Buff Code copies what you tick into its own files — the Claude Code and Codex files stay as they are.",
+                  )
+                : t(
+                    "This project has Claude Code and Codex settings. Buff Code copies what you tick — their files stay as they are.",
+                  )}
           </text>
-          <text fg={theme.text.muted} wrapMode="word">
-            {t(
-              "Your answer is remembered: the window, the console and the phone won’t ask again. You can do it later too: Settings → Import.",
-            )}
-          </text>
+          <Show when={!short()}>
+            <text fg={theme.text.muted} wrapMode="word">
+              {t("Your answer is remembered: the window, the console and the phone won’t ask again.")}
+            </text>
+          </Show>
+          {/* A line of its own: wrapped, the command would be split after its slash. */}
+          <text fg={theme.text.muted}>{t("To do it later, type /import")}</text>
         </box>
       }
+      maxHeight={dimensions().height - 2}
       options={options()}
       renderFilter={false}
       preserveSelection

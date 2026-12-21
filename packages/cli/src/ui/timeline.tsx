@@ -1,7 +1,8 @@
 /** @jsxImportSource @opentui/solid */
-import { createCliRenderer, RGBA, type CliRenderer, type ColorInput, type ScrollbackWriter } from "@opentui/core"
+import { RGBA, type CliRenderer, type ColorInput, type ScrollbackWriter } from "@opentui/core"
 import { createScrollbackWriter, render, useKeyboard } from "@opentui/solid"
 import { registerOpencodeSpinner } from "@opencode/tui/component/register-spinner"
+import { createTerminalRenderer } from "@opencode/tui/terminal-renderer"
 import { Show, createSignal } from "solid-js"
 
 registerOpencodeSpinner()
@@ -164,7 +165,7 @@ export async function createTimelineHost(): Promise<TimelineHost> {
     // Start on a fresh row so delayed SSH cursor reports cannot make
     // split-footer overwrite the shell command.
     process.stdout.write("\n")
-    renderer = await createCliRenderer({
+    renderer = await createTerminalRenderer({
       stdin: process.stdin,
       useMouse: false,
       autoFocus: false,

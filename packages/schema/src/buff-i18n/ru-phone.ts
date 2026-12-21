@@ -39,7 +39,8 @@ export const phone = {
     "Служба Buff Code не запущена, а телефон подключается к машине через неё. Запустите её: buff service start",
   "The phone settings did not load.": "Не удалось открыть настройки телефона.",
   "Open Buff on the phone and scan the code.": "Откройте приложение Buff на телефоне и отсканируйте код.",
-  "Open the link on the phone and type the code.": "Откройте ссылку на телефоне и введите код.",
+  "Open Buff on the phone and enter this link and the code there. The link does not open in a browser.":
+    "Откройте приложение Buff на телефоне и введите там эту ссылку и код. В браузере ссылка не открывается.",
   "Valid for {time}": "Действует ещё {time}",
   "The offer ran out. Enter — a new one.": "Время вышло. Enter — новый код.",
   "The phone «{name}» shows a code. If it is the same as this one, press Enter.":
@@ -146,6 +147,14 @@ export const phone = {
   "Write the note.": "Напишите заметку.",
   // веб-клиент (#969): подключения
   "No such connection": "Такого подключения нет",
+  "A connection started by a command works on a computer only": "Подключение, запускаемое командой, работает только на компьютере",
+  "Enter the command that starts the connection": "Укажите команду, которая запускает подключение",
+  "This connection's record in the settings file cannot be read — fix it on the computer":
+    "Запись этого подключения в файле настроек не читается — исправьте её на компьютере",
+  "This connection is started by a command — update the app to change it":
+    "Это подключение запускается командой — обновите приложение, чтобы его изменить",
+  "This connection connects by an address — it cannot be turned into a command":
+    "Это подключение работает по адресу — сделать его командой нельзя",
   "This connection is managed by the service": "Этим подключением управляет служба",
   "The name «{name}» is taken by the service — choose another.": "Имя «{name}» занято службой — выберите другое.",
   "The address starts with https:// or http://": "Адрес начинается с https:// или http://",

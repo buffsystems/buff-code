@@ -37,6 +37,7 @@ import { SessionStep } from "./step.js"
 import { ToolOutput } from "../../tool-output.js"
 import { Plugin } from "../../plugin.js"
 import { MAX_STEPS_PROMPT } from "./max-steps.js"
+import { BuffRepeatGuard } from "../../buff/repeat-guard.js"
 import { ClaudeHistory } from "../../buff/claude/history.js"
 import { ClaudeTurn } from "../../buff/claude/turn.js"
 
@@ -254,6 +255,9 @@ const layer = Layer.effect(
       let initial: SessionContext.Loaded | undefined = first
       let recoverOverflow = true
       let recoverContinuation = true
+      const repeatLimit = BuffRepeatGuard.limit(
+        (yield* config.entries()).flatMap((entry) => (entry.type === "document" ? [entry.info] : [])),
+      )
       // Buff (#1142): the request that made the model compress failed — the summary takes over.
       let compressionFailed = false
       while (true) {
@@ -291,7 +295,10 @@ const layer = Layer.effect(
           continue
         }
         const stepLimitReached = !claude && loaded.agent.info.steps !== undefined && step >= loaded.agent.info.steps
-        const compress = backstop === "compress" && !stepLimitReached
+        // Buff (#1184): one call repeated with one result — the model is told, then the turn ends.
+        const repeating = claude || stepLimitReached ? "none" : BuffRepeatGuard.decide(loaded.messages, repeatLimit)
+        const withoutTools = stepLimitReached || repeating === "stop"
+        const compress = backstop === "compress" && !withoutTools
         const transcript = SessionModelRequest.baseTranscript({
           agent: loaded.agent.info,
           model: loaded.model,
@@ -310,9 +317,13 @@ const layer = Layer.effect(
           opening: transcript.opening,
           messages: stepLimitReached
             ? [...transcript.messages, Message.assistant(MAX_STEPS_PROMPT)]
-            : transcript.messages,
+            : repeating === "stop"
+              ? [...transcript.messages, Message.assistant(BuffRepeatGuard.STOP_PROMPT)]
+              : repeating === "hint"
+                ? [...transcript.messages, Message.user(BuffRepeatGuard.hint(BuffRepeatGuard.run(loaded.messages)))]
+                : transcript.messages,
           // Keep tool definitions on the final Step to preserve the provider's cached prefix.
-          toolChoice: stepLimitReached ? "none" : compress ? ToolChoice.named(BuffDcpForced.TOOL) : undefined,
+          toolChoice: withoutTools ? "none" : compress ? ToolChoice.named(BuffDcpForced.TOOL) : undefined,
           omitMedia: BuffAttachment.omittedMedia(loaded.messages),
           webSocket: "session",
         })

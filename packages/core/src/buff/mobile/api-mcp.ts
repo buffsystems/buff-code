@@ -1,8 +1,9 @@
-// Buff (#969): подключения человека — его MCP-серверы — из веб-клиента. Только удалённые (адрес и,
-// если нужно, заголовки): локальный сервер — это команда на машине, её по-прежнему пишут в файл
-// конфигурации руками. Запись идёт в конфигурацию пользователя (`buff.mcp`, область user): ядро
+// Buff (#969): подключения человека — его MCP-серверы — из веб-клиента и телефона. Клиент видит
+// настоящие поля подключения (#1185): у удалённого — адрес и имена заголовков, у запускаемого
+// командой — команду, папку и имена переменных окружения; правка не теряет того, чего клиент не
+// видел. Запись идёт в конфигурацию пользователя (`buff.mcp`, область user): ядро
 // перечитывает её и подключает сервер на лету, а правило машины «mcp:user» разрешает его
-// инструменты сразу — перезапуск не нужен. Значения заголовков машину не покидают.
+// инструменты сразу — перезапуск не нужен. Значения заголовков и переменных машину не покидают.
 import { BuffMcp } from "@opencode/schema/buff-mcp"
 import { BuffMcpRules } from "../mcp-rules.js"
 import { rpc, str, type Kit, type Ops } from "./api-kit.js"
@@ -26,6 +27,34 @@ export function reservedName(name: string): boolean {
 }
 
 type Entry = BuffMcp.Entry
+
+/** Слова команды: строки без пустых, с обрезанными краями. */
+const words = (value: unknown): string[] =>
+  Array.isArray(value) ? value.flatMap((item) => (typeof item === "string" && item.trim() ? [item.trim()] : [])) : []
+
+/**
+ * Заголовки или переменные после правки. Значений клиент не видел, только имена: `keep` называет
+ * сохранённые, что остаются как были, `sent` — новые и заменённые. Без `keep` (клиент до #1185)
+ * присланное заменяет всё, а не присланное оставляет всё как было. Пусто — поля нет.
+ */
+function merged(
+  saved: Readonly<Record<string, string>> | undefined,
+  sent: unknown,
+  keep: unknown,
+): Record<string, string> | undefined {
+  const fresh =
+    typeof sent === "object" && sent !== null
+      ? Object.fromEntries(
+          Object.entries(sent as Record<string, unknown>).flatMap(([key, value]) =>
+            typeof value === "string" && key.trim() ? [[key.trim(), value] as const] : [],
+          ),
+        )
+      : undefined
+  const result = Array.isArray(keep)
+    ? { ...Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => keep.includes(key))), ...fresh }
+    : (fresh ?? saved ?? {})
+  return Object.keys(result).length ? { ...result } : undefined
+}
 
 export function mcpOps(kit: Kit): Ops {
   const entries = async () =>
@@ -64,7 +93,10 @@ export function mcpOps(kit: Kit): Ops {
       return {
         servers: list.map((entry) => {
           const remote = entry.config?.type === "remote" ? entry.config : undefined
+          const local = entry.config?.type === "local" ? entry.config : undefined
           const service = managed(entry)
+          const headers = service ? [] : Object.keys(remote?.headers ?? {})
+          const environment = service ? [] : Object.keys(local?.environment ?? {})
           return {
             name: entry.name,
             scope: service ? "builtin" : "user",
@@ -74,7 +106,13 @@ export function mcpOps(kit: Kit): Ops {
             enabled: entry.status.status !== "disabled",
             status: entry.status.status,
             managed: service,
-            ...(remote?.headers && Object.keys(remote.headers).length && !service ? { hasHeaders: true } : {}),
+            // `hasHeaders` — для клиентов до #1185; имена — чтобы форма показала, что сохранено.
+            ...(headers.length ? { hasHeaders: true, headerNames: headers } : {}),
+            ...(local && !service ? { command: [...local.command] } : {}),
+            ...(local?.cwd && !service ? { cwd: local.cwd } : {}),
+            ...(environment.length ? { environmentNames: environment } : {}),
+            // Запись в файле не разобрана (#1190): видна, но форма её не откроет и не затрёт.
+            ...(!entry.config && !service ? { unreadable: true } : {}),
             ...(over.has(entry.name) ? { over: true } : {}),
           }
         }),
@@ -83,34 +121,49 @@ export function mcpOps(kit: Kit): Ops {
     },
     "mcp.save": async (args) => {
       const name = str(args, "name")
-      const url = str(args, "url")
+      const local = args.type === "local"
       if (reservedName(name)) throw phoneRefusal("The name «{name}» is taken by the service — choose another.", { name })
       // Слова проверки имени — общие с окном (английские исходники каталога).
       let problem: [string, Record<string, string | number> | undefined] | undefined
       BuffMcp.nameProblem(name, (text, params) => ((problem = [text, params as never]), text))
       if (problem) throw phoneRefusal(problem[0], problem[1])
-      if (!/^https?:\/\/\S+$/i.test(url)) throw phoneRefusal("The address starts with https:// or http://")
+      const url = local ? "" : str(args, "url")
+      if (!local && !/^https?:\/\/\S+$/i.test(url)) throw phoneRefusal("The address starts with https:// or http://")
+      const command = local ? words(args.command) : []
+      if (local && kit.machine.cloud) throw phoneRefusal("A connection started by a command works on a computer only")
+      if (local && !command.length) throw phoneRefusal("Enter the command that starts the connection")
       const all = (await entries()).filter((entry) => entry.scope === "user" && !managed(entry))
       const previous = typeof args.previous === "string" && args.previous.trim() ? args.previous.trim() : undefined
       const known = all.find((entry) => entry.name === (previous ?? name))
       if (previous && !known) throw phoneRefusal("No such connection")
+      // Запись, которую ядро не разобрало (#1190), человек писал руками: форма её не затирает.
+      if (known && !known.config)
+        throw phoneRefusal("This connection's record in the settings file cannot be read — fix it on the computer")
+      // Вид подключения здесь не меняется: адрес поверх команды (клиент до #1185) стёр бы её.
+      if (known?.config?.type === "local" && !local)
+        throw phoneRefusal("This connection is started by a command — update the app to change it")
+      if (known?.config?.type === "remote" && local)
+        throw phoneRefusal("This connection connects by an address — it cannot be turned into a command")
       const max = kit.machine.limits.mcpServersMax
       if (!known && all.length >= max) throw phoneRefusal("No more connections can be added: the limit is {n}", { n: max })
-      // Заголовки клиент не видел: правка без них оставляет прежние, пустой набор — убирает.
-      const sent =
-        typeof args.headers === "object" && args.headers !== null
-          ? Object.fromEntries(
-              Object.entries(args.headers as Record<string, unknown>).flatMap(([key, value]) =>
-                typeof value === "string" && key.trim() ? [[key.trim(), value] as const] : [],
-              ),
-            )
-          : undefined
-      const kept = known?.config?.type === "remote" ? known.config.headers : undefined
-      const headers = sent ?? kept
+      const saved = known?.config
+      const config =
+        local
+          ? (() => {
+              const environment = merged(saved?.type === "local" ? saved.environment : undefined, args.environment, args.keepEnvironment)
+              const { cwd: _cwd, environment: _environment, ...rest } = saved?.type === "local" ? saved : { type: "local" as const, command }
+              const cwd = typeof args.cwd === "string" ? args.cwd.trim() : (saved?.type === "local" ? saved.cwd : undefined)
+              return { ...rest, type: "local" as const, command, ...(cwd ? { cwd } : {}), ...(environment ? { environment } : {}) }
+            })()
+          : (() => {
+              const headers = merged(saved?.type === "remote" ? saved.headers : undefined, args.headers, args.keepHeaders)
+              const { headers: _headers, ...rest } = saved?.type === "remote" ? saved : { type: "remote" as const, url }
+              return { ...rest, type: "remote" as const, url, ...(headers ? { headers } : {}) }
+            })()
       return change("save", {
         scope: "user",
         name,
-        config: { type: "remote", url, ...(headers && Object.keys(headers).length ? { headers } : {}) },
+        config,
         ...(previous && previous !== name ? { previous: { scope: "user", name: previous } } : {}),
       })
     },

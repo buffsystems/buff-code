@@ -5086,6 +5086,47 @@ describe("SessionRunnerLLM", () => {
     ])
   })
 
+  // Buff (#1184): one call repeated with one result — told at the limit, ended at twice it.
+  scenario("tells the model it repeats one call, then ends the turn without tools", function* (s) {
+    yield* s.admit("Send the file")
+
+    yield* s.llm.push(
+      ...Array.from({ length: 11 }, (_, index) => TestLLM.tool(`call-repeat-${index}`, "echo", { text: "same" })),
+    )
+
+    yield* s.resume
+
+    expect(s.requests).toHaveLength(11)
+    expect(s.requests[4]?.toolChoice).toBeUndefined()
+    expect(s.requests[4]?.messages.at(-1)).not.toMatchObject({ role: "user" })
+    expect(s.requests[5]?.toolChoice).toBeUndefined()
+    expect(s.requests[5]?.messages.at(-1)).toMatchObject({
+      role: "user",
+      content: [{ type: "text", text: expect.stringContaining("same tool call 5 times in a row") }],
+    })
+    expect(s.requests[10]?.toolChoice).toMatchObject({ type: "none" })
+    expect(s.requests[10]?.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: [{ type: "text", text: expect.stringContaining("THE SAME ACTION KEPT REPEATING") }],
+    })
+    expect(s.executions).toHaveLength(10)
+  })
+
+  scenario("leaves calls with differing arguments alone", function* (s) {
+    yield* s.admit("Work through the list")
+
+    yield* s.llm.push(
+      ...Array.from({ length: 12 }, (_, index) => TestLLM.tool(`call-vary-${index}`, "echo", { text: `item ${index}` })),
+      TestLLM.stop(),
+    )
+
+    yield* s.resume
+
+    expect(s.requests).toHaveLength(13)
+    expect(s.requests.every((request) => request.toolChoice === undefined)).toBe(true)
+    expect(s.executions).toHaveLength(12)
+  })
+
   scenario("resets the configured step allowance when steering input promotes", function* (s) {
     const agents = yield* Agent.Service
     yield* agents.transform((editor) =>

@@ -25,8 +25,9 @@ import type { Integration } from "../integration.js"
 import { ErrorSummary } from "../util/error-summary.js"
 
 /** Client ID Metadata Document: servers that support CIMD accept this URL as the client_id without registration. */
-// Buff (#1177): документ клиента размещён у opencode; свой появится вместе со своими приложениями.
-export const CLIENT_METADATA_URL = "https://opencode.ai/oauth/opencode/client.json"
+// Buff (#1177): свой документ клиента — на экране согласия человек видит «Buff Code». Обратный
+// адрес в нём один, `http://127.0.0.1/callback`: документ предлагается только при таком возврате.
+export const CLIENT_METADATA_URL = "https://buff.systems/oauth/buff-code/client.json"
 
 // Refresh tokens rotate, so concurrent refreshes of the same token share one request or the second gets invalid_grant.
 const refreshes = new Map<string, ReturnType<FetchLike>>()

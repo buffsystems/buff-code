@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
+import { adoptLocale, currentLocale } from "@opencode/tui/feature-plugins/buff/locale-state"
 import {
   OpenCode,
   type EventSubscribeOutput,
@@ -546,6 +547,10 @@ describe("runNonInteractivePrompt", () => {
 
   // #562: отказ своего провайдера — словами, чья это проблема; JSON для программ остаётся как пришёл.
   test("a provider failure reads as whose problem it is", async () => {
+    // The words follow the system language, read once at start: the test asks for Russian itself.
+    const before = currentLocale()
+    adoptLocale("ru")
+    using _ = { [Symbol.dispose]: () => adoptLocale(before) }
     const refused = (event: V2Event): V2Event =>
       event.type === "session.execution.failed"
         ? { ...event, data: { ...event.data, error: { type: "provider.auth", message: "User not found.", status: 401 } } }

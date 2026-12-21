@@ -11,7 +11,7 @@ import { useTheme } from "../../context/theme"
 import { useDialog } from "../../ui/dialog"
 import { t } from "./locale"
 import { localeTag } from "./locale-state"
-import { pairConfirm } from "./phone-note"
+import { pairByLink, pairConfirm } from "./phone-note"
 
 /**
  * Телефон в консоли (#640): /phone — подключить телефон по QR или по ссылке с кодом, сверить код
@@ -29,7 +29,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 const mobileRpc = (context: Context) => context.client.rpc(BuffMobile.Rpc)
 type Rpc = ReturnType<typeof mobileRpc>
 
-function PairDialog(props: { rpc: Rpc; kind: "qr" | "code"; at: () => object; onPaired: () => void }) {
+export function PairDialog(props: { rpc: Rpc; kind: "qr" | "code"; at: () => object; onPaired: () => void }) {
   const dialog = useDialog()
   const theme = useTheme().surface("dialog")
   const [offer, setOffer] = createSignal<BuffMobile.Offer>()
@@ -134,7 +134,7 @@ function PairDialog(props: { rpc: Rpc; kind: "qr" | "code"; at: () => object; on
                     when={current().kind === "qr"}
                     fallback={
                       <box gap={1}>
-                        <text fg={theme.text.muted}>{t("Open the link on the phone and type the code.")}</text>
+                        <text fg={theme.text.muted}>{pairByLink()}</text>
                         <text fg={theme.text.base}>{current().link}</text>
                         <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
                           {(current().code ?? "").replace("-", " ")}

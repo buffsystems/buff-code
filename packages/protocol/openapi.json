@@ -13277,6 +13277,11 @@
             },
             "additionalProperties": false
           },
+          "tool_repeat_limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
           "memory": {
             "type": "object",
             "properties": {

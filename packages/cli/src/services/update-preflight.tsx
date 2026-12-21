@@ -1,12 +1,13 @@
 /** @jsxImportSource @opentui/solid */
 // Split-footer status shown while a freshly launched CLI replaces a
 // version-mismatched background service before the TUI attaches.
-import { createCliRenderer, RGBA, TextAttributes, type CliRenderer } from "@opentui/core"
+import { RGBA, TextAttributes, type CliRenderer } from "@opentui/core"
 import { render, useTerminalDimensions } from "@opentui/solid"
 import { OPENCODE_VERSION } from "../version"
 import { registerOpencodeSpinner } from "@opencode/tui/component/register-spinner"
 import { SPINNER_FRAMES } from "@opencode/tui/component/spinner"
 import { brain } from "@opencode/tui/logo"
+import { createTerminalRenderer } from "@opencode/tui/terminal-renderer"
 import { setTimeout } from "node:timers/promises"
 import {
   batch,
@@ -78,7 +79,7 @@ async function open(from?: string): Promise<Session> {
   const [failure, setFailure] = createSignal("")
   const [animating, setAnimating] = createSignal(true)
   let resolveOutcome: (() => void) | undefined
-  const renderer = await createCliRenderer({
+  const renderer = await createTerminalRenderer({
     stdin: process.stdin,
     useMouse: false,
     autoFocus: false,

@@ -213,6 +213,8 @@ export function normalize(input: unknown): Result {
     warming: Info.fields.warming,
     thinking: Info.fields.thinking,
     context: Info.fields.context,
+    // Buff (#1184): the repeat guard's limit — without the line a configured value is dropped here.
+    tool_repeat_limit: Info.fields.tool_repeat_limit,
     // Buff (#1137): limits of the memory index.
     memory: Info.fields.memory,
     // Buff (#1137): how instruction files are found and loaded.

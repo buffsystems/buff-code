@@ -73,7 +73,10 @@ export function createHarnessImport(context: Context) {
     const answer = await shown.answered
     open = undefined
     if (answer === "declined")
-      return rpc.decline({ scope: offer.scope, ...(directory ? { directory } : {}) }, at()).catch(failed)
+      return rpc
+        .decline({ scope: offer.scope, ...(directory ? { directory } : {}) }, at())
+        .then(() => say(t("Nothing was brought over. To do it later, type /import"), "info"))
+        .catch(failed)
     if (answer) return move(offer, directory, answer.picked).catch(failed)
   }
 

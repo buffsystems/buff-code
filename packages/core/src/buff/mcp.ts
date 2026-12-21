@@ -33,6 +33,30 @@ type Target = { readonly scope: BuffMcp.Scope; readonly name: string }
 type Placed = { readonly scope: BuffMcp.Scope; readonly file: string; readonly raw: unknown }
 
 const decodeConfig = Schema.decodeUnknownOption(ServerConfig)
+
+/**
+ * Сервер из файла — строкой списка. Запись, которую не удалось разобрать (#1190), идёт без
+ * `config`: с `config: undefined` ответ не кодируется, и один такой сервер ронял весь список.
+ */
+export function ownEntry(input: {
+  readonly name: string
+  readonly scope: BuffMcp.Scope
+  readonly file: string
+  readonly raw: unknown
+  readonly status: BuffMcp.Entry["status"] | undefined
+  readonly added: readonly string[]
+}): BuffMcp.Entry {
+  const config = Option.getOrUndefined(decodeConfig(input.raw))
+  return {
+    name: input.name,
+    scope: input.scope,
+    file: input.file,
+    ...(config ? { config } : {}),
+    // Файл уже изменён, а ядро сервер ещё не подняло — это «подключается».
+    status: input.status ?? { status: "pending" },
+    ...(input.scope === "user" && input.added.includes(input.name) ? { added: input.added.indexOf(input.name) } : {}),
+  }
+}
 const { refuse } = BuffConfigFiles
 
 export interface Options {
@@ -86,16 +110,8 @@ export const register = Effect.fn("BuffMcp.register")(function* (ctx: Context, o
     const where = yield* placed
     const added = yield* order
     const statuses = new Map((yield* mcp.servers()).map((server) => [String(server.name), server.status]))
-    const own = [...where].map(
-      ([name, at]): BuffMcp.Entry => ({
-        name,
-        scope: at.scope,
-        file: at.file,
-        config: Option.getOrUndefined(decodeConfig(at.raw)),
-        // Файл уже изменён, а ядро сервер ещё не подняло — это «подключается».
-        status: statuses.get(name) ?? { status: "pending" },
-        ...(at.scope === "user" && added.includes(name) ? { added: added.indexOf(name) } : {}),
-      }),
+    const own = [...where].map(([name, at]) =>
+      ownEntry({ name, scope: at.scope, file: at.file, raw: at.raw, status: statuses.get(name), added }),
     )
     const builtin = [...statuses]
       .filter(([name]) => !where.has(name))

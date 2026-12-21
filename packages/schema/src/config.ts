@@ -89,6 +89,13 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   compaction: ConfigCompaction.Info.pipe(optional).annotate({
     description: "Conversation compaction behavior",
   }),
+  // Buff (#1184): the same tool call repeated with the same result — told at the limit, ended at twice it.
+  tool_repeat_limit: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
+    .pipe(optional)
+    .annotate({
+      description:
+        "How many identical tool calls in a row (same tool, same arguments, same result) make the model be told it is repeating itself; at twice the number the turn ends. 5 by default, 0 switches the guard off",
+    }),
   // Buff (#1137): limits of the memory index.
   memory: ConfigMemory.Info.pipe(optional).annotate({
     description: "Limits of the memory index a chat starts with",

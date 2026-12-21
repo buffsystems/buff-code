@@ -33,6 +33,11 @@ export interface DialogSelectProps<T> {
   renderFilter?: boolean
   locked?: boolean
   preserveSelection?: boolean
+  /**
+   * The dialog is at most this tall, and the list takes what the title and the hints leave, up to all of its rows —
+   * instead of a fixed share of the terminal: for a dialog that needs its last rows, the answers, in sight.
+   */
+  maxHeight?: number
   actions?: DialogSelectAction<T>[]
   footerHints?: {
     title: string
@@ -241,7 +246,9 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   const dimensions = useTerminalDimensions()
   // A console of 13 rows or fewer would leave the list no height at all — its rows were then drawn
   // over one another. One row stays, and the choice scrolls the list through it.
-  const height = createMemo(() => Math.max(1, Math.min(rows(), Math.floor(dimensions().height / 2) - 6)))
+  const height = createMemo(() =>
+    props.maxHeight ? rows() : Math.max(1, Math.min(rows(), Math.floor(dimensions().height / 2) - 6)),
+  )
 
   const selected = createMemo(() => flat()[store.selected])
 
@@ -641,8 +648,8 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   }
 
   return (
-    <box gap={1} paddingBottom={1} flexGrow={1}>
-      <box paddingLeft={4} paddingRight={4}>
+    <box gap={1} paddingBottom={1} flexGrow={1} flexShrink={1} maxHeight={props.maxHeight}>
+      <box paddingLeft={4} paddingRight={4} flexShrink={0}>
         <box flexDirection="row" justifyContent="space-between">
           {props.titleView ?? (
             <text fg={theme.text.base} attributes={TextAttributes.BOLD}>

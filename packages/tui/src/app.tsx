@@ -12,7 +12,6 @@ import { EpilogueProvider } from "./context/epilogue"
 import { Selection } from "./util/selection"
 import {
   CliRenderEvents,
-  createCliRenderer,
   MouseButton,
   type CliRenderer,
   type CliRendererConfig,
@@ -100,6 +99,7 @@ import { DialogContextLimit } from "./component/dialog-context-limit"
 import { keyFailure, settleKeyFailure } from "./feature-plugins/buff/turn-failure"
 import { checkModel } from "./component/own-provider"
 import { destroyRenderer } from "./util/renderer"
+import { createTerminalRenderer } from "./util/terminal-renderer"
 import { cliErrorMessage, errorFormat } from "./util/error"
 import { AttentionProvider } from "./context/attention"
 import { StorageProvider, useStorage } from "./context/storage"
@@ -265,7 +265,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
         }
         return yield* Effect.acquireRelease(
           Effect.tryPromise({
-            try: () => createCliRenderer(options),
+            try: () => createTerminalRenderer(options),
             catch: (error) => (error instanceof Error ? error : new Error(String(error))),
           }),
           (renderer) => Effect.sync(() => destroyRenderer(renderer)),

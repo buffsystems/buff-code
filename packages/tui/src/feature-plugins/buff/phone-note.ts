@@ -9,6 +9,13 @@ export function phoneNote(session: { readonly metadata?: unknown }): string | un
 }
 
 /**
+ * What the console says next to the link and the code (#1187). The link is typed or pasted into the Buff app; a
+ * browser shows a missing page for it, so the words name the app and say so.
+ */
+export const pairByLink = (): string =>
+  t("Open Buff on the phone and enter this link and the code there. The link does not open in a browser.")
+
+/**
  * What the console asks when a phone claimed the offer (#640). By QR the phone shows no code —
  * the QR carried the secret — so the person confirms the phone itself; by link and code both
  * screens show the same six digits to compare.

@@ -102,6 +102,13 @@ describe("ConfigNormalize", () => {
     expect(normalized({ instruction_files: { compat: "sometimes" } }).encoded.instruction_files).toBeUndefined()
   })
 
+  // #1184: the limit set in the settings (the operator's, too) must reach the engine; 0 turns the guard off.
+  test("keeps the repeat guard's limit, zero included", () => {
+    expect(normalized({ tool_repeat_limit: 0 }).encoded.tool_repeat_limit).toBe(0)
+    expect(normalized({ tool_repeat_limit: 12 }).encoded.tool_repeat_limit).toBe(12)
+    expect(normalized({ tool_repeat_limit: -1 }).encoded.tool_repeat_limit).toBeUndefined()
+  })
+
   test("preserves arbitrary JSON-round-tripped native configuration", () => {
     FastCheck.assert(
       FastCheck.property(Schema.toArbitrary(Info)(FastCheck), (info) => {

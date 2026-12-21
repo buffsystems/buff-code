@@ -6,8 +6,12 @@ export const harnessImport = {
   "Bring over the setup of “{project}”?": "Перенести настройки проекта «{project}»?",
   "This project has Claude Code and Codex settings. Buff Code copies what you tick — their files stay as they are.":
     "В этом проекте есть настройки Claude Code и Codex. Buff Code скопирует отмеченное — их файлы останутся как были.",
-  "Your answer is remembered: the window, the console and the phone won’t ask again. You can do it later too: Settings → Import.":
-    "Ответ запомним: окно, консоль и телефон не спросят снова. Перенести можно и позже: Настройки → Импорт.",
+  "Your answer is remembered: the window, the console and the phone won’t ask again.":
+    "Ответ запомним: окно, консоль и телефон не спросят снова.",
+  "Buff Code copies what you tick; the Claude Code and Codex files stay as they are.":
+    "Buff Code скопирует отмеченное; файлы Claude Code и Codex останутся как были.",
+  "To do it later, type /import": "Перенести позже — команда /import",
+  "Nothing was brought over. To do it later, type /import": "Ничего не перенесли. Перенести позже — команда /import",
   "Bring over": "Перенести",
   "Don’t bring over": "Не переносить",
   "Tick or clear the row": "Отметить или снять отметку",

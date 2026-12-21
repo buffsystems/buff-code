@@ -12,7 +12,6 @@ import path from "path"
 import {
   CliRenderEvents,
   buildKittyKeyboardFlags,
-  createCliRenderer,
   type CliRenderer,
   type ScrollbackWriter,
 } from "@opentui/core"
@@ -21,6 +20,7 @@ import { t } from "../feature-plugins/buff/locale"
 import { monoSnapshot } from "./mono"
 import { entrySplash, exitSplash } from "./splash"
 import { resolveRunTheme } from "./theme"
+import { createTerminalRenderer } from "../util/terminal-renderer"
 import type {
   FooterApi,
   FormCancel,
@@ -155,7 +155,7 @@ export async function createRuntimeLifecycle(input: LifecycleInput): Promise<Lif
   const tuiConfig = await input.tuiConfig
   const miniSettings = resolveMiniSettings(tuiConfig)
   const mono = miniSettings.mono
-  const renderer = await createCliRenderer({
+  const renderer = await createTerminalRenderer({
     stdin: input.host.terminal.stdin,
     targetFps: 30,
     maxFps: 60,
