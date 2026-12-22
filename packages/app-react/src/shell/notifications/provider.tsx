@@ -26,7 +26,7 @@ export function NotificationsProvider(props: { children?: ReactNode }) {
   const core = useCore()
   const [registry] = useState<Registry>(() => {
     const all = new Map<string, Notifications>()
-    const storage = core.platform.storage("opencode.global.dat")
+    const storage = core.platform.storage("buff.global.dat")
     return {
       get(key) {
         const existing = all.get(key)

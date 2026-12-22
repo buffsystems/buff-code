@@ -72,5 +72,7 @@ describe("how an attachment is shown", () => {
     expect(mediaKind("text/markdown")).toBe("text")
     expect(mediaKind("application/json")).toBe("text")
     expect(mediaKind("application/zip")).toBeUndefined()
+    // #1208: HEIC окно не рисует.
+    expect(mediaKind("image/heic")).toBeUndefined()
   })
 })

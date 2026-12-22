@@ -16,7 +16,7 @@ test("loads home and the directory picker without newer browser APIs", async ({ 
     delete (Map as Partial<typeof Map>).groupBy
     delete (Promise as Partial<typeof Promise>).withResolvers
     localStorage.setItem(
-      "opencode.global.dat:server",
+      "buff.global.dat:server",
       JSON.stringify({
         projects: { local: [{ worktree: directory, expanded: true }] },
         lastProject: { local: directory },

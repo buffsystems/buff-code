@@ -1,7 +1,7 @@
 // «Open in» (#584), the Solid window's open-in-app: on the desktop with its own server, the project
 // or a file opens in an installed editor or terminal, or shows in the file manager. The main process
 // says which apps are installed (checkAppExists); the chosen one is kept where the Solid window kept
-// it (opencode.global.dat › open.app), so the choice carries over.
+// it (buff.global.dat › open.app), so the choice carries over.
 
 import {
   DropdownMenuItem,
@@ -81,7 +81,7 @@ function preference(platform: Platform) {
   const existing = preferences.get(platform)
   if (existing) return existing
   const created = createPersisted<{ app: OpenApp }>({
-    storage: platform.storage("opencode.global.dat"),
+    storage: platform.storage("buff.global.dat"),
     key: "open.app",
     decode: (raw) => {
       const value: unknown = JSON.parse(raw)

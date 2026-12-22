@@ -40,5 +40,7 @@ describe("the folder filter", () => {
     expect(BuffArtifacts.under("/home/user/projects/shop/site", ["/home/user/projects/shop"])).toBe(true)
     expect(BuffArtifacts.under("/home/user/projects/shop-2", ["/home/user/projects/shop"])).toBe(false)
     expect(BuffArtifacts.under(undefined, ["/home/user"])).toBe(false)
+    expect(BuffArtifacts.under("C:\\work\\shop\\site", ["C:\\work\\shop"])).toBe(true)
+    expect(BuffArtifacts.under("C:\\work\\shop-2", ["C:\\work\\shop"])).toBe(false)
   })
 })

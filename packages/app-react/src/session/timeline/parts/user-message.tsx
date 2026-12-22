@@ -7,6 +7,7 @@ import type {
   SessionMessageUser,
 } from "@opencode/client/promise"
 import type { SessionUserAttachmentReference, SessionUserComment } from "@opencode/session-ui/actions"
+import { mediaKind } from "@opencode/app/react-reuse/file-content"
 import { attached, markNumber, typeLabel } from "@opencode/session-ui/message-file"
 import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
 import { getFilename, getFilenameTruncated } from "@opencode/util/path"
@@ -318,7 +319,7 @@ export function UserMessage(props: {
             const url = fileUrl(file)
             const name = file.name ?? i18n.t("ui.message.attachment.alt")
             const mark = markNumber(file)
-            if (file.mime.startsWith("image/"))
+            if (mediaKind(file.mime) === "image")
               return (
                 <div
                   key={index}

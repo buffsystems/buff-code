@@ -21,7 +21,7 @@ function desktop(calls: string[], global = memoryStorage()): Platform {
     openExternal: () => undefined,
     restart: async () => undefined,
     notify: async () => undefined,
-    storage: (name) => (name === "opencode.global.dat" ? global : memoryStorage()),
+    storage: (name) => (name === "buff.global.dat" ? global : memoryStorage()),
     // Only VS Code ("code" on Linux) is installed.
     checkAppExists: async (app) => app === "code",
     openPath: async (path, app) => void calls.push(`open ${path}${app ? ` with ${app}` : ""}`),

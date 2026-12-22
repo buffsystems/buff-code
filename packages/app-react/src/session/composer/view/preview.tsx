@@ -46,13 +46,14 @@ function ImagePreview(props: { part: ImageAttachmentPart; onClose(): void }) {
     }
   }, [props.part.blob])
   // #1201: an inline file that is not a picture (a PDF the model reads) shows by its own kind.
-  const kind = mediaKind(props.part.mime) ?? "image"
+  // A picture the window cannot draw (HEIC, #1208) shows its facts alone.
+  const kind = mediaKind(props.part.mime)
   return (
     <Dialog open size="xl" title={props.part.filename} closeLabel={i18n.t("common.close")} onOpenChange={(open) => !open && props.onClose()}>
       <DialogBody>
         <div className="buff-preview" data-component="image-preview">
           {kind !== "image" && <FileFacts name={props.part.filename} mime={props.part.mime} />}
-          {src && <Media src={src} kind={kind} title={props.part.filename} />}
+          {src && kind && <Media src={src} kind={kind} title={props.part.filename} />}
         </div>
       </DialogBody>
     </Dialog>

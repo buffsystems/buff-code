@@ -32,6 +32,7 @@ const decode = Schema.decodeUnknownOption(BuffSessionMarks.State)
 
 export const register = Effect.fn("BuffSessionMarks.register")(function* (ctx: Context, kv: KV.Interface) {
   let changed: Effect.Effect<void> = Effect.void
+  let archived: (sessionID: string) => Effect.Effect<void> = () => Effect.void
   // Значение общее для всех открытых каталогов: сменилось — каждый говорит своим экранам.
   const marks = yield* BuffShared.open<BuffSessionMarks.State>({
     storage: ctx.storage,
@@ -50,11 +51,14 @@ export const register = Effect.fn("BuffSessionMarks.register")(function* (ctx: C
           if (problem) return yield* Effect.fail(call.error("invalid", problem, {}) as never)
           const next = BuffSessionMarks.apply(marks.get(), input)
           yield* marks.set(next)
+          // Отметка сессию не меняет, поэтому о ней говорится отдельно — по этому событию живут списки телефонов.
+          if (input.type === "archive") yield* archived(input.sessionID)
           return { ...next, sides: yield* sideIDs(kv) }
         }),
     })
     .pipe(Effect.orDie)
   changed = registration.events.emit("changed", {}).pipe(Effect.ignore)
+  archived = (sessionID) => registration.events.emit("archived", { sessionID }).pipe(Effect.ignore)
 })
 
 export const Plugin = define<KV.Service | Scope.Scope>({

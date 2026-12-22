@@ -4,9 +4,28 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { FileSystem } from "../filesystem.js"
 import { DecodeError, ResizerUnavailableError, SizeError, type Limits } from "../image.js"
+import * as Mime from "../mime.js"
+import * as Heic from "./heic.js"
 import * as PngOptimize from "./png-optimize.js"
 
 const JPEG_QUALITIES = [80, 85, 70, 55, 40]
+
+/**
+ * Buff (#1218): a lossless copy of a JPEG that keeps this share of its pixels comes out no
+ * lighter than the JPEG — a phone's screenshot at 61 % of them weighed 1.7 times more.
+ */
+const JPEG_AREA_KEPT = 0.4
+/** The PNG optimiser leaves at least this share of a JPEG's lossless copy (72 % on a screenshot). */
+const OPTIMISED_AT_LEAST = 0.6
+
+/**
+ * Buff (#1218): whether the person's JPEG goes in as it is, told before the work: ours would be
+ * thrown away as the heavier one (#1142) after seconds in which the service answers nobody.
+ */
+export const keepsJpeg = (area: number): boolean => area >= JPEG_AREA_KEPT
+
+/** The same, once the lossless copy is there and only its optimising — the longest step — is left. */
+export const optimisingLoses = (png: number, jpeg: number): boolean => png * OPTIMISED_AT_LEAST >= jpeg
 
 export const make = Effect.gen(function* () {
   const loadPhoton = yield* Effect.cached(
@@ -32,15 +51,33 @@ export const make = Effect.gen(function* () {
         }),
   )
   const loadOptimizer = yield* Effect.cached(Effect.promise(PngOptimize.load))
+  // A decoder that does not load refuses the one photo, not every picture.
+  const loadHeic = yield* Effect.cached(Effect.tryPromise({ try: Heic.load, catch: () => new ResizerUnavailableError() }))
   return Effect.fn("Image.Photon.normalize")(function* (
     resource: string,
-    content: FileSystem.Content & { readonly encoding: "base64" },
+    given: FileSystem.Content & { readonly encoding: "base64" },
     limits: Readonly<Limits>,
   ) {
     const photon = yield* loadPhoton
     const optimizePng = yield* loadOptimizer
+    const bytesGiven = Buffer.from(given.content, "base64")
+    // Buff (#1208): by the bytes — a phone names a JPEG «heic» and the other way round.
+    const content =
+      Mime.detect(bytesGiven) !== Mime.HEIC
+        ? given
+        : yield* Effect.gen(function* () {
+            const decode = yield* loadHeic
+            return yield* Effect.tryPromise({
+              try: async () => {
+                const jpeg = Heic.toJpeg(await decode(bytesGiven), photon, limits.autoResize ? limits : undefined)
+                return { ...given, content: Buffer.from(jpeg).toString("base64"), mime: "image/jpeg" }
+              },
+              catch: () => new DecodeError({ resource }),
+            })
+          })
+    const own = Buffer.from(content.content, "base64")
     const decoded = yield* Effect.try({
-      try: () => photon.PhotonImage.new_from_byteslice(Buffer.from(content.content, "base64")),
+      try: () => photon.PhotonImage.new_from_byteslice(own),
       catch: () => new DecodeError({ resource }),
     })
     try {
@@ -59,6 +96,9 @@ export const make = Effect.gen(function* () {
           maxBytes: limits.maxBase64Bytes,
         })
       const scale = Math.min(1, limits.maxWidth / width, limits.maxHeight / height)
+      // Over the byte limit it cannot go as it is, whatever ours weighs.
+      const jpeg = bytes <= limits.maxBase64Bytes && Mime.detect(own) === "image/jpeg"
+      if (jpeg && keepsJpeg(scale * scale)) return content
       const sizes = Array.from({ length: 32 }).reduce<Array<{ width: number; height: number }>>((acc) => {
         const previous = acc.at(-1) ?? {
           width: Math.max(1, Math.round(width * scale)),
@@ -77,7 +117,13 @@ export const make = Effect.gen(function* () {
         const resized = photon.resize(decoded, size.width, size.height, photon.SamplingFilter.Lanczos3)
         try {
           const encoders: Array<readonly [mime: string, encode: () => Uint8Array]> = [
-            ["image/png", () => optimizePng(resized.get_bytes())],
+            [
+              "image/png",
+              () => {
+                const png = resized.get_bytes()
+                return jpeg && optimisingLoses(png.length, own.length) ? png : optimizePng(png)
+              },
+            ],
             ...JPEG_QUALITIES.map((quality) => ["image/jpeg", () => resized.get_bytes_jpeg(quality)] as const),
           ]
           for (const [mime, encode] of encoders) {

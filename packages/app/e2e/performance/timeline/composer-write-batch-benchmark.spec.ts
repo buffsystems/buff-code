@@ -107,7 +107,7 @@ for (const scenario of ["typing", "cursor-movement", "cursor-noop", "submit-clea
     const stored = async () =>
       page.evaluate(async (sessionID) => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open("opencode-drafts", 1)
+          const request = indexedDB.open("buff-drafts", 1)
           request.onsuccess = () => resolve(request.result)
           request.onerror = () => reject(request.error)
         })
@@ -136,7 +136,7 @@ for (const scenario of ["typing", "cursor-movement", "cursor-noop", "submit-clea
     const storedText = async () =>
       page.evaluate(async (sessionID) => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open("opencode-drafts", 1)
+          const request = indexedDB.open("buff-drafts", 1)
           request.onsuccess = () => resolve(request.result)
           request.onerror = () => reject(request.error)
         })

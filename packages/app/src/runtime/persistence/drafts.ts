@@ -1,5 +1,6 @@
 import type { AsyncStorage } from "@solid-primitives/storage"
 import { Option, Schema } from "effect"
+import { currentName } from "./legacy-names"
 
 export type BlobReference = { id: string; url: string }
 
@@ -344,15 +345,72 @@ function split(text: string) {
   return pieces
 }
 
+const legacyDatabase = "opencode-drafts"
+
+type Stored = readonly (readonly [IDBValidKey, unknown])[]
+
+// Buff (#1178): the drafts of an earlier version live in a database under upstream's name, and
+// IndexedDB cannot rename one: its records are read here, copied, and only then is it deleted.
+async function readLegacyDrafts(): Promise<{ documents: Stored; blobs: Stored } | undefined> {
+  const request = indexedDB.open(legacyDatabase, 1)
+  // Opening creates a missing database; aborting the upgrade takes that back.
+  request.addEventListener("upgradeneeded", () => request.transaction?.abort())
+  const database = await new Promise<IDBDatabase | undefined>((resolve) => {
+    request.addEventListener("success", () => resolve(request.result))
+    request.addEventListener("error", () => resolve(undefined))
+  })
+  if (!database) return
+  try {
+    const transaction = database.transaction(["documents", "blobs"])
+    const entries = (name: string) =>
+      new Promise<Stored>((resolve, reject) => {
+        const store = transaction.objectStore(name)
+        const keys = store.getAllKeys()
+        const values = store.getAll()
+        values.addEventListener("success", () => resolve(keys.result.map((key, index) => [key, values.result[index]])))
+        transaction.addEventListener("abort", () => reject(transaction.error))
+      })
+    const [documents, blobs] = await Promise.all([entries("documents"), entries("blobs")])
+    return { documents: documents.map(([key, value]) => [currentName(String(key)), value]), blobs }
+  } finally {
+    database.close()
+  }
+}
+
+async function adoptLegacyDrafts(database: IDBDatabase) {
+  const legacy = await readLegacyDrafts()
+  if (!legacy) return
+  const transaction = database.transaction(["documents", "blobs"], "readwrite")
+  for (const name of ["documents", "blobs"] as const) {
+    const store = transaction.objectStore(name)
+    for (const [key, value] of legacy[name]) {
+      // A record already under the new name is newer.
+      const found = store.getKey(key)
+      found.addEventListener("success", () => {
+        if (found.result === undefined) store.put(value, key)
+      })
+    }
+  }
+  await new Promise<void>((resolve, reject) => {
+    transaction.addEventListener("complete", () => resolve())
+    transaction.addEventListener("abort", () => reject(transaction.error))
+  })
+  indexedDB.deleteDatabase(legacyDatabase)
+}
+
 export function createBrowserDraftStore(): DraftStore {
-  const request = indexedDB.open("opencode-drafts", 1)
+  const request = indexedDB.open("buff-drafts", 1)
   request.addEventListener("upgradeneeded", () => {
     request.result.createObjectStore("documents")
     request.result.createObjectStore("blobs")
   })
   const db = new Promise<IDBDatabase>((resolve, reject) => {
-    request.addEventListener("success", () => {
+    request.addEventListener("success", async () => {
       const database = request.result
+      // On failure the earlier database stays, and the next start tries again.
+      await adoptLegacyDrafts(database).catch((error: unknown) =>
+        console.error("[persistence] could not move the drafts of an earlier version", error),
+      )
       const transaction = database.transaction(["documents", "blobs"], "readwrite")
       const documents = transaction.objectStore("documents").getAll()
       documents.addEventListener("success", () => {

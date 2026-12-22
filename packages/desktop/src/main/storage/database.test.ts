@@ -31,6 +31,37 @@ describe("database", () => {
     expect(migrate(db)).toEqual([])
   })
 
+  // Buff (#1178): tabs, drafts and the history of an earlier version keep their rows.
+  test("renames the namespaces an earlier version stored under upstream's name", () => {
+    const native = new DatabaseSync(":memory:")
+    const db = drizzle({ client: native })
+    migrate(db)
+    native.exec(`
+      DELETE FROM migration WHERE id LIKE '%_buff-names';
+      INSERT INTO state VALUES ('opencode.window.w1.dat', 'tabs', '[1]', 5), ('opencode.global.dat', 'model', 'old', 5),
+        ('buff.global.dat', 'model', 'new', 6), ('default.dat', 'settings.v3', '{}', 5);
+      INSERT INTO document VALUES ('opencode.draft.a.1.dat:draft:prompt', '{}'), ('default:x', 'x');
+    `)
+
+    expect(migrate(db)).toHaveLength(1)
+    expect(
+      native
+        .prepare("SELECT name, key, value, updated_at FROM state ORDER BY name")
+        .all()
+        .map((row) => ({ ...row })),
+    ).toEqual([
+      { name: "buff.global.dat", key: "model", value: "new", updated_at: 6 },
+      { name: "buff.window.w1.dat", key: "tabs", value: "[1]", updated_at: 5 },
+      { name: "default.dat", key: "settings.v3", value: "{}", updated_at: 5 },
+    ])
+    expect(
+      native
+        .prepare("SELECT key FROM document ORDER BY key")
+        .all()
+        .map((row) => ({ ...row })),
+    ).toEqual([{ key: "buff.draft.a.1.dat:draft:prompt" }, { key: "default:x" }])
+  })
+
   test("rendered registry matches the drizzle-kit output on disk", async () => {
     const directory = path.join(import.meta.dirname, "migration")
     const ids = (await Array.fromAsync(new Bun.Glob("*/migration.sql").scan({ cwd: directory })))

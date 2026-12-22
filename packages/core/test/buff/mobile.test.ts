@@ -4,7 +4,7 @@
 import { describe, expect, spyOn, test } from "bun:test"
 import { Schema } from "effect"
 import { PromptInput } from "@opencode/schema/prompt-input"
-import { mkdtemp, stat } from "node:fs/promises"
+import { mkdtemp, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import {
@@ -33,6 +33,13 @@ const record: DeviceRecord = {
   created: 1,
   login: "owner",
   org: null,
+}
+
+/** A project's folder with these files in it. */
+async function projectWith(files: Record<string, Uint8Array>): Promise<string> {
+  const folder = await mkdtemp(path.join(os.tmpdir(), "mobile-"))
+  await Promise.all(Object.entries(files).map(([name, bytes]) => writeFile(path.join(folder, name), bytes)))
+  return folder
 }
 
 describe("store", () => {
@@ -876,12 +883,10 @@ describe("api", () => {
   })
 
   test("files only inside the session's project, read in parts; RPC only from the list", async () => {
-    const big = new Uint8Array(200 * 1024).fill(65)
+    const folder = await projectWith({ "a.txt": new Uint8Array(200 * 1024).fill(65) })
     const filesApi = mobileApi(
       async (method, route) =>
-        route.startsWith("/api/session/") ? { data: { location: { directory: "/work/shop" } } } : call(method, route),
-      undefined,
-      { fetch: async () => ({ mime: "text/plain", bytes: big }) },
+        route.startsWith("/api/session/") ? { data: { location: { directory: folder } } } : call(method, route),
     )
     await expect(filesApi.run(record, "files.read", { session: "s1", path: "../etc/passwd" })).rejects.toBeInstanceOf(
       RefusalError,
@@ -891,8 +896,8 @@ describe("api", () => {
       unknown
     >
     expect(first.size).toBe(200 * 1024)
-    expect(first.next).toBe(96 * 1024)
-    expect((first.text as string).length).toBe(96 * 1024)
+    expect(first.next).toBe(93 * 1024)
+    expect((first.text as string).length).toBe(93 * 1024)
     await expect(
       filesApi.run(record, "rpc", { session: "s1", id: "buff.memory", method: "list" }),
     ).rejects.toBeInstanceOf(RefusalError)
@@ -904,29 +909,22 @@ describe("api", () => {
   // #708: документ (docx — zip, его тип содержит «xml») — байтами, не текстом; raw — всегда байтами,
   // чтобы телефон собрал большой файл из частей целиком.
   test("a document travels as bytes, and raw always does", async () => {
-    const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    const files = (mime: string, bytes: Uint8Array) =>
-      mobileApi(
-        async (_m, route) =>
-          route.startsWith("/api/session/") ? { data: { location: { directory: "/w" } } } : { data: {} },
-        undefined,
-        {
-          fetch: async () => ({ mime, bytes }),
-        },
-      )
     const zipLike = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x41, 0x42])
-    const doc = (await files(docx, zipLike).run(record, "files.read", { session: "s1", path: "a.docx" })) as Record<
+    const text = new TextEncoder().encode("привет")
+    const folder = await projectWith({ "a.docx": zipLike, "a.md": text })
+    const files = mobileApi(async (_m, route) =>
+      route.startsWith("/api/session/") ? { data: { location: { directory: folder } } } : { data: {} },
+    )
+    const doc = (await files.run(record, "files.read", { session: "s1", path: "a.docx" })) as Record<
       string,
       unknown
     >
     expect(doc.base64).toBe(Buffer.from(zipLike).toString("base64"))
     expect(doc.text).toBeUndefined()
-    const text = new TextEncoder().encode("привет")
-    const md = files("text/markdown", text)
     expect(
-      ((await md.run(record, "files.read", { session: "s1", path: "a.md" })) as Record<string, unknown>).text,
+      ((await files.run(record, "files.read", { session: "s1", path: "a.md" })) as Record<string, unknown>).text,
     ).toBe("привет")
-    const raw = (await md.run(record, "files.read", { session: "s1", path: "a.md", raw: true })) as Record<
+    const raw = (await files.run(record, "files.read", { session: "s1", path: "a.md", raw: true })) as Record<
       string,
       unknown
     >
@@ -1341,19 +1339,19 @@ describe("a turn that failed on files (#757)", () => {
           },
         ],
       }
-    if (route === "/api/session/s1/message")
+    // Only by its id (#1205): in a long turn the request is far behind the newest page.
+    if (route === "/api/session/s1/message") throw new Error("the page does not reach the request")
+    if (route === "/api/session/s1/message/a2")
+      return { data: { id: "a2", type: "assistant", error: { type: "provider.invalid-request", message: "no images" } } }
+    if (route === "/api/session/s1/message/u2")
       return {
-        data: [
-          { id: "a2", type: "assistant", error: { type: "provider.invalid-request", message: "no images" } },
-          {
-            id: "u2",
-            type: "user",
-            text: "что на картинке?",
-            files: [{ data: "aGVsbG8=", mime: "image/png", name: "logo.png", source: { type: "inline" } }],
-            metadata: { source: "phone", model: { id: "glm", providerID: "litellm" } },
-          },
-          { id: "u1", type: "user", text: "раньше" },
-        ],
+        data: {
+          id: "u2",
+          type: "user",
+          text: "что на картинке?",
+          files: [{ data: "aGVsbG8=", mime: "image/png", name: "logo.png", source: { type: "inline" } }],
+          metadata: { source: "phone", model: { id: "glm", providerID: "litellm" } },
+        },
       }
     return { data: {} }
   })
@@ -1396,9 +1394,8 @@ describe("a turn that failed on files (#757)", () => {
         metadata: { source: "phone" },
       },
     })
-    await expect(api.run(record, "session.retry", { session: "s1", message: "gone" })).rejects.toBeInstanceOf(
-      RefusalError,
-    )
+    for (const message of ["gone", "a2"])
+      await expect(api.run(record, "session.retry", { session: "s1", message })).rejects.toBeInstanceOf(RefusalError)
   })
 })
 

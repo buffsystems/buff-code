@@ -32,7 +32,7 @@ export type CoreInput = {
 }
 
 export function createCore(input: CoreInput) {
-  const serverState = createServerState(input.platform.storage("opencode.global.dat"), input.canonicalLocalServer)
+  const serverState = createServerState(input.platform.storage("buff.global.dat"), input.canonicalLocalServer)
   // A failed event-driven read goes to the host and to whoever shows it (the shell's toast).
   const readFailures = new Set<(error: unknown) => void>()
   const registry = createServerRegistry({

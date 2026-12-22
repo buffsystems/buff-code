@@ -303,6 +303,31 @@ describe("ReadTool", () => {
     }),
   )
 
+  // #1208: no model reads HEIC as it is.
+  itWithoutResizer.effect("leaves a HEIC out when it cannot be converted", () =>
+    Effect.gen(function* () {
+      readResult = {
+        type: "file",
+        uri: "file:///photo.heic",
+        name: "photo.heic",
+        content: "AAAA",
+        encoding: "base64",
+        mime: "image/heic",
+      }
+      const registry = yield* Tool.Service
+      expect(
+        yield* executeTool(registry, {
+          sessionID,
+          ...toolIdentity,
+          call: { type: "tool-call", id: "call-heic", name: "read", input: { path: "photo.heic" } },
+        }),
+      ).toMatchObject({
+        status: "completed",
+        content: [{ type: "text" }, { type: "text", text: "[1 image omitted: could not be decoded.]" }],
+      })
+    }),
+  )
+
   itWithoutResizer.effect("returns the original image when the resizer is unavailable", () =>
     Effect.gen(function* () {
       const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="

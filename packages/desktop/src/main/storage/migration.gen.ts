@@ -18,4 +18,13 @@ export const migrations = [
     id: "20260907031611_blob-touched",
     statements: ["ALTER TABLE `blob` ADD `touched_at` integer DEFAULT 0 NOT NULL;"],
   },
+  {
+    id: "20261222064032_buff-names",
+    statements: [
+      "-- Buff (#1178): namespaces were spelled by upstream (`opencode.global.dat`); the app now asks for\n-- `buff.global.dat`. A row already under the new name wins; nothing is left under the old one.\nUPDATE OR IGNORE `state` SET `name` = 'buff.' || substr(`name`, 10) WHERE `name` GLOB 'opencode.*';",
+      "DELETE FROM `state` WHERE `name` GLOB 'opencode.*';",
+      "UPDATE OR IGNORE `document` SET `key` = 'buff.' || substr(`key`, 10) WHERE `key` GLOB 'opencode.*';",
+      "DELETE FROM `document` WHERE `key` GLOB 'opencode.*';",
+    ],
+  },
 ]

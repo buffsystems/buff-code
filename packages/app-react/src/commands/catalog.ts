@@ -1,5 +1,5 @@
 // The commands the window has seen (#584), the Solid window's persisted command catalog
-// (opencode.global.dat:command.catalog.v1): every visible command registered on any screen, with
+// (buff.global.dat:command.catalog.v1): every visible command registered on any screen, with
 // its title and default keybind, so the shortcuts settings list commands of screens not open now.
 
 import { Option, Schema } from "effect"

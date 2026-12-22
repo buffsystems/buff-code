@@ -89,7 +89,7 @@ async function setup(page: Page) {
   })
   await page.addInitScript((server) => {
     localStorage.setItem(
-      "opencode.global.dat:server",
+      "buff.global.dat:server",
       JSON.stringify({
         list: [{ type: "http", http: { url: server }, displayName: "Remote server" }],
         projects: {},

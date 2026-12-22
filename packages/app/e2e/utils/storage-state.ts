@@ -5,7 +5,7 @@
 // - Language (#471): the window starts in Russian; the specs assert the English source names.
 // - Session tabs (#470): the window starts with the vertical session column; the specs drive the
 //   titlebar tabs, and the vertical-tab specs choose that layout themselves.
-export const LANGUAGE_KEY = "opencode.global.dat:language"
+export const LANGUAGE_KEY = "buff.global.dat:language"
 export const SETTINGS_KEY = "settings.v3"
 
 export function upstreamStorageState(baseURL: string) {

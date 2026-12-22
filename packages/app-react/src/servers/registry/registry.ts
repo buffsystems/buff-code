@@ -1,6 +1,6 @@
 // The window's server list as the settings and dialogs change it (#584), ported from the Solid
 // window's ServersProvider (add, remove, hide) and registry/management.ts (replace): stored HTTP
-// servers live in opencode.global.dat:server, the same list both windows read.
+// servers live in buff.global.dat:server, the same list both windows read.
 
 import type { ServerState } from "../../core/server-state"
 import { serverKey, type ServerConnection } from "../../core/servers"

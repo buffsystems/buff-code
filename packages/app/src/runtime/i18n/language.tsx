@@ -178,7 +178,7 @@ export const languageSchema = Persistence.struct({
 function readStoredLocale() {
   if (typeof localStorage !== "object") return
   try {
-    const raw = localStorage.getItem("opencode.global.dat:language")
+    const raw = localStorage.getItem("buff.global.dat:language")
     if (!raw) return
     const next = Schema.decodeUnknownOption(Schema.fromJsonString(StoredLocaleSchema))(raw)
     if (Option.isNone(next)) return

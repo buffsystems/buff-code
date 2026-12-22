@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 import { spawn } from "node:child_process"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
@@ -131,6 +131,31 @@ it.live("does not replay a dispatched mutating request when its response is lost
     expect(error.kind).toBe("response")
     expect(creates).toBe(1)
   }),
+)
+
+// Buff (#1178): terminals inherit the daemon's environment, so no upstream name may be in it.
+it.live(
+  "starts the daemon in its directory without upstream variables",
+  () =>
+    Effect.gen(function* () {
+      const parent = yield* temporaryDirectory()
+      const directory = path.join(parent, "runtime")
+      const report = path.join(parent, "report")
+      const helper = path.join(parent, "helper")
+      yield* Effect.promise(() =>
+        writeFile(helper, `#!/bin/sh\n{ echo "$@"; env; } > "${report}.tmp"\nmv "${report}.tmp" "${report}"\n`, {
+          mode: 0o700,
+        }),
+      )
+      const daemon = yield* makeDaemonTransport(directory, () => Promise.resolve(helper))
+      // The stand-in never registers, so the start itself fails.
+      yield* Effect.flip(daemon.request({ op: "create" }, true))
+
+      const [args, ...env] = (yield* Effect.promise(() => readFile(report, "utf8"))).split("\n")
+      expect(args).toBe(`daemon --name runtime --runtime-dir ${parent}`)
+      expect(env.filter((line) => line.startsWith("OPENCODE_"))).toEqual([])
+    }),
+  15_000,
 )
 
 it.live("rejects incompatible daemons without replacing or killing them", () =>

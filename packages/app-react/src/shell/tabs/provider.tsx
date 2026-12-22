@@ -17,7 +17,7 @@ const TabsContext = createContext<Tabs | undefined>(undefined)
 /** The window namespace the Solid window keeps window-scoped state in. */
 export function windowStorageName(platform: Platform) {
   const id = platform.platform === "desktop" ? (platform.windowID ?? "") : "browser"
-  return `opencode.window.${(id || "browser").replace(/[^a-zA-Z0-9._-]/g, "-")}.dat`
+  return `buff.window.${(id || "browser").replace(/[^a-zA-Z0-9._-]/g, "-")}.dat`
 }
 
 export function TabsProvider(props: { history: History; tabs?: Tabs; children?: ReactNode }) {

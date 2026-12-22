@@ -7,6 +7,7 @@ import { Tooltip } from "@buff/ui/react"
 import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
 import type { BuffTextAttachmentPart, ContextItem, ImageAttachmentPart } from "@opencode/app/react-reuse/composer-schema"
 import type { ComposerAttachment } from "@opencode/app/react-reuse/composer-types"
+import { mediaKind } from "@opencode/app/react-reuse/file-content"
 import { resolveBlobUrl } from "@opencode/app/react-reuse/drafts"
 import { typeLabel } from "@opencode/session-ui/message-file"
 import { X } from "lucide-react"
@@ -119,10 +120,10 @@ function AttachmentCard(props: { attachment: ComposerAttachment; onClick(): void
   const i18n = useI18n()
   const attachment = props.attachment
   if (attachment.type === "buff-text") return <TextChip part={attachment} onClick={props.onClick} />
-  if (attachment.type === "image" && attachment.mime.startsWith("image/"))
+  if (attachment.type === "image" && mediaKind(attachment.mime) === "image")
     return <ImageThumb part={attachment} onClick={props.onClick} />
   const picked = attachment.type === "path" ? pickedFile(attachment.id) : undefined
-  if (picked && attachment.mime.startsWith("image/")) return <PickedThumb file={picked} name={attachment.filename} onClick={props.onClick} />
+  if (picked && mediaKind(attachment.mime) === "image") return <PickedThumb file={picked} name={attachment.filename} onClick={props.onClick} />
   const tooltip =
     attachment.type === "path"
       ? [attachment.path, attachment.note && i18n.buff.t(attachment.note)].filter(Boolean).join(" — ")

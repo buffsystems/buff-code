@@ -135,7 +135,7 @@ test("new worktree MCP choices persist per draft and apply before the first prom
     .poll(() =>
       page.evaluate(
         () =>
-          JSON.parse(localStorage.getItem("opencode.window.browser.dat:tabs") ?? "[]").find(
+          JSON.parse(localStorage.getItem("buff.window.browser.dat:tabs") ?? "[]").find(
             (tab: { draftID?: string }) => tab.draftID === "draft_summary",
           )?.mcp?.states,
       ),
@@ -457,17 +457,17 @@ async function openDraft(
   )
   await page.addInitScript(
     ({ directory, currentDirectory, server, draftID, secondDraftID, worktree }) => {
-      if (!localStorage.getItem("opencode.global.dat:server"))
+      if (!localStorage.getItem("buff.global.dat:server"))
         localStorage.setItem(
-          "opencode.global.dat:server",
+          "buff.global.dat:server",
           JSON.stringify({
             projects: { local: [{ worktree: directory, expanded: true }] },
             lastProject: { local: directory },
           }),
         )
-      if (!localStorage.getItem("opencode.window.browser.dat:tabs"))
+      if (!localStorage.getItem("buff.window.browser.dat:tabs"))
         localStorage.setItem(
-          "opencode.window.browser.dat:tabs",
+          "buff.window.browser.dat:tabs",
           JSON.stringify([
             { type: "draft", draftID, server, directory: currentDirectory, worktree },
             { type: "draft", draftID: secondDraftID, server, directory: currentDirectory, worktree },

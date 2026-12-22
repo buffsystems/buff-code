@@ -76,3 +76,19 @@ test("a malformed record is not passed on", async () => {
   const metadata = await run([odd], `return await tools.odd({})`)
   expect(metadata.toolCalls).toEqual([{ tool: "odd", status: "completed" }])
 })
+
+// #1205: the reason of a failed nested call is kept in its own row — the chat shows it there.
+test("a nested call that failed carries its reason", async () => {
+  const render: Info = {
+    name: "call",
+    options: { namespace: "nx" },
+    description: "Render",
+    input: {},
+    output: {},
+    execute: () => Effect.fail(new Tool.Error({ message: "NX is not running" })),
+  }
+  const metadata = await run([render], `try { await tools.nx.call({ tool: "render" }) } catch {} return 1`)
+  expect(metadata.toolCalls).toEqual([
+    { tool: "nx.call", status: "error", input: { tool: "render" }, error: "NX is not running" },
+  ])
+})

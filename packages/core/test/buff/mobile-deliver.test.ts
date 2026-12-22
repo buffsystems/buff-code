@@ -21,7 +21,7 @@ const record: DeviceRecord = {
 const limits = { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 }
 const ID = "ses_0123456789abBackendNamed"
 
-async function setup(existing: string[] = [], delivered: string[] = []) {
+async function setup(existing: string[] = [], delivered: string[] = [], present: string[] = []) {
   const home = await mkdtemp(path.join(os.tmpdir(), "buff-1092-"))
   const calls: Array<{ method: string; path: string; body?: unknown }> = []
   const call: Call = async (method, route, options) => {
@@ -33,6 +33,10 @@ async function setup(existing: string[] = [], delivered: string[] = []) {
     if (route === "/api/agent") return { data: [] }
     if (route === "/api/session" && method === "POST")
       return { data: { id: (options?.body as { id?: string }).id ?? "engine-named" } }
+    if (/\/message\/[^/]+$/.test(route)) {
+      if (present.includes(route)) return { data: {} }
+      throw new Error(`GET ${route} → 404 message not found`)
+    }
     if (route.endsWith("/message") && method === "GET")
       return { data: delivered.map((command, i) => ({ id: `m${i}`, type: "user", text: "x", metadata: { command } })) }
     if (route === "/api/session/active") return { data: {} }
@@ -76,6 +80,46 @@ describe("deliver (#1092)", () => {
     const { calls, api } = await setup()
     await api.run(record, "session.new", { model: "gw/fast", prompt: "hi", id: ID, session: ID })
     expect((posts(calls, "/api/session")[0]?.body as { id?: string }).id).toBeUndefined()
+  })
+})
+
+describe("a new chat the phone named (#1218)", () => {
+  const CHAT = "ses_0123456789abPhoneNamedChat"
+  const args = { model: "gw/fast", prompt: "Привет", chat: CHAT }
+
+  test("is made under that name, its first message named after it", async () => {
+    const { calls, api } = await setup()
+    expect(await api.run(record, "session.new", args)).toMatchObject({ ok: true, session: { id: CHAT } })
+    expect((posts(calls, "/api/session")[0]?.body as { id?: string }).id).toBe(CHAT)
+    // The server takes a message of one name once.
+    expect((posts(calls, `/api/session/${CHAT}/prompt`)[0]?.body as { id?: string }).id).toBe(
+      "msg_0123456789abPhoneNamedChat",
+    )
+  })
+
+  test("a repeat while it is being made waits for the same chat", async () => {
+    const { calls, api } = await setup()
+    const both = await Promise.all([api.run(record, "session.new", args), api.run(record, "session.new", args)])
+    expect(both).toMatchObject([{ session: { id: CHAT } }, { session: { id: CHAT } }])
+    expect(posts(calls, "/api/session")).toHaveLength(1)
+    expect(posts(calls, `/api/session/${CHAT}/prompt`)).toHaveLength(1)
+  })
+
+  test("a repeat after it was made answers with it: the files may be gone, nothing is sent again", async () => {
+    const { calls, api } = await setup([], [], [`/api/session/${CHAT}/message/msg_0123456789abPhoneNamedChat`])
+    const again = { ...args, attachments: [{ upload_id: "gone" }] }
+    expect(await api.run(record, "session.new", again)).toMatchObject({ ok: true, session: { id: CHAT } })
+    expect(posts(calls, `/api/session/${CHAT}/prompt`)).toHaveLength(0)
+  })
+
+  test("a refused creation can be tried again; a foreign name is refused", async () => {
+    const { calls, api } = await setup()
+    await expect(api.run(record, "session.new", { ...args, attachments: [{ upload_id: "gone" }] })).rejects.toBeInstanceOf(
+      RefusalError,
+    )
+    await api.run(record, "session.new", args)
+    expect(posts(calls, `/api/session/${CHAT}/prompt`)).toHaveLength(1)
+    await expect(api.run(record, "session.new", { ...args, chat: "../x" })).rejects.toBeInstanceOf(RefusalError)
   })
 })
 

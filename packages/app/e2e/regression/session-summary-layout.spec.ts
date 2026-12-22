@@ -178,7 +178,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`summary bounds long service lists in ${theme}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 800, height: 600 })
     await mockStressTimeline(page)
-    await page.addInitScript(() => localStorage.setItem("opencode-theme-id", "oc-2"))
+    await page.addInitScript(() => localStorage.setItem("buff-theme-id", "oc-2"))
     await storeColorScheme(page, theme)
     await page.route("**/api/mcp**", (route) => {
       if (route.request().method() === "OPTIONS") return route.fallback()

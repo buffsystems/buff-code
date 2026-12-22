@@ -7,7 +7,7 @@ import { BuffChatImport } from "@opencode/schema/buff-chat-import"
 import { BuffAutomation } from "@opencode/schema/buff-automation"
 import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { markOf } from "../chat-import/build.js"
-import { data, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
+import { data, heldOf, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
 
 /** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973), 5 — `session.export` в PDF и с работой агента (#1122), 6 — перенос настроек Claude Code и Codex `harness.*` (#1138), 7 — откат к сообщению: предпросмотр `buff.turn.preview` и `session.undo` с `files` (#1159). */
 export const API_LEVEL = 7
@@ -148,8 +148,12 @@ export function machineOps(kit: Kit): Ops {
         // Часы машины (R15-01): на облачной — пояс человека (TZ); расписание без своего пояса — по ним.
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(tiers ? { tiers } : {}),
+        // Новому чату имя даёт клиент (#1218): команду можно повторить, второго чата не будет.
+        namedChats: true,
         // Файлы мимо канала (#1080): машина берёт и отдаёт их через шлюз файлов установки.
         ...(kit.door ? { files: true } : {}),
+        // Части файлов посылками (#1212): сопряжённый компьютер берёт и отдаёт их мимо канала.
+        ...(kit.parcels ? { parcels: true } : {}),
       }
     },
     // Чаты всех проектов одним списком, свежие первыми. `project` не назван — все; null — только
@@ -168,21 +172,38 @@ export function machineOps(kit: Kit): Ops {
           )
         : new Set<string>()
       const outside = (id: string) => id === home.project || folders.has(id)
-      const [page, active, marks] = await Promise.all([
+      const limit = Number(args.limit ?? 50)
+      const read = (cursor?: string) =>
         kit.call("GET", "/api/session", {
           query: {
             ...(wanted ? { project: wanted } : loose && !folders.size ? { project: home.project } : {}),
-            limit: Number(args.limit ?? 50),
+            limit,
             order: "desc",
-            ...(typeof args.cursor === "string" ? { cursor: args.cursor } : {}),
+            ...(cursor ? { cursor } : {}),
           },
-        }) as Promise<{ data: ChatRow[]; cursor?: { next?: string } }>,
+        }) as Promise<{ data: ChatRow[]; cursor?: { next?: string } }>
+      const [first, active, background, marks] = await Promise.all([
+        read(typeof args.cursor === "string" ? args.cursor : undefined),
         kit.working(),
+        kit.background(),
         rpc<BuffSessionMarks.State | undefined>(kit, home.directory, "buff.session-marks", "get").catch(
           () => undefined,
         ),
       ])
-      const rows = (page.data ?? []).filter((x) => !loose || outside(x.projectID))
+      const pinned = new Set(marks?.pinned ?? [])
+      const away = new Set(marks?.archived ?? [])
+      const sides = new Set(marks?.sides ?? [])
+      const archived = args.archived === true
+      const listed = (x: ChatRow) =>
+        !x.parentID && !sides.has(x.id) && (Boolean(x.time.archived) || away.has(x.id)) === archived
+      const rows = (first.data ?? []).filter((x) => !loose || outside(x.projectID))
+      let next = first.cursor?.next
+      // #1219: архивные разбросаны по всем чатам: страница движка без них — ещё не конец архива.
+      while (archived && next && rows.filter(listed).length < limit) {
+        const more = await read(next)
+        rows.push(...(more.data ?? []).filter((x) => !loose || outside(x.projectID)))
+        next = more.data?.length ? more.cursor?.next : undefined
+      }
       // Кого ждут — разрешения или ответа, своего или сабагента. Спросить каталог — значит открыть
       // его целиком, с наблюдателями и всеми подключениями (#1080): сотня чатов облачной машины,
       // каждый в своей папке, держала открытой сотню каталогов. Ждёт человека только идущий ход,
@@ -199,14 +220,9 @@ export function machineOps(kit: Kit): Ops {
       ).flat()
       const parent = new Map(rows.flatMap((x) => (x.parentID ? [[x.id, x.parentID] as const] : [])))
       const waiting = new Set(asked.map((id) => parent.get(id) ?? id))
-      const pinned = new Set(marks?.pinned ?? [])
-      const away = new Set(marks?.archived ?? [])
-      const sides = new Set(marks?.sides ?? [])
-      const archived = args.archived === true
       return {
         chats: rows
-          .filter((x) => !x.parentID && !sides.has(x.id))
-          .filter((x) => (Boolean(x.time.archived) || away.has(x.id)) === archived)
+          .filter(listed)
           .map((x) => ({
             id: x.id,
             title: x.title ?? "",
@@ -215,12 +231,13 @@ export function machineOps(kit: Kit): Ops {
             updated: x.time.updated,
             running: active.has(x.id),
             ...(waiting.has(x.id) ? { waiting: true } : {}),
+            ...heldOf(background, x.id, active.has(x.id)),
             ...(pinned.has(x.id) ? { pinned: true } : {}),
             ...(x.fork?.sessionID ? { branchOf: x.fork.sessionID } : {}),
             ...importedOf(x.metadata),
             ...runOf(x.metadata),
           })),
-        ...(page.cursor?.next ? { cursor: page.cursor.next } : {}),
+        ...(next ? { cursor: next } : {}),
       }
     },
   }

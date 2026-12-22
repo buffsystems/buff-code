@@ -15,6 +15,7 @@ import { resolveOpencodePty } from "./opencode-pty"
 import { bundleRipgrep } from "./ripgrep"
 import { bundleGit } from "./git"
 import { bundleDcp } from "./dcp"
+import { bundleLicenses } from "./licenses"
 import { windowsTools, windowsToolsDefine } from "./windows-tools"
 
 const dir = path.resolve(import.meta.dirname, "..")
@@ -205,6 +206,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
   await bundleRipgrep(item, path.join(outdir, name, "bin"))
   await bundleGit(item, path.join(outdir, name, "bin"))
   await bundleDcp(path.join(outdir, name, "bin"))
+  await bundleLicenses(path.join(outdir, name, "bin"))
   await verifyArtifact(path.join(outdir, name))
 }
 

@@ -69,10 +69,10 @@ describe("legacy store import", () => {
 
         expect(result.imported).toBe(4)
         expect(rows(database.db)).toEqual([
+          { name: "buff.global.dat", key: "layout", value: '{"sidebar":1}' },
+          { name: "buff.global.dat", key: "model", value: "m" },
+          { name: "buff.window.w1.dat", key: "tabs", value: "[]" },
           { name: "default.dat", key: "settings.v3", value: "{}" },
-          { name: "opencode.global.dat", key: "layout", value: '{"sidebar":1}' },
-          { name: "opencode.global.dat", key: "model", value: "m" },
-          { name: "opencode.window.w1.dat", key: "tabs", value: "[]" },
         ])
         expect(yield* listing(root)).toEqual(["opencode.settings", "unrelated.txt"])
       }),
@@ -83,12 +83,12 @@ describe("legacy store import", () => {
       Effect.gen(function* () {
         const root = yield* tempRoot()
         const database = openDatabase(":memory:")
-        database.db.run(sql`INSERT INTO state VALUES ('opencode.global.dat', 'model', 'new', 0)`)
+        database.db.run(sql`INSERT INTO state VALUES ('buff.global.dat', 'model', 'new', 0)`)
         yield* writeStore(root, "opencode.global.dat", JSON.stringify({ model: "old" }))
 
         yield* importLegacyStores(database.db, root, now.getTime())
 
-        expect(rows(database.db)).toEqual([{ name: "opencode.global.dat", key: "model", value: "new" }])
+        expect(rows(database.db)).toEqual([{ name: "buff.global.dat", key: "model", value: "new" }])
         expect(yield* listing(root)).toEqual([])
       }),
     ))
@@ -136,12 +136,12 @@ describe("legacy store import", () => {
 
         expect(result.imported).toBe(100)
         const names = rows(database.db).map((row) => row.name)
-        expect(names).toContain("opencode.draft.0.dat")
-        expect(names).toContain("opencode.draft.99.dat")
-        expect(names).not.toContain("opencode.draft.100.dat")
-        expect(names).not.toContain("opencode.draft.101.dat")
-        expect(names).not.toContain("opencode.draft.stale.dat")
-        expect(names).not.toContain("opencode.draft.empty.dat")
+        expect(names).toContain("buff.draft.0.dat")
+        expect(names).toContain("buff.draft.99.dat")
+        expect(names).not.toContain("buff.draft.100.dat")
+        expect(names).not.toContain("buff.draft.101.dat")
+        expect(names).not.toContain("buff.draft.stale.dat")
+        expect(names).not.toContain("buff.draft.empty.dat")
         expect(yield* listing(root)).toEqual([])
       }),
     ))

@@ -18,7 +18,7 @@ type I18n = Translator & { setLocale(locale: Locale): void }
 const I18nContext = createContext<I18n | undefined>(undefined)
 
 /**
- * The window's language, persisted where the Solid window keeps it (opencode.global.dat:language)
+ * The window's language, persisted where the Solid window keeps it (buff.global.dat:language)
  * so both windows agree. The previous dictionary stays on screen until the next one has loaded.
  */
 export function I18nProvider(props: { storage: PlatformStorage; initial?: Loaded; children?: ReactNode }) {

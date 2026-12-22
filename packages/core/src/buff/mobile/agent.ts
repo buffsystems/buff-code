@@ -124,6 +124,11 @@ export class MobileAgent {
     return this.link?.connected ?? false
   }
 
+  /** Токен ретранслятора, с которым машина подключена (#1212): им же она входит в файловый шлюз. */
+  token(): string | null {
+    return this.link?.token() ?? null
+  }
+
   /** Команда шлюзу в имени машины — связь поднимается, если её ещё нет. */
   async command(command: string, body: object): Promise<Reply> {
     await this.ensure()

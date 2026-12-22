@@ -228,12 +228,14 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
     const child = yield* Effect.tryPromise({
       try: () =>
         new Promise<ReturnType<typeof spawn>>((resolve, reject) => {
-          const child = spawn(executable, ["daemon"], {
+          // Buff (#1178): the daemon is told its directory by flags, not by a variable its terminals
+          // would inherit.
+          const place = ["--name", path.basename(directory), "--runtime-dir", path.dirname(directory)]
+          const child = spawn(executable, ["daemon", ...place], {
             detached: true,
             stdio: "ignore",
-            // Buff (#1176): терминалы наследуют окружение демона — апстримных имён в нём нет,
-            // кроме каталога, по которому демон находит своё место.
-            env: { ...BuffEnv.child(process.env), OPENCODE_PTY_RUNTIME_DIR: directory },
+            // Buff (#1176): терминалы наследуют окружение демона — апстримных имён в нём нет.
+            env: BuffEnv.child(process.env),
           })
           child.once("spawn", () => {
             child.unref()

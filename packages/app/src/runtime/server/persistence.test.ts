@@ -252,7 +252,7 @@ test.skipIf(isServer)(
       expect(root.state[0].projects).toEqual({ local: [{ worktree: "/project", expanded: false }] })
       expect(root.state[0].lastProject).toEqual({ local: "/project" })
       root.state[1]("projects", "local", 0, "expanded", true)
-      const stored = values.get("opencode.global.dat:server")
+      const stored = values.get("buff.global.dat:server")
       expect(stored).toBeDefined()
       if (!stored) throw new Error("server state was not written")
       const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(serverSchema()))(stored)

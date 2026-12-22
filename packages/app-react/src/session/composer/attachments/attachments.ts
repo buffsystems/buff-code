@@ -210,7 +210,8 @@ export function shouldPasteAsAttachment(clipboard: DataTransfer | null, readClip
   return readClipboardImage
 }
 
-const imageMimes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"])
+// HEIC goes in like a picture: the engine turns it into a JPEG (#1208).
+const imageMimes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/heic", "image/heif"])
 
 // The server rejects inline attachments above this size, so larger media takes the path route.
 const MAX_INLINE_BYTES = 20 * 1024 * 1024
@@ -223,6 +224,8 @@ function native(mime: string, input: AttachmentDestination["input"]) {
 
 const imageExtensions = new Map([
   ["gif", "image/gif"],
+  ["heic", "image/heic"],
+  ["heif", "image/heif"],
   ["jpeg", "image/jpeg"],
   ["jpg", "image/jpeg"],
   ["png", "image/png"],

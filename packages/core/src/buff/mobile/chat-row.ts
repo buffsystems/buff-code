@@ -2,7 +2,7 @@
 // одного чата — служба шлёт её телефонам событием, когда чат появился или изменился, и телефон
 // вливает её в свои списки, не переспрашивая.
 import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
-import { data, isChatFolder, rpc, sessionOrigin, type Kit, type ProjectRow } from "./api-kit.js"
+import { data, heldOf, isChatFolder, rpc, sessionOrigin, type Kit, type ProjectRow } from "./api-kit.js"
 import { importedOf, runOf } from "./api-machine.js"
 
 export const CHATS_STREAM = "bc.chats"
@@ -31,6 +31,10 @@ export interface ChatLine {
   origin: "phone" | "console" | "window"
   running: boolean
   waiting?: boolean
+  /** Ход закончен, а фоновая работа чата ещё идёт (#1215): он продолжит сам. */
+  background?: boolean
+  /** Сколько фоновых задач у чата (#1226) — и пока ход идёт. */
+  backgroundTasks?: number
   agent?: string
   branchOf?: string
   imported?: string
@@ -63,13 +67,13 @@ export async function chatPush(kit: Kit, session: string, withProject: boolean):
   const root = await rootOf(kit, session)
   if (!root) return { type: "gone", id: session }
   const home = await kit.home()
-  const [marks, active, projects] = await Promise.all([
+  const [marks, active, background, projects] = await Promise.all([
     rpc<BuffSessionMarks.State | undefined>(kit, home.directory, "buff.session-marks", "get").catch(() => undefined),
     kit.working(),
+    kit.background(),
     kit.projects().catch(() => [] as ProjectRow[]),
   ])
-  if (root.time.archived || marks?.archived?.includes(root.id) || marks?.sides?.includes(root.id))
-    return { type: "gone", id: root.id }
+  if (root.time.archived || putAway(marks).has(root.id)) return { type: "gone", id: root.id }
   const running = active.has(root.id)
   const place = projects.find((p) => p.id === root.projectID)
   // Список проектов не прочитался — чат остаётся в своём проекте, а не уходит из него.
@@ -84,6 +88,7 @@ export async function chatPush(kit: Kit, session: string, withProject: boolean):
     origin: sessionOrigin(root.metadata?.origin),
     running,
     ...(running && (await waits(kit, root)) ? { waiting: true } : {}),
+    ...heldOf(background, root.id, running),
     ...(root.agent ? { agent: root.agent } : {}),
     ...(root.fork?.sessionID ? { branchOf: root.fork.sessionID } : {}),
     ...importedOf(root.metadata),
@@ -91,11 +96,15 @@ export async function chatPush(kit: Kit, session: string, withProject: boolean):
   }
   // Проект — как его перечисляет `projects.list`: дом машины там есть, папки чатов облачной — нет.
   if (!withProject || !place || isChatFolder(kit.machine, place.canonical)) return { type: "chat", chat }
-  return { type: "chat", chat, project: await projectLine(kit, place) }
+  return { type: "chat", chat, project: await projectLine(kit, place, putAway(marks)) }
 }
 
-/** Проект для `projects.list` и для строки нового чата. */
-export async function projectLine(kit: Kit, p: ProjectRow): Promise<ProjectLine> {
+/** Чаты, которых нет в списках (#1219): архив и побочные диалоги — отметки, а не поле сессии. */
+export const putAway = (marks: BuffSessionMarks.State | undefined): ReadonlySet<string> =>
+  new Set([...(marks?.archived ?? []), ...(marks?.sides ?? [])])
+
+/** Проект для `projects.list` и для строки нового чата; `away` — чаты, которых в его списке нет. */
+export async function projectLine(kit: Kit, p: ProjectRow, away: ReadonlySet<string>): Promise<ProjectLine> {
   const page = (await kit.call("GET", "/api/session", {
     query: { project: p.id, limit: 200, order: "desc" },
   })) as { data: SessionRow[] }
@@ -104,7 +113,7 @@ export async function projectLine(kit: Kit, p: ProjectRow): Promise<ProjectLine>
     name: p.name ?? p.canonical.split("/").pop() ?? p.canonical,
     directory: p.canonical,
     updated: p.time.updated,
-    sessions: page.data.filter((x) => !x.parentID && !x.time.archived).length,
+    sessions: page.data.filter((x) => !x.parentID && !x.time.archived && !away.has(x.id)).length,
     // Цвет проекта (#969) — когда он задан; старый клиент поля не читает.
     ...(p.icon?.color ? { color: p.icon.color } : {}),
     // Пояснение (#1008) — для человека, модели не передаётся.

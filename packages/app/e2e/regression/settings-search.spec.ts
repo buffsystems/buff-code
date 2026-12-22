@@ -318,7 +318,7 @@ test("multi-server results navigate to the named server and hide search in neste
   await page.addInitScript(
     (server) =>
       localStorage.setItem(
-        "opencode.global.dat:server",
+        "buff.global.dat:server",
         JSON.stringify({ list: [{ type: "http", displayName: "Build server", http: { url: server } }] }),
       ),
     server,

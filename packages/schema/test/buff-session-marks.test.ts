@@ -153,6 +153,11 @@ describe("the state of a session — in a word", () => {
     expect(Marks.status({ question: true })).toEqual({ kind: "question", label: "Waiting for an answer" })
     expect(Marks.status({ running: true, unread: true })).toEqual({ kind: "running", label: "Running" })
     expect(Marks.status({ failed: true, unread: true })).toEqual({ kind: "failed", label: "Error" })
+    expect(Marks.status({ running: true, background: true })).toEqual({ kind: "running", label: "Running" })
+    expect(Marks.status({ background: true, unread: true, done: true })).toEqual({
+      kind: "background",
+      label: "Waiting for a background task",
+    })
     expect(Marks.status({ unread: true })).toEqual({ kind: "unread", label: "Unread" })
     expect(Marks.status({})).toBeUndefined()
   })

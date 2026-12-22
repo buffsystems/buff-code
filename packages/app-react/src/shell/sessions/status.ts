@@ -11,8 +11,14 @@ import { finished, unreadSince } from "./rows"
 const UNREAD_SINCE = unreadSince(typeof localStorage === "undefined" ? undefined : localStorage, Date.now())
 
 /** Its subagents' requests count, they wait on the main session. A finished turn shows unread until
- *  viewed, else how it ended. */
-export function sessionStatus(state: DataState, session: SessionInfo, autoApprove: boolean, current: boolean) {
+ *  viewed, else how it ended; `background` — its background task still goes, it will go on by itself. */
+export function sessionStatus(
+  state: DataState,
+  session: SessionInfo,
+  autoApprove: boolean,
+  current: boolean,
+  background = false,
+) {
   const sessionID = session.id
   const family = [...new Set([sessionID, ...(state.session.family[sessionID] ?? [])])].flatMap((id) => {
     const info = state.session.info[id]
@@ -22,6 +28,7 @@ export function sessionStatus(state: DataState, session: SessionInfo, autoApprov
     permission: !autoApprove && !!sessionPermissionRequest(family, state.session.permission, sessionID),
     question: !!sessionFormRequest(family, state.session.form, sessionID),
     running: [sessionID, ...family.map((item) => item.id)].some((id) => state.session.active[id] === "running"),
+    background,
     ...finished(session, current, UNREAD_SINCE),
   })
 }
@@ -32,6 +39,7 @@ export const STATE: Record<BuffSessionMarks.StatusKind, ChatState> = {
   permission: "waiting",
   question: "waiting",
   failed: "error",
+  background: "background",
   unread: "unread",
   stopped: "done",
   done: "done",

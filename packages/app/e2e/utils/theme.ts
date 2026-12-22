@@ -2,11 +2,11 @@ import { expect, type Page } from "@playwright/test"
 
 /**
  * Store a light or dark choice for both windows (#584): the Solid window reads
- * `opencode-color-scheme`, the React window @buff/ui's `theme`.
+ * `buff-color-scheme`, the React window @buff/ui's `theme`.
  */
 export async function storeColorScheme(page: Page, scheme: "light" | "dark") {
   await page.addInitScript((scheme) => {
-    localStorage.setItem("opencode-color-scheme", scheme)
+    localStorage.setItem("buff-color-scheme", scheme)
     localStorage.setItem("theme", scheme)
   }, scheme)
 }

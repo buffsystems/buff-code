@@ -33,8 +33,8 @@ for (const theme of ["light", "dark"] as const) {
   test.describe(theme, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((theme) => {
-        localStorage.setItem("opencode-theme-id", "oc-2")
-        localStorage.setItem("opencode-color-scheme", theme)
+        localStorage.setItem("buff-theme-id", "oc-2")
+        localStorage.setItem("buff-color-scheme", theme)
       }, theme)
     })
 
@@ -244,14 +244,14 @@ async function openSession(
     await page.addInitScript(
       ({ root, server }) => {
         localStorage.setItem(
-          "opencode.global.dat:server",
+          "buff.global.dat:server",
           JSON.stringify({
             projects: { local: [{ worktree: root, expanded: true }] },
             lastProject: { local: root },
           }),
         )
         localStorage.setItem(
-          "opencode.window.browser.dat:tabs",
+          "buff.window.browser.dat:tabs",
           JSON.stringify([{ type: "draft", draftID: "draft_workspace_accent", server, directory: root }]),
         )
       },

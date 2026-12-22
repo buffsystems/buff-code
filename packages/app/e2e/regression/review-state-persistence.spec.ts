@@ -153,14 +153,14 @@ async function setup(page: Page) {
   await page.addInitScript(
     ({ directory, server, sessions }) => {
       localStorage.setItem(
-        "opencode.global.dat:server",
+        "buff.global.dat:server",
         JSON.stringify({
           projects: { local: [{ worktree: directory, expanded: true }] },
           lastProject: { local: directory },
         }),
       )
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify(sessions.map((sessionId: string) => ({ type: "session", server, sessionId }))),
       )
     },

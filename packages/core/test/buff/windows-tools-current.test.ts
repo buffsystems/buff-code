@@ -1,14 +1,17 @@
 // Набор для Windows (#1135) в выборе оболочки и окружении команд: модель — в bash, настройка главнее,
 // терминал человека — как был; без записанного состояния (не Windows) не меняется ничего.
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import path from "path"
 import { WindowsToolsCurrent } from "@opencode/core/buff/windows-tools/current"
 import { ShellSelect } from "@opencode/core/shell/select"
 
-afterEach(() => {
+const clean = () => {
   WindowsToolsCurrent.set(undefined)
   ShellSelect.resolve.reset()
-})
+}
+// Состояние одно на процесс: служба, поднятая другим файлом, могла записать своё (#1218).
+beforeEach(clean)
+afterEach(clean)
 
 describe("без состояния набора (не Windows, набор не вшит)", () => {
   test("ни bash, ни PATH не меняются", () => {

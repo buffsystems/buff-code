@@ -26,7 +26,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       )
       await page.addInitScript((projects) => {
         localStorage.setItem(
-          "opencode.global.dat:server",
+          "buff.global.dat:server",
           JSON.stringify({
             projects: { local: projects.map((project) => ({ worktree: project.canonical, expanded: true })) },
           }),

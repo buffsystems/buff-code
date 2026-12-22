@@ -17,7 +17,7 @@ import { Heap } from "./heap"
 import { CpuProfile } from "./cpu-profile"
 import { serviceFatalLine } from "./service-fatal"
 
-if (process.env.OPENCODE_SSH_ASKPASS_PORT) {
+if (process.env.BUFF_SSH_ASKPASS_PORT) {
   const { askpass } = await import("./ssh-askpass")
   process.exit(await Effect.runPromise(askpass.pipe(Effect.provide(NodeServices.layer))))
 }

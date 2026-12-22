@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { Context, Effect, Layer, Stream } from "effect"
 import type { Scope } from "effect"
-import { RefusalError, type DeviceRecord, type PairingView, type RelayConn, type Reply } from "@buff/mobile-protocol"
+import { filesBase, openParcels, RefusalError, type DeviceRecord, type PairingView, type RelayConn, type Reply } from "@buff/mobile-protocol"
 import { connect as natsConnect } from "nats.ws"
 import { Global } from "@opencode/util/global"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
@@ -17,9 +17,10 @@ import { ancestry } from "./mobile/ancestors.js"
 import { sentMessages } from "./mobile/delta.js"
 import { peerLog } from "./mobile/log.js"
 import { inLanguage, phoneRefusal } from "./mobile/refusal.js"
-import { mobileApi, type Call, type Fetch, type MobileApi, type Terminals } from "./mobile/api.js"
+import { mobileApi, type Call, type MobileApi, type Terminals } from "./mobile/api.js"
 import { machineOf } from "./mobile/api-machine.js"
 import { filesDoorOf } from "./mobile/files-door.js"
+import { parcelIo } from "./mobile/parcel-io.js"
 import { liveText } from "./mobile/live-text.js"
 import { lookupHome, type SignedIn } from "./mobile/home.js"
 import { CHATS_STREAM } from "./mobile/chat-row.js"
@@ -63,18 +64,6 @@ function loopback(url: string, password: string): Call {
     }
     if (!res.ok) throw new Error(`server ${res.status}`)
     return body
-  }
-}
-
-/** Сырые байты файла с сервера по петле — для `files.read`. */
-function loopbackBytes(url: string, password: string): Fetch {
-  const auth = basic(password)
-  return async (route, query) => {
-    const target = new URL(route, url)
-    for (const [k, v] of Object.entries(query)) target.searchParams.set(k, v)
-    const res = await fetch(target, { headers: { authorization: auth } })
-    if (!res.ok) throw new Error(`server ${res.status}`)
-    return { mime: res.headers.get("content-type") ?? "application/octet-stream", bytes: new Uint8Array(await res.arrayBuffer()) }
   }
 }
 
@@ -394,11 +383,22 @@ const make = Effect.gen(function* () {
           const host = gatewayHost()
           const call = loopback(server.url, server.password)
           loop = call
+          const machine = machineOf(process.env, Global.Path.home)
           api = mobileApi(call, watches, {
-            fetch: loopbackBytes(server.url, server.password),
-            machine: machineOf(process.env, Global.Path.home),
+            machine,
             // #1080: on a cloud machine the worker's files door is told by the environment.
             door: filesDoorOf(process.env),
+            // #1212: a paired computer passes parts of files through the gateway by its relay token.
+            ...(machine.cloud
+              ? {}
+              : {
+                  parcels: openParcels({
+                    base: filesBase(host),
+                    io: parcelIo(),
+                    token: () => agent?.token() ?? null,
+                    now: () => Date.now(),
+                  }),
+                }),
             writing: (messages) => live.apply(messages),
             // #1198: chats that follow a Claude Code dialog — watched here, continued there.
             claudeChats: { follows: claudeChats.follows, working: claudeChats.working },

@@ -1,6 +1,7 @@
 // Buff (#969): общее для групп команд мобильного API — файл `api.ts` вырос, новые команды лежат
 // по группам (`api-*.ts`), а то, что им нужно от соседей, приходит одним набором.
-import type { DeviceRecord } from "@buff/mobile-protocol"
+import type { DeviceRecord, Parcels } from "@buff/mobile-protocol"
+import type { BuffBackground } from "@opencode/schema/buff-background"
 import type { Call } from "./api.js"
 import path from "node:path"
 import type { FilesDoor } from "./files-door.js"
@@ -60,6 +61,20 @@ export interface Machine {
   tiers?: TierWords[]
 }
 
+/** Чат → его фоновые задачи (#1226); чат ждёт, а задачи не названы — список пуст. */
+export type BackgroundWork = ReadonlyMap<string, readonly BuffBackground.Task[]>
+
+/** Поля строки чата о фоновой работе: ждёт ли её (ход закончен) и сколько задач идёт. */
+export function heldOf(
+  work: BackgroundWork,
+  id: string,
+  running: boolean,
+): { background?: true; backgroundTasks?: number } {
+  const tasks = work.get(id)
+  if (!tasks) return {}
+  return { ...(running ? {} : { background: true }), ...(tasks.length ? { backgroundTasks: tasks.length } : {}) }
+}
+
 export interface Kit {
   call: Call
   machine: Machine
@@ -71,8 +86,12 @@ export interface Kit {
   directoryOf(session: string): Promise<string>
   /** Чаты в работе: ход ведёт движок или Claude Code ведёт диалог, за которым чат идёт (#1198). */
   working(): Promise<Set<string>>
+  /** Чаты, чья фоновая работа ещё идёт (#1215): ход может быть закончен, а чат продолжит сам. */
+  background(): Promise<BackgroundWork>
   /** Дверь файлов облачной машины (#1080): файлы мимо канала. Нет — файлы идут частями по каналу. */
   door?: FilesDoor
+  /** Посылки через файловый шлюз (#1212). Нет — файлы идут частями по каналу. */
+  parcels?: Parcels
   /** Загруженный частями файл (`attachment_upload`) — целиком и один раз; не догрузился — отказ. */
   takeUpload(id: string): { name: string; mime: string; bytes: Buffer }
   /**
@@ -80,6 +99,15 @@ export interface Kit {
    * на своём компьютере — дом машины.
    */
   looseChat(): Promise<{ id: string; canonical: string }>
+}
+
+/**
+ * Whether a path is the folder itself or lies in it — by the system's own separator (#1210): on
+ * Windows a path runs through `\\`, and a comparison by `/` finds nothing inside any folder.
+ */
+export function within(folder: string, whole: string, paths: Pick<typeof path, "relative" | "isAbsolute" | "sep"> = path) {
+  const relative = paths.relative(folder, whole)
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative))
 }
 
 /** Папка чатов вне проектов облачной машины (#1049): у каждого такого чата своя папка в ней. */

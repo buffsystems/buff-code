@@ -48,8 +48,16 @@ export function emit(event: Event) {
   listeners.forEach((listener) => listener(event))
 }
 
-/** Как остановить идущую задачу — по тому, под чем её знает Buff Code. */
-export const stoppers = new Map<string, Effect.Effect<void>>()
+/** Идущие задачи — по тому, под чем их знает Buff Code: чей это чат и как задачу остановить. */
+export const running = new Map<
+  string,
+  {
+    readonly parent: string
+    readonly stop: Effect.Effect<void>
+    /** Что это за задача (#1226) — у запущенной в фон; субагента, которого ждёт сам ход, в счёте нет. */
+    readonly background?: Info
+  }
+>()
 
 /** Фоновая команда Claude Code в списках Buff Code. */
 export const shellID = (task: string) => `cct_${task}`

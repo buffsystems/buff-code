@@ -31,7 +31,7 @@ export type AppProps = {
 /** The React window of Buff Code (#561): providers around the routed screens. */
 export function App(props: AppProps) {
   const [queries] = useState(() => new QueryClient())
-  const storage = props.core.platform.storage("opencode.global.dat")
+  const storage = props.core.platform.storage("buff.global.dat")
   return (
     <PlatformProvider value={props.core.platform}>
       <I18nProvider storage={storage} initial={props.language}>

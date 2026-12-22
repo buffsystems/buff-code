@@ -16,6 +16,8 @@ import { useFolded } from "../folded"
 import { runNote, useAutomations, type RunNote } from "./automations"
 import type { Row } from "./rows"
 import type { Runs } from "./runs"
+import { useBackgroundChats } from "./background-chats"
+import { rowState } from "./row-state"
 import { sessionStatus, STATE } from "./status"
 
 /** What the runs' rows need: what the automations' list says of them, and which are unfolded. */
@@ -34,9 +36,10 @@ export function useRunsView(server: Server): RunsView {
 
 function useRunState(server: Server, row: Row, current: boolean) {
   const autoApprove = useShellSettings((settings) => settings.autoApprove)
+  const background = useBackgroundChats(server).waits.has(row.id)
   return useServerData(
     server,
-    (state) => sessionStatus(state, state.session.info[row.id] ?? row.session, autoApprove, current),
+    (state) => sessionStatus(state, state.session.info[row.id] ?? row.session, autoApprove, current, background),
     shallowEqual,
   )
 }
@@ -55,6 +58,8 @@ export function RunsRow(props: {
   const navigate = useNavigate()
   const [newest] = props.group.runs
   const status = useRunState(props.server, newest!, newest?.id === props.current)
+  const { counts } = useBackgroundChats(props.server)
+  const held = props.group.runs.reduce((sum, run) => sum + (counts.get(run.id) ?? 0), 0)
   if (!newest) return null
   const state = status ? STATE[status.kind] : undefined
   return (
@@ -69,6 +74,7 @@ export function RunsRow(props: {
       {...(state ? { state } : {})}
       {...(state && state !== "done" && status ? { stateLabel: t(status.label) } : {})}
       time={changedWords(newest.updated, Date.now(), words)}
+      backgroundTasks={held}
       current={newest.id === props.current}
       open={props.view.open.has(props.group.id)}
       onOpenChange={() => props.view.toggle(props.group.id)}
@@ -103,14 +109,14 @@ export function RunsRow(props: {
 function RunLine(props: { row: Row; server: Server; current: boolean; onOpen: (session: SessionInfo) => void }) {
   const i18n = useI18n()
   const status = useRunState(props.server, props.row, props.current)
-  const state = status ? STATE[status.kind] : undefined
+  const held = useBackgroundChats(props.server).counts.get(props.row.id) ?? 0
   return (
     <ChatRow
       data-session={props.row.id}
       title={runWords(props.row.session.time.created, Date.now(), i18n.locale === "ru" ? "ru" : "en")}
       current={props.current}
-      {...(state ? { state } : {})}
-      {...(state && state !== "done" && status ? { stateLabel: i18n.buff.t(status.label) } : {})}
+      {...rowState(status, i18n.buff.t)}
+      backgroundTasks={held}
     >
       <button type="button" onClick={() => props.onOpen(props.row.session)} />
     </ChatRow>

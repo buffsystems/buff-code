@@ -1,6 +1,6 @@
 import { onCleanup } from "solid-js"
 
-const FOCUS_LOCK = "opencode:notification-focus"
+const FOCUS_LOCK = "buff:notification-focus"
 const MAX_CLAIMED = 500
 
 export function createNotificationCoordinator() {
@@ -50,7 +50,7 @@ export function createNotificationCoordinator() {
       await run()
     }
     if (!locks) return execute()
-    await locks.request(`opencode:notification:${key}`, execute)
+    await locks.request(`buff:notification:${key}`, execute)
   }
 
   return {
@@ -75,7 +75,7 @@ function claim(kind: "sound" | "system", eventID: string, claimed: Set<string>) 
 
   if (typeof localStorage !== "undefined") {
     try {
-      const storageKey = `opencode:notification-${kind}`
+      const storageKey = `buff:notification-${kind}`
       const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]")
       const events = Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
       if (events.includes(eventID)) {

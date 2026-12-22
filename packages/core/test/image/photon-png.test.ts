@@ -70,3 +70,22 @@ test("a picture our encoding would make heavier goes in as the person's own file
   const tight = await Effect.runPromise(normalize("photo.jpg", content, { ...limits, maxBase64Bytes: source.length - 1 }))
   expect(tight.content.length).toBeLessThan(source.length)
 }, 60_000)
+
+// #1218: телефон присылает JPEG чуть выше предела; его уменьшали и сжимали секунды ради файла,
+// который всё равно выбрасывали, — служба всё это время не отвечала никому.
+test("a phone's JPEG a little over the size goes in as it is, without the work", async () => {
+  const image = photon.PhotonImage.new_from_byteslice(drawing(1179, 2556))
+  const source = Buffer.from(image.get_bytes_jpeg(90)).toString("base64")
+  image.free()
+  const limits = { autoResize: true, maxWidth: 2_000, maxHeight: 2_000, maxBase64Bytes: 5 * 1024 * 1024 }
+  const normalize = await Effect.runPromise(Photon.make)
+  // Named PNG, as the phone names a screenshot: the bytes decide.
+  const content = { uri: "IMG_4754.png", content: source, encoding: "base64" as const, mime: "image/png" }
+  expect(await Effect.runPromise(normalize("IMG_4754.png", content, limits))).toEqual(content)
+  expect(Photon.keepsJpeg((2000 / 2556) ** 2)).toBe(true)
+  expect(Photon.keepsJpeg((2000 / 2868) ** 2)).toBe(true)
+  // A 12-megapixel photo may come out lighter: it is still made smaller.
+  expect(Photon.keepsJpeg((2000 / 4032) ** 2)).toBe(false)
+  expect(Photon.optimisingLoses(1_004_477, 417_015)).toBe(true)
+  expect(Photon.optimisingLoses(1_004_477, 900_000)).toBe(false)
+}, 60_000)

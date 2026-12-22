@@ -24,7 +24,7 @@ export function panesWindow(core: Core, notify: (title: string, description: str
   // Per server controller: a server that is created again gets new models on its own event bus.
   const files = new WeakMap<Server, Map<string, Files>>()
   const created: PanesWindow = {
-    layout: createPanesLayout(core.platform.storage("opencode.global.dat")),
+    layout: createPanesLayout(core.platform.storage("buff.global.dat")),
     files(server, directory, errors) {
       const models = files.get(server) ?? new Map<string, Files>()
       files.set(server, models)

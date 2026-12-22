@@ -56,7 +56,11 @@ export const Rpc = define({
     get: { input: portable(Schema.Undefined), output: portable(State) },
     change: { input: portable(Change), output: portable(State), errors: { invalid: portable(Schema.Struct({})) } },
   },
-  events: { changed: { schema: portable(Schema.Struct({})) } },
+  events: {
+    changed: { schema: portable(Schema.Struct({})) },
+    /** Чат убран в архив или возвращён из него (#1219). */
+    archived: { schema: portable(Schema.Struct({ sessionID: Schema.String })) },
+  },
 })
 
 // --- изменение ------------------------------------------------------------------------------
@@ -200,7 +204,7 @@ export function archive<Item extends Listed>(sessions: readonly Item[], marks: S
 
 // --- состояние ------------------------------------------------------------------------------
 
-export type StatusKind = "permission" | "question" | "running" | "failed" | "unread" | "stopped" | "done"
+export type StatusKind = "permission" | "question" | "running" | "failed" | "background" | "unread" | "stopped" | "done"
 
 /** Подписи — английские исходные строки; переводит их экран (#472). */
 const STATUS: Record<StatusKind, string> = {
@@ -208,6 +212,7 @@ const STATUS: Record<StatusKind, string> = {
   question: "Waiting for an answer",
   running: "Running",
   failed: "Error",
+  background: "Waiting for a background task",
   unread: "Unread",
   stopped: "Stopped",
   done: "Done",
@@ -219,14 +224,16 @@ export function status(input: {
   question?: boolean
   running?: boolean
   failed?: boolean
+  /** Ход закончен, а фоновая работа чата ещё идёт (#1215): он продолжит сам. */
+  background?: boolean
   unread?: boolean
   /** Последний ход прерван (#1031). */
   stopped?: boolean
   /** Последний ход завершён. */
   done?: boolean
 }): { kind: StatusKind; label: string } | undefined {
-  const kind = (["permission", "question", "running", "failed", "unread", "stopped", "done"] as const).find(
-    (key) => input[key],
-  )
+  const kind = (
+    ["permission", "question", "running", "failed", "background", "unread", "stopped", "done"] as const
+  ).find((key) => input[key])
   return kind ? { kind, label: STATUS[kind] } : undefined
 }

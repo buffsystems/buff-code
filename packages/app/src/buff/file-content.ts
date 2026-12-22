@@ -71,6 +71,8 @@ const TEXT_MIME = /^(text\/|application\/(json|xml|javascript|typescript|x-yaml|
 
 /** Как показать вложение по его типу (#459); неизвестный — никак, его открывают в приложении. */
 export function mediaKind(mime: string): MediaKind | undefined {
+  // #1208: окно HEIC не рисует — его показывают карточкой; модели движок отдаёт JPEG.
+  if (/^image\/hei[cf]/.test(mime)) return undefined
   if (mime === "image/svg+xml" || mime.startsWith("image/")) return "image"
   if (mime.startsWith("video/")) return "video"
   if (mime.startsWith("audio/")) return "audio"

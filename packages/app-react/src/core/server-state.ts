@@ -1,5 +1,5 @@
 // The persisted server list and per-server project lists (#584): the Solid app's "server" state
-// (opencode.global.dat:server), decoded with the same schema so both windows read and write it.
+// (buff.global.dat:server), decoded with the same schema so both windows read and write it.
 
 import { pathKey } from "@opencode/app/react-reuse/path-key"
 import { Persistence } from "@opencode/app/react-reuse/persistence-schema"

@@ -7,7 +7,7 @@ type SyncStorage = {
   ) => Awaited<ReturnType<PlatformStorage[Method]>>
 }
 
-const settings = () => localStorageNamespace("opencode.settings.dat")
+const settings = () => localStorageNamespace("buff.settings.dat")
 
 /** The browser host, ported from the Solid app's createWebPlatform. */
 export function createWebPlatform(version: string) {

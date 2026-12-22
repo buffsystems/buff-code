@@ -41,7 +41,9 @@ import type { SessionInfo } from "@opencode/client/promise"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { followDeletions } from "./deletions"
 import { sessionRows, unviewed, type Row } from "./rows"
-import { sessionStatus, STATE } from "./status"
+import { useBackgroundChats, useBackgroundChatsSync } from "./background-chats"
+import { rowState } from "./row-state"
+import { sessionStatus } from "./status"
 import { followUnknown } from "./live"
 import { ScheduledSection } from "./scheduled"
 import { foldRunSections, isRuns, type Entry } from "./runs"
@@ -87,6 +89,7 @@ function ServerSessionList(props: { server: Server; current?: string }) {
   const i18n = useI18n()
   const connected = useConnection(props.server).status === "connected"
   const marks = useSessionMarks(props.server)
+  useBackgroundChatsSync(props.server)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const index = useQuery({
     queryKey: ["home-sessions", props.server.key],
@@ -475,18 +478,20 @@ function SessionRow(props: {
   const change = useMarkChange(props.server)
   const autoApprove = useShellSettings((settings) => settings.autoApprove)
   const id = props.row.id
+  const held = useBackgroundChats(props.server)
+  const background = held.waits.has(id)
+  const tasks = props.archived ? 0 : (held.counts.get(id) ?? 0)
   const status = useServerData(
     props.server,
     (state) =>
       props.archived
         ? undefined
-        : sessionStatus(state, state.session.info[id] ?? props.row.session, autoApprove, props.current),
+        : sessionStatus(state, state.session.info[id] ?? props.row.session, autoApprove, props.current, background),
     shallowEqual,
   )
   // Buff (#640): a session started on a phone is marked with it.
   const phone = BuffMobile.phoneOrigin(props.row.session.metadata)
   const pinned = props.marks.pinned.includes(id)
-  const state = status ? STATE[status.kind] : undefined
   const group = props.marks.membership[id]
   const open = () => openSession(props.row.session)
   const rename = (title: string) =>
@@ -590,12 +595,10 @@ function SessionRow(props: {
           data-status={status?.kind}
           title={props.row.title}
           current={props.current}
-          {...(state ? { state } : {})}
-          {...(state && state !== "done" && status ? { stateLabel: i18n.buff.t(status.label) } : {})}
+          {...rowState(status, i18n.buff.t)}
           // Buff (#640): a chat started on a phone says so under its name.
-          {...(phone
-            ? { hint: i18n.buff.t("Started on the phone") + (phone.device ? ` · ${phone.device}` : "") }
-            : {})}
+          {...(phone ? { hint: i18n.buff.t("Started on the phone") + (phone.device ? ` · ${phone.device}` : "") } : {})}
+          backgroundTasks={tasks}
           time={changedWords(props.row.updated, Date.now(), i18n.locale === "ru" ? "ru" : "en")}
         >
           <button type="button" onClick={open} />

@@ -20,6 +20,40 @@ const model = Model.Ref.make({ id: Model.ID.make("model"), providerID: Provider.
 const build = Agent.defaultID
 
 describe("toLLMMessages", () => {
+  // #1205: a call that hung for an hour is named so — the model does not blindly repeat it.
+  test("an interrupted call tells the model how long it ran without a result", () => {
+    const message = (ms: number) =>
+      toLLMMessages(
+        [
+          SessionMessage.Assistant.make({
+            id: id("hung"),
+            type: "assistant",
+            agent: build,
+            model,
+            content: [
+              SessionMessage.AssistantTool.make({
+                type: "tool",
+                id: "hung",
+                name: "execute",
+                state: SessionMessage.ToolStateError.make({
+                  status: "error",
+                  input: { code: "x" },
+                  error: { type: "aborted", message: "Tool execution interrupted" },
+                }),
+                time: { created, ran: created, completed: DateTime.makeUnsafe(ms) },
+              }),
+            ],
+            time: { created, completed: created },
+          }),
+        ],
+        model,
+      )
+    expect(JSON.stringify(message(3_600_000))).toContain(
+      "Tool execution interrupted. It ran for 60 min and returned no result; the same call may hang again.",
+    )
+    expect(JSON.stringify(message(5_000))).toContain('"Tool execution interrupted"')
+  })
+
   test("background user shells enter model context only through their completion notification", () => {
     const shell = SessionMessage.Shell.make({
       id: id("background-shell"),

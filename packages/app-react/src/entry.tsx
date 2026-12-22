@@ -1,3 +1,4 @@
+import "@opencode/app/react-reuse/adopt-legacy"
 // Safari before 17.4 lacks Map.groupBy and Promise.withResolvers; the Solid web entry loads these too.
 import "@opencode/app/react-reuse/polyfills"
 import "./index.css"

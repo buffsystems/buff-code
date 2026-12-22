@@ -11,7 +11,7 @@ const request = Effect.fn("test.askpass.request")(function* (
   text: string,
   confirm = false,
 ) {
-  const socket = yield* NodeSocket.makeNet({ host: "127.0.0.1", port: Number(env.OPENCODE_SSH_ASKPASS_PORT) })
+  const socket = yield* NodeSocket.makeNet({ host: "127.0.0.1", port: Number(env.BUFF_SSH_ASKPASS_PORT) })
   const write = yield* socket.writer
   const result = { text: "" }
   yield* Effect.all(
@@ -21,7 +21,7 @@ const request = Effect.fn("test.askpass.request")(function* (
           result.text += text
         })
         .pipe(Effect.ignore),
-      write(JSON.stringify({ token: env.OPENCODE_SSH_ASKPASS_TOKEN, text, confirm }) + "\n").pipe(Effect.ignore),
+      write(JSON.stringify({ token: env.BUFF_SSH_ASKPASS_TOKEN, text, confirm }) + "\n").pipe(Effect.ignore),
     ],
     { concurrency: "unbounded" },
   )
@@ -61,7 +61,7 @@ it.live(
       prompt: () => Deferred.succeed(prompted, undefined).pipe(Effect.asVoid),
       clear: () => Effect.void,
     }).pipe(Scope.provide(scope))
-    expect(yield* request({ ...bridge.env, OPENCODE_SSH_ASKPASS_TOKEN: "incorrect" }, "Password:")).toBe("")
+    expect(yield* request({ ...bridge.env, BUFF_SSH_ASKPASS_TOKEN: "incorrect" }, "Password:")).toBe("")
     const reply = yield* request(bridge.env, "Trust fingerprint?", true).pipe(Effect.forkScoped)
     yield* Deferred.await(prompted)
     yield* Scope.close(scope, Exit.void)

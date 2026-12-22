@@ -5,17 +5,17 @@ import { pathKey } from "@opencode/app/react-reuse/path-key"
 import { base64Encode, checksum } from "@opencode/util/encode"
 import type { DocumentTarget } from "./document"
 
-const GLOBAL_STORAGE = "opencode.global.dat"
+const GLOBAL_STORAGE = "buff.global.dat"
 const separator = "\u0000"
 
 export function workspaceStorage(dir: string) {
   const head = (dir.slice(0, 12) || "workspace").replace(/[^a-zA-Z0-9._-]/g, "-")
-  return `opencode.workspace.${head}.${checksum(dir) ?? "0"}.dat`
+  return `buff.workspace.${head}.${checksum(dir) ?? "0"}.dat`
 }
 
 export function draftStorage(draftID: string) {
   const head = (draftID.slice(0, 12) || "draft").replace(/[^a-zA-Z0-9._-]/g, "-")
-  return `opencode.draft.${head}.${checksum(draftID) ?? "0"}.dat`
+  return `buff.draft.${head}.${checksum(draftID) ?? "0"}.dat`
 }
 
 function workspaceAliases(dir: string) {

@@ -5,6 +5,8 @@ import { TestClock } from "effect/testing"
 // work can complete between TestClock advances.
 const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 1)))
 
+const REAL_WAIT_MS = 4_000
+
 // One advance step: let pending real work finish, then fire due TestClock timers.
 const tick = Effect.gen(function* () {
   yield* settle
@@ -15,14 +17,17 @@ const tick = Effect.gen(function* () {
  * Drives every pending TestClock timer to completion: stream debounces register
  * their sleeps from separate fiber hops that a single adjust can miss, so the
  * loop alternates real-macrotask settles with adjusts until the condition
- * holds. Extra adjusts are harmless when nothing is pending.
+ * holds. Extra adjusts are harmless when nothing is pending. The real work
+ * between them is waited for by real time: on a loaded machine a hundred steps
+ * pass before a file is read (#1218).
  */
 export const advance = Effect.fnUntraced(function* (condition: () => boolean) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  const until = performance.now() + REAL_WAIT_MS
+  for (let attempt = 0; attempt < 100 || performance.now() < until; attempt++) {
     if (condition()) return
     yield* tick
   }
-  return yield* Effect.die(new Error("condition never became true after 100 advances"))
+  return yield* Effect.die(new Error(`condition never became true in ${REAL_WAIT_MS} ms of advances`))
 })
 
 /**

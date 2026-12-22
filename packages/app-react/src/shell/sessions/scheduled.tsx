@@ -59,6 +59,7 @@ const STATE: Record<BuffSessionMarks.StatusKind, ChatState> = {
   permission: "waiting",
   question: "waiting",
   failed: "error",
+  background: "done",
   unread: "unread",
   stopped: "done",
   done: "done",

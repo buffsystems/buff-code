@@ -72,7 +72,7 @@ test("keeps review visibility per tab and the pane mounted across tab switches",
     .poll(() =>
       page.evaluate(
         ({ key }) => {
-          const panes = JSON.parse(localStorage.getItem("opencode.window.browser.dat:tabs.panes") ?? "{}")
+          const panes = JSON.parse(localStorage.getItem("buff.window.browser.dat:tabs.panes") ?? "{}")
           return panes[key]?.review
         },
         { key: `${server}\n${sessionHref(sessionA)}` },
@@ -139,18 +139,18 @@ async function setup(page: Page) {
   await page.addInitScript(
     ({ directory, server, sessions, panes }) => {
       localStorage.setItem(
-        "opencode.global.dat:server",
+        "buff.global.dat:server",
         JSON.stringify({
           projects: { local: [{ worktree: directory, expanded: true }] },
           lastProject: { local: directory },
         }),
       )
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify(sessions.map((sessionId: string) => ({ type: "session", server, sessionId }))),
       )
-      if (!localStorage.getItem("opencode.window.browser.dat:tabs.panes")) {
-        localStorage.setItem("opencode.window.browser.dat:tabs.panes", JSON.stringify(panes))
+      if (!localStorage.getItem("buff.window.browser.dat:tabs.panes")) {
+        localStorage.setItem("buff.window.browser.dat:tabs.panes", JSON.stringify(panes))
       }
     },
     {

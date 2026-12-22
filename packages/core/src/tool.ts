@@ -10,6 +10,7 @@ import type { Agent } from "./agent.js"
 import { CodeModeCatalog } from "./codemode/catalog.js"
 import { CodeModeTool } from "./codemode/tool.js"
 import { Image } from "./image.js"
+import { Mime } from "./mime.js"
 import { Permission } from "./permission.js"
 import { PluginHooks } from "./plugin/hooks.js"
 import { SessionMessage } from "./session/message.js"
@@ -85,7 +86,10 @@ const layer = Layer.effect(
             uri: `data:${result.mime};base64,${result.content}`,
             mime: result.mime,
           })),
-          Effect.catchTag("Image.ResizerUnavailableError", () => Effect.succeed(item)),
+          // Buff (#1208): a HEIC no model reads as it is; without the decoder it is left out.
+          Effect.catchTag("Image.ResizerUnavailableError", () =>
+            Effect.succeed(item.mime === Mime.HEIC ? ("decode" as const) : item),
+          ),
           Effect.catchTag("Image.DecodeError", () => Effect.succeed("decode" as const)),
           Effect.catchTag("Image.SizeError", () => Effect.succeed("size" as const)),
         )

@@ -26,7 +26,8 @@ export function registerStorageSnapshotHandler() {
 
 // Nothing has been written in this process yet, so every namespace is at revision 0, as the
 // storage layer would report before its first update. Legacy electron-store files still waiting
-// to be imported would make the database stale for this launch, so the renderer asks the layer then.
+// to be imported, or rows a migration has yet to rename (#1178), would make the answer stale for this
+// launch, so the renderer asks the layer then.
 function readFromDisk(names: ReadonlyArray<string>): StorageSnapshot {
   const userData = app.getPath("userData")
   const file = path.join(userData, "drafts.sqlite")
@@ -35,6 +36,7 @@ function readFromDisk(names: ReadonlyArray<string>): StorageSnapshot {
   try {
     const db = new DatabaseSync(file)
     try {
+      if (db.prepare("SELECT 1 FROM state WHERE name GLOB 'opencode.*' LIMIT 1").get()) return {}
       const rows = db.prepare("SELECT key, value FROM state WHERE name = ?")
       return Object.fromEntries(
         names.map((name) => [

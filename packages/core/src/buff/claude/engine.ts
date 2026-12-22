@@ -261,10 +261,11 @@ export const layer = Layer.effect(
       }
       channel.tasks.set(item.task_id, task)
       if (agent) children.set(info.publicID, task)
-      ClaudeTasks.stoppers.set(
-        info.publicID,
-        Effect.suspend(() => control(channel, { subtype: "stop_task", task_id: item.task_id })),
-      )
+      ClaudeTasks.running.set(info.publicID, {
+        parent: channel.owner,
+        ...(item.is_backgrounded ? { background: info } : {}),
+        stop: Effect.suspend(() => control(channel, { subtype: "stop_task", task_id: item.task_id })),
+      })
       // Карточка вызова, запустившего задачу, — в «Фоновую работу», пока о завершении не сказано.
       if (task.toolUse)
         channel.launched.set(task.toolUse, {
@@ -278,7 +279,7 @@ export const layer = Layer.effect(
       if (task.ended) return
       task.ended = true
       task.channel.tasks.delete(task.info.id)
-      ClaudeTasks.stoppers.delete(task.info.publicID)
+      ClaudeTasks.running.delete(task.info.publicID)
       yield* Queue.offer(task.lines, { type: "end" })
       ClaudeTasks.emit({ type: "finished", parent: task.channel.owner, task: task.info, status, summary })
     })

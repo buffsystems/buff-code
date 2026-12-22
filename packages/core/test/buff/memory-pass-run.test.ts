@@ -82,6 +82,15 @@ const world = async (over: Partial<BuffMemoryPassRun.Deps> = {}) => {
     interrupt: (child) => Effect.sync(() => void interrupted.push(child)),
     ...over,
   }
+  /** Проход стоит до `until`; ответ — событие «проход начался». */
+  const held = (until: Deferred.Deferred<void>) => {
+    const begun = Deferred.makeUnsafe<void>()
+    work.run = async () => {
+      await Effect.runPromise(Deferred.succeed(begun, undefined))
+      await Effect.runPromise(Deferred.await(until))
+    }
+    return begun
+  }
   const passes = () => launched.filter((item) => item.role !== "gate")
   return {
     dir,
@@ -94,6 +103,7 @@ const world = async (over: Partial<BuffMemoryPassRun.Deps> = {}) => {
     interrupted,
     state,
     work,
+    held,
     deps,
     tidied,
     run: BuffMemoryPassRun.make(deps),
@@ -225,11 +235,11 @@ test("a turn with no new words of the user — the model went on by itself — a
 test("one pass per chat at a time; a cancelled pass interrupts its run, is recorded and leaves the cursor", async () => {
   const w = await world()
   const gate = Deferred.makeUnsafe<void>()
-  w.work.run = () => Effect.runPromise(Deferred.await(gate))
+  const begun = w.held(gate)
   await Effect.runPromise(
     Effect.gen(function* () {
       const first = yield* Effect.forkChild(w.run.afterTurn("ses_a"))
-      yield* Effect.sleep("20 millis")
+      yield* Deferred.await(begun)
       expect(yield* w.run.afterTurn("ses_a")).toEqual({ ran: false, why: "already-running" })
       expect(w.run.running()).toEqual(["ses_a"])
       expect(yield* w.run.cancel("ses_a")).toBe(true)
@@ -248,11 +258,11 @@ test("one pass per chat at a time; a cancelled pass interrupts its run, is recor
 test("a pass cut short by the engine stopping stays owed to its chat and runs once after the start, never twice", async () => {
   const w = await world()
   const never = Deferred.makeUnsafe<void>()
-  w.work.run = () => Effect.runPromise(Deferred.await(never))
+  const begun = w.held(never)
   await Effect.runPromise(
     Effect.gen(function* () {
       const first = yield* Effect.forkChild(w.run.afterTurn("ses_a"))
-      yield* Effect.sleep("20 millis")
+      yield* Deferred.await(begun)
       // Движок останавливается: волокно прохода прервано.
       yield* Fiber.interrupt(first)
     }),

@@ -310,8 +310,8 @@ function pendingPermission(id: string, sessionID: string): MockPermission {
 async function configureServers(page: Page, tabs: { type: "session"; server: string; sessionId: string }[] = []) {
   await page.addInitScript(
     ({ serverB, tabs }) => {
-      localStorage.setItem("opencode.global.dat:server", JSON.stringify({ list: [serverB] }))
-      localStorage.setItem("opencode.window.browser.dat:tabs", JSON.stringify(tabs))
+      localStorage.setItem("buff.global.dat:server", JSON.stringify({ list: [serverB] }))
+      localStorage.setItem("buff.window.browser.dat:tabs", JSON.stringify(tabs))
     },
     { serverB, tabs },
   )

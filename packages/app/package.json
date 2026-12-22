@@ -76,6 +76,7 @@
     "./react-reuse/composer-dom": "./src/composer/editor/dom.ts",
     "./react-reuse/composer-placeholder": "./src/composer/placeholder.ts",
     "./react-reuse/composer-types": "./src/composer/types.ts",
+    "./react-reuse/adopt-legacy": "./src/runtime/persistence/adopt-legacy.ts",
     "./react-reuse/drafts": "./src/runtime/persistence/drafts.ts",
     "./react-reuse/attachment-prompt": "./src/buff/attachment-prompt.ts",
     "./react-reuse/configured-lsp": "./src/session/summary/configured-lsp.ts",

@@ -19,6 +19,8 @@ for t in "${EXPECTED_TARGETS[@]}"; do
   if [ "${t#cli-darwin}" = "$t" ] && [ ! -f "$git" ]; then echo "НЕТ встроенного git: $t → $git"; fail=1; continue; fi
   dcp="$(dirname "$bin")/buff-plugins/dcp"
   if [ ! -f "$dcp/server.js" ] || [ ! -f "$dcp/tiktoken_bg.wasm" ] || [ ! -f "$dcp/LICENSE" ]; then echo "НЕТ плагина обрезки контекста: $t → $dcp"; fail=1; continue; fi
+  licenses="$(dirname "$bin")/buff-plugins/licenses/libheif"
+  if [ ! -f "$licenses/LICENSE" ] || [ ! -f "$licenses/NOTICE.md" ]; then echo "НЕТ лицензии вшитого декодера HEIC: $t → $licenses"; fail=1; continue; fi
   # Каталог машины сборки, вписанный в код плагина: на машине человека его нет, и плагин не грузится (#1127).
   if grep -q 'var __dirname = "' "$dcp/server.js"; then echo "В плагине обрезки контекста остался каталог машины сборки: $t"; fail=1; continue; fi
   printf '%-28s %10s байт  %s\n' "$t" "$(stat -c%s "$bin")" "$(sha256sum "$bin" | cut -c1-16)"

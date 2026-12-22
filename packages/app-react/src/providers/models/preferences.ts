@@ -1,6 +1,6 @@
 // The window's model preferences (#584): which models are shown or hidden, the recently used ones
 // and the remembered variant per model — the Solid window's global "model" store
-// (opencode.global.dat:model), shared by both windows. Settings, the model dialogs and the
+// (buff.global.dat:model), shared by both windows. Settings, the model dialogs and the
 // composer's picker read one store per window.
 
 import { Persistence } from "@opencode/app/react-reuse/persistence-schema"
@@ -21,7 +21,7 @@ const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Persistence.with
 
 export function createModelPreferences(storage: (name: string) => PlatformStorage, now: () => number = Date.now) {
   const cell = createPersisted<ModelState>({
-    storage: storage("opencode.global.dat"),
+    storage: storage("buff.global.dat"),
     key: "model",
     decode: (raw) => Option.getOrUndefined(decode(raw)),
     initial,

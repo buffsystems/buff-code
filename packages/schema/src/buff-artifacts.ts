@@ -87,7 +87,7 @@ export function found(message: { readonly content?: readonly Part[] }): Found[] 
 export const idOf = (messageID: string, item: Found) =>
   `${messageID}:${item.part}${item.n === undefined ? "" : `:${item.n}`}`
 
-/** Лежит ли папка `directory` в одной из `roots` (или это она сама). */
+/** Лежит ли папка `directory` в одной из `roots` (или это она сама); у пути Windows разделитель свой (#1210). */
 export function under(directory: string | undefined, roots: readonly string[]): boolean {
-  return roots.some((root) => directory === root || (directory ?? "").startsWith(`${root}/`))
+  return roots.some((root) => directory === root || (directory ?? "").startsWith(root + (root.includes("\\") ? "\\" : "/")))
 }

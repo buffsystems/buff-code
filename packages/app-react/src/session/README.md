@@ -53,7 +53,7 @@ A slot component takes **no props**. Everything it needs comes from hooks:
 sessionWidth }` (sessionWidth is the chat panel's width, as in Solid) with `openReview /
 closeReview / toggleReview / openTerminal / closeTerminal / toggleTerminal / resizeTerminal /
 resizeSession`. It is the tab's panes, kept by the shell's tab store under the Solid window's
-  `opencode.window.<id>.dat:tabs.panes` (by tab key; a subagent shows in its root's tab), so each
+  `buff.window.<id>.dat:tabs.panes` (by tab key; a subagent shows in its root's tab), so each
   tab comes back as it was left. A change reaches the panes as a transition, after the frame has
   moved; the frame itself reads `useSessionViewNow()`.
 - `useSessionRegions()` (`src/session/regions.tsx`) — how the layout shows the panes: `review`

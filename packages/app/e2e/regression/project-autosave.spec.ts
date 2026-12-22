@@ -50,7 +50,7 @@ for (const field of [
     await page.addInitScript(
       ({ directory, server }) => {
         localStorage.setItem(
-          "opencode.global.dat:server",
+          "buff.global.dat:server",
           JSON.stringify({
             list: [{ type: "http", http: { url: server } }],
             projects: {

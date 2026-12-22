@@ -126,11 +126,15 @@ const materializeAttachment = Effect.fn("SessionPrompt.materializeAttachment")(f
     data: normalized.data,
     mime: normalized.mime,
     source: resolved.source,
-    name: input.name ?? resolved.name,
+    name: nameAs(input.name ?? resolved.name, mime, normalized.mime, resolved.source.type),
     description: input.description,
     mention: input.mention,
   })
 })
+
+/** Buff (#1208): an attached photo that became a JPEG is named one; a file named by its path keeps its name. */
+const nameAs = (name: string | undefined, from: string, to: string, source: "inline" | "uri") =>
+  from === Mime.HEIC && to === "image/jpeg" && source === "inline" ? name?.replace(/\.hei[cf]s?$/i, ".jpg") : name
 
 const normalizeImageAttachment = Effect.fn("SessionPrompt.normalizeImageAttachment")(function* (
   input: PromptInput.FileAttachment,
@@ -142,6 +146,11 @@ const normalizeImageAttachment = Effect.fn("SessionPrompt.normalizeImageAttachme
   const label = attachmentLabel(input)
   const content = { uri: label, content: data, encoding: "base64" as const, mime }
   const normalized = yield* image.normalize(label, content).pipe(
+    // Buff (#1208): a HEIC that cannot be decoded reaches the model as a saved file, by its path.
+    Effect.catchIf(
+      (error) => mime === Mime.HEIC && error._tag !== "Image.SizeError",
+      () => Effect.succeed({ ...content, mime: "application/octet-stream" }),
+    ),
     Effect.catchTag("Image.ResizerUnavailableError", () => Effect.succeed(content)),
     Effect.mapError((error) => new AttachmentError({ uri: label, message: error.message })),
   )

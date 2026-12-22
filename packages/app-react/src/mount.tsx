@@ -37,7 +37,7 @@ export function mountApp(root: HTMLElement, options: MountOptions) {
     : undefined
   const stopTheme = options.onThemeApplied ? watchAppliedTheme(options.onThemeApplied) : undefined
   const stopScheme = followColorScheme(document.documentElement)
-  void preloadLanguage(options.platform.storage("opencode.global.dat")).then((language) =>
+  void preloadLanguage(options.platform.storage("buff.global.dat")).then((language) =>
     app.render(
       <StrictMode>
         <App core={core} history={history} language={language} />

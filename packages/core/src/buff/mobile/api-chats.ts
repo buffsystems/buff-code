@@ -4,7 +4,7 @@ import { BuffExport } from "@opencode/schema/buff-export"
 import { BuffI18n } from "@opencode/schema/buff-i18n"
 import { BuffSearch } from "@opencode/schema/buff-search"
 import { BuffLocale } from "../locale.js"
-import { chatsRoot, data, rpc, str, type Kit, type Ops } from "./api-kit.js"
+import { chatsRoot, data, rpc, str, within, type Kit, type Ops } from "./api-kit.js"
 import { phoneRefusal } from "./refusal.js"
 
 /** Переводчик на язык команды (`args.lang`); без языка — язык машины. */
@@ -26,7 +26,7 @@ export function projectOfDirectory(
   if (chats && directory.startsWith(`${chats}/`)) return null
   // Самый глубокий проект, внутри которого лежит каталог: чат мог начаться в его подпапке.
   const inside = projects
-    .filter((p) => p.id !== home.project && (directory === p.canonical || directory.startsWith(`${p.canonical}/`)))
+    .filter((p) => p.id !== home.project && within(p.canonical, directory))
     .toSorted((a, b) => b.canonical.length - a.canonical.length)[0]
   return inside?.id ?? null
 }

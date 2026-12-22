@@ -76,7 +76,11 @@ const locations = makeGlobalNode({
             }),
             Layer.mock(Image.Service, {
               normalize: (_resource, content) =>
-                Effect.succeed(content.content.length > 5 * 1024 * 1024 ? { ...content, content: "AA==" } : content),
+                content.mime === "image/heic"
+                  ? content.content.length > 100
+                    ? Effect.succeed({ ...content, content: "/9j/", mime: "image/jpeg" })
+                    : Effect.fail(new Image.DecodeError({ resource: _resource }))
+                  : Effect.succeed(content.content.length > 5 * 1024 * 1024 ? { ...content, content: "AA==" } : content),
             }),
             Layer.mock(Snapshot.Service, {
               capture: () => Effect.undefined,
@@ -456,6 +460,29 @@ describe("Session.prompt", () => {
           mime: "image/png",
           source: { type: "inline" },
         },
+      ])
+    }),
+  )
+
+  // #1208: the photo itself is converted by Image; here — what the message keeps of it.
+  it.effect("keeps an attached HEIC as a JPEG, an undecodable one as a plain file", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* Session.Service
+      const heic = (size: number) =>
+        Buffer.concat([Buffer.from("\0\0\0\x18ftypheic\0\0\0\0mif1heic", "latin1"), Buffer.alloc(size)]).toString("base64")
+      const message = yield* session.prompt({
+        sessionID,
+        text: "Look",
+        files: [
+          { uri: `data:application/octet-stream;base64,${heic(200)}`, name: "IMG_1.HEIC" },
+          { uri: `data:image/heic;base64,${heic(10)}`, name: "IMG_2.HEIC" },
+        ],
+        resume: false,
+      })
+      expect(message.payload.files).toEqual([
+        { data: "/9j/", mime: "image/jpeg", source: { type: "inline" }, name: "IMG_1.jpg" },
+        { data: heic(10), mime: "application/octet-stream", source: { type: "inline" }, name: "IMG_2.HEIC" },
       ])
     }),
   )

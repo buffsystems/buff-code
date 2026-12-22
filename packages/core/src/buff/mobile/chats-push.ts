@@ -13,6 +13,10 @@ const CHANGES_ROW = new Set([
   "session.deleted",
   "session.agent.selected",
   "session.inbox.delivered",
+  // Остановленная человеком фоновая работа хода не начинает — только ложится отметкой (#1215).
+  "session.inbox.enqueued",
+  // #1226: фоновая задача началась или кончилась посреди хода.
+  "rpc.buff.background.changed",
   "session.execution.started",
   "session.execution.succeeded",
   "session.execution.failed",
@@ -22,6 +26,8 @@ const CHANGES_ROW = new Set([
   "form.created",
   "form.replied",
   "form.cancelled",
+  // #1219: чат убрали в архив или вернули — в окне, консоли или на другом телефоне.
+  "rpc.buff.session-marks.archived",
 ])
 
 /** Чат мог прийти в проект, которого телефон ещё не знает: строка несёт и проект. */

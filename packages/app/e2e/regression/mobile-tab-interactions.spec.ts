@@ -15,11 +15,11 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(
     ({ directory, server, sessions }) => {
       localStorage.setItem(
-        "opencode.global.dat:server",
+        "buff.global.dat:server",
         JSON.stringify({ projects: { local: [{ worktree: directory, expanded: true }] } }),
       )
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify(sessions.map((session) => ({ type: "session", server, sessionId: session.id }))),
       )
     },

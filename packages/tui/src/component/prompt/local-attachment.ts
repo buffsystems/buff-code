@@ -61,6 +61,8 @@ export async function resolvePastedAttachments(text: string, platform: string) {
 const mimeTypes: Record<string, string> = {
   ".avif": "image/avif",
   ".gif": "image/gif",
+  ".heic": "image/heic",
+  ".heif": "image/heic",
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
   ".pdf": "application/pdf",

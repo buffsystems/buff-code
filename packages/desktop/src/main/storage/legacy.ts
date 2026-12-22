@@ -11,7 +11,7 @@ const decode = Schema.decodeUnknownOption(Entries)
 type Candidate = { name: string; path: string; modified: number; entries: Record<string, unknown> }
 
 // Before the state table existed, every namespace the renderer persisted was an electron-store
-// JSON file in userData. Copy them into SQLite once and remove them; this is the only place the
+// JSON file in userData, named by upstream. Copy them into SQLite once, under Buff's names (#1178), and remove them; this is the only place the
 // storage layer touches the filesystem, and it runs before the first renderer request.
 export const importLegacyStores = Effect.fn("DesktopStorage.importLegacyStores")(function* (
   db: Database,
@@ -56,7 +56,7 @@ export const importLegacyStores = Effect.fn("DesktopStorage.importLegacyStores")
     .filter((file) => !isDraft(file.name) || kept.has(file.name))
     .flatMap((file) =>
       Object.entries(file.entries).map(([key, value]) => ({
-        name: file.name,
+        name: file.name.replace(/^opencode\./, "buff."),
         key,
         value: typeof value === "string" ? value : JSON.stringify(value),
         updated_at: file.modified,

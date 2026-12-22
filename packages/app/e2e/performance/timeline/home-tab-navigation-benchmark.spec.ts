@@ -53,7 +53,7 @@ benchmark.describe("performance: home and tab navigation", () => {
     await installStressSessionTabs(page, { sessionIDs: [fixture.targetID] })
     await page.addInitScript(
       (tabKey) =>
-        localStorage.setItem("opencode.window.browser.dat:tabs.panes", JSON.stringify({ [tabKey]: { review: true } })),
+        localStorage.setItem("buff.window.browser.dat:tabs.panes", JSON.stringify({ [tabKey]: { review: true } })),
       `${stressServer()}\n${stressSessionHref(fixture.targetID)}`,
     )
     await page.goto("/")

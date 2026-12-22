@@ -72,6 +72,8 @@ describe("machine.info", () => {
       projectsRoot: `${HOME}/projects`,
       limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 },
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      // #1218: a new chat goes by the client's name, so its command may be repeated.
+      namedChats: true,
     })
   })
 
@@ -307,6 +309,37 @@ describe("chats.list", () => {
     const api = mobileApi(server().call, undefined, { machine })
     const got = (await api.run(record, "chats.list", { archived: true })) as unknown as { chats: { id: string }[] }
     expect(got.chats.map((c) => c.id)).toEqual(["s4", "s6"])
+  })
+
+  // #1219: the archived are spread over all the chats — a page of the engine without them is not the end.
+  test("the archive is read past the pages that hold none of it", async () => {
+    const pages: Record<string, unknown> = {
+      "": { data: [sessions[0]], cursor: { next: "p2" } },
+      p2: { data: [sessions[1]], cursor: { next: "p3" } },
+      p3: { data: [sessions[5]], cursor: { next: "p4" } },
+      p4: { data: [], cursor: {} },
+    }
+    const { call } = server()
+    const api = mobileApi(
+      async (method, route, options) =>
+        route === "/api/session" ? pages[String(options?.query?.cursor ?? "")] : call(method, route, options),
+      undefined,
+      { machine },
+    )
+    const got = (await api.run(record, "chats.list", { archived: true })) as unknown as { chats: { id: string }[] }
+    expect(got.chats.map((c) => c.id)).toEqual(["s6"])
+    expect(got).not.toHaveProperty("cursor")
+  })
+
+  // #1219: what the window put away leaves the project's own list and its count too.
+  test("sessions.list and the project's count leave out the archived and the side talks", async () => {
+    const api = mobileApi(server().call, undefined, { machine: { ...machine, cloud: false } })
+    const got = (await api.run(record, "sessions.list", { project: "home" })) as unknown as { sessions: { id: string }[] }
+    expect(got.sessions.map((s) => s.id)).toEqual(["s1"])
+    const { projects } = (await api.run(record, "projects.list", {})) as unknown as {
+      projects: { id: string; sessions: number }[]
+    }
+    expect(projects.find((p) => p.id === "home")?.sessions).toBe(1)
   })
 
   test("the next page goes by the cursor", async () => {

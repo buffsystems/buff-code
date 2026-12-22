@@ -2,7 +2,8 @@
   // Buff (#471): тема одна — Buff (id «oc-2»); цвета рамки — BUFF_FRAME из ui/src/theme/buff.ts.
   var themeId = "oc-2"
 
-  var scheme = localStorage.getItem("opencode-color-scheme") || "system"
+  // Buff (#1178): the first start after an update still finds the choice under its previous name.
+  var scheme = localStorage.getItem("buff-color-scheme") || localStorage.getItem("opencode-color-scheme") || "system"
   var isDark = scheme === "dark" || (scheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
   var mode = isDark ? "dark" : "light"
   var frame = isDark ? "#12151c" : "#f1f5f9"

@@ -1,5 +1,6 @@
 // @refresh reload
 
+import "@opencode/app/react-reuse/adopt-legacy"
 import "./diagnostics"
 import "./styles.css"
 import { render } from "solid-js/web"

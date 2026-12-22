@@ -29,7 +29,7 @@ describe("theme preload", () => {
   })
 
   test("restores explicit dark mode on a light system", () => {
-    localStorage.setItem("opencode-color-scheme", "dark")
+    localStorage.setItem("buff-color-scheme", "dark")
     run()
 
     expect(document.documentElement.dataset.colorScheme).toBe("dark")
@@ -38,7 +38,7 @@ describe("theme preload", () => {
 
   test("restores explicit light mode on a dark system", () => {
     setSystemDark(true)
-    localStorage.setItem("opencode-color-scheme", "light")
+    localStorage.setItem("buff-color-scheme", "light")
     run()
 
     expect(document.documentElement.dataset.colorScheme).toBe("light")
@@ -47,7 +47,7 @@ describe("theme preload", () => {
 
   test("resolves persisted system mode before paint", () => {
     setSystemDark(true)
-    localStorage.setItem("opencode-color-scheme", "system")
+    localStorage.setItem("buff-color-scheme", "system")
     run()
 
     expect(document.documentElement.dataset.colorScheme).toBe("dark")
@@ -56,9 +56,9 @@ describe("theme preload", () => {
 
   // Buff (#471): тема одна — сохранённые темы апстрима и их кэш больше не применяются.
   test("ignores a persisted upstream theme and its cached css", () => {
-    localStorage.setItem("opencode-theme-id", "nightowl")
-    localStorage.setItem("opencode-color-scheme", "dark")
-    localStorage.setItem("opencode-theme-css-dark", "--background-base:#010203;")
+    localStorage.setItem("buff-theme-id", "nightowl")
+    localStorage.setItem("buff-color-scheme", "dark")
+    localStorage.setItem("buff-theme-css-dark", "--background-base:#010203;")
     run()
 
     expect(document.documentElement.dataset.theme).toBe("oc-2")
@@ -68,7 +68,7 @@ describe("theme preload", () => {
 
   test("paints the theme-color meta with the Buff frame", () => {
     document.head.innerHTML = '<meta name="theme-color" content="">'
-    localStorage.setItem("opencode-color-scheme", "dark")
+    localStorage.setItem("buff-color-scheme", "dark")
     run()
 
     expect(document.querySelector("meta[name='theme-color']")?.getAttribute("content")).toBe(BUFF_FRAME.dark)

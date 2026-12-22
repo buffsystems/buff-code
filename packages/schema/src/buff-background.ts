@@ -13,6 +13,24 @@ import { BuffI18n } from "./buff-i18n.js"
 
 const portable = Schema.toStandardSchemaV1
 
+/** Идущая фоновая задача (#1226): команда или агент, чей это чат и с какого времени (мс). */
+export const Task = Schema.Struct({
+  id: Schema.String,
+  sessionID: Schema.String,
+  kind: Schema.Literals(["command", "agent"]),
+  title: Schema.String,
+  started: Schema.optionalKey(Schema.Number),
+})
+export type Task = typeof Task.Type
+
+/** Сколько фоновых задач у каждого чата. */
+export function counts(tasks: readonly Task[]): Map<string, number> {
+  return tasks.reduce(
+    (all, { sessionID }) => all.set(sessionID, (all.get(sessionID) ?? 0) + 1),
+    new Map<string, number>(),
+  )
+}
+
 export const Rpc = define({
   id: "buff.background",
   methods: {
@@ -21,9 +39,27 @@ export const Rpc = define({
       input: portable(Schema.Struct({ id: Schema.String })),
       output: portable(Schema.Struct({ stopped: Schema.Boolean })),
     },
+    /** Чаты, чья фоновая работа ещё идёт (#1215): когда она кончится, такой чат продолжит сам. */
+    waiting: {
+      input: portable(Schema.Undefined),
+      output: portable(
+        // `tasks` — с #1226: служба старше его не говорит.
+        Schema.Struct({ sessions: Schema.Array(Schema.String), tasks: Schema.optionalKey(Schema.Array(Task)) }),
+      ),
+    },
   },
-  events: {},
+  /** Фоновая работа чата началась, кончилась или остановлена — событий хода при этом может не быть. */
+  events: { changed: { schema: portable(Schema.Struct({ sessionID: Schema.optionalKey(Schema.String) })) } },
 })
+
+/** События, после которых `waiting` может ответить иначе: фоновая работа начинается в ходе, а конец её будит чат. */
+export const WAITING_CHANGES = [
+  "rpc.buff.background.changed",
+  "session.execution.started",
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+] as const
 
 /** Отменённую фоновую работу отменяет только человек (или её сессию останавливают нарочно). */
 export function afterStop(status: string, text: string): { readonly resume?: false; readonly text: string } {

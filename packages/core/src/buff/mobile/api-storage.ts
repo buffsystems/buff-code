@@ -12,8 +12,9 @@ import type { BuffArtifacts } from "@opencode/schema/buff-artifacts"
 import { BuffSendFile } from "@opencode/schema/buff-send-file"
 import { Effect } from "effect"
 import * as Photon from "../../image/photon.js"
-import { isProjectOf, rpc, str, type Kit, type MachineLimits, type Ops } from "./api-kit.js"
+import { isProjectOf, rpc, str, within, type Kit, type MachineLimits, type Ops } from "./api-kit.js"
 import { projectOfDirectory } from "./api-chats.js"
+import { cutFile, inline, type IsText } from "./file-parts.js"
 import { FILE_ID, tokenOf, type FilesDoor } from "./files-door.js"
 import { phoneRefusal } from "./refusal.js"
 
@@ -21,7 +22,7 @@ import { phoneRefusal } from "./refusal.js"
 export function insideHome(home: string, given: string): string | undefined {
   if (given.includes("\0")) return undefined
   const whole = path.resolve(home, given.startsWith("/") ? given : `./${given}`)
-  return whole === home || whole.startsWith(`${home}/`) ? whole : undefined
+  return within(home, whole) ? whole : undefined
 }
 
 /** Меняется ли путь отсюда: всё, кроме самого дома. */
@@ -39,35 +40,16 @@ export function listed(home: string, folder: string, name: string, hidden: boole
   return hidden && folder !== home
 }
 
-/** Часть файла для клиента — как у `files.read`: текст текстом, остальное base64; `next` — откуда дальше. */
+/** Часть файла хранилища для клиента — как у `files.read`. */
 export async function readPart(
   whole: string,
   shown: string,
   args: Record<string, unknown>,
   part: number,
-  isText: (mime: string, bytes: Uint8Array) => boolean,
+  isText: IsText,
 ) {
-  const info = await stat(whole).catch(() => undefined)
-  if (!info?.isFile()) throw phoneRefusal("No such file")
-  const from = Math.max(0, Number(args.from ?? 0) || 0)
-  const handle = await open(whole, "r")
-  try {
-    const buffer = Buffer.alloc(Math.max(0, Math.min(part, info.size - from)))
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, from)
-    const bytes = buffer.subarray(0, bytesRead)
-    const mime = BuffSendFile.mimeOf(whole)
-    const text = args.raw !== true && isText(mime, bytes)
-    return {
-      path: shown,
-      mime,
-      size: info.size,
-      from,
-      ...(from + bytes.length < info.size ? { next: from + bytes.length } : {}),
-      ...(text ? { text: new TextDecoder().decode(bytes) } : { base64: bytes.toString("base64") }),
-    }
-  } finally {
-    await handle.close()
-  }
+  const given = { path: shown, mime: BuffSendFile.mimeOf(whole), from: args.from }
+  return inline(await cutFile(whole, given, part), args.raw === true, isText)
 }
 
 /**
@@ -81,7 +63,7 @@ export async function handOver(
   whole: string,
   shown: string,
   args: Record<string, unknown>,
-  isText: (mime: string, bytes: Uint8Array) => boolean,
+  isText: IsText,
 ) {
   const info = await stat(whole).catch(() => undefined)
   if (!info?.isFile()) throw phoneRefusal("No such file")
@@ -107,6 +89,17 @@ const THUMB_KEPT = 48
 /** The resizer, loaded once: the photon wasm the model's pictures already go through. */
 let resizer: Promise<Effect.Success<typeof Photon.make>> | undefined
 const kept = new Map<string, { mime: string; base64: string }>()
+/**
+ * Making a picture holds the whole process, so the pictures wait for each other (#1212), and between
+ * two of them there is a moment for the other commands: a chat does not stand while its previews are made.
+ */
+const BREATH_MS = 10
+let making: Promise<unknown> = Promise.resolve()
+const inTurn = <T>(make: () => Promise<T>): Promise<T> => {
+  const turn = making.then(make)
+  making = turn.catch(() => undefined).then(() => new Promise((done) => setTimeout(done, BREATH_MS)))
+  return turn
+}
 
 /** A file's version (#1033): its size and the moment it was last written. A rewritten file has another. */
 export const versionOf = (info: { size: number; mtimeMs: number }): string => `${info.size}-${Math.round(info.mtimeMs)}`
@@ -120,44 +113,65 @@ export async function thumbnail(whole: string, shown: string, options: { known?:
   const info = await stat(whole).catch(() => undefined)
   if (!info?.isFile()) throw phoneRefusal("No such file")
   const mime = BuffSendFile.mimeOf(whole)
-  const side = options.limits?.thumbSide || THUMB_SIDE
   if (!mime.startsWith("image/") || info.size > (options.limits?.thumbSourceMaxBytes || THUMB_SOURCE_MAX))
     throw phoneRefusal("No preview for this file")
   const version = versionOf(info)
   if (options.known === version) return { path: shown, version, same: true as const }
-  const key = [whole, version, side].join("\0")
-  const ready = kept.get(key)
-  if (ready) return { path: shown, version, ...ready }
+  const picture = { name: shown, mime, limits: options.limits }
+  const small = await smallPicture([whole, version].join("\0"), picture, async () => (await readFile(whole)).toString("base64"))
+  if (!small) throw phoneRefusal("No preview for this file")
+  return { path: shown, version, ...small }
+}
+
+/** A picture made small, kept ready under its `key`; `load` — its base64. None — it cannot be made. */
+export async function smallPicture(
+  key: string,
+  picture: SmallOf,
+  load: () => Promise<string>,
+): Promise<{ mime: string; base64: string } | undefined> {
+  const side = picture.limits?.thumbSide || THUMB_SIDE
+  const at = [key, side].join("\0")
+  return kept.get(at) ?? inTurn(async () => kept.get(at) ?? makeSmall(at, side, picture, load))
+}
+
+interface SmallOf {
+  name: string
+  mime: string
+  limits?: MachineLimits
+}
+
+async function makeSmall(at: string, side: number, picture: SmallOf, load: () => Promise<string>) {
   resizer ??= Effect.runPromise(Photon.make)
   const normalize = await resizer
-  const content = { uri: shown, content: (await readFile(whole)).toString("base64"), encoding: "base64" as const, mime }
+  const content = { uri: picture.name, content: await load(), encoding: "base64" as const, mime: picture.mime }
+  if ((content.content.length * 3) / 4 > (picture.limits?.thumbSourceMaxBytes || THUMB_SOURCE_MAX) + 2) return undefined
   const small = await Effect.runPromise(
-    normalize(shown, content, { autoResize: true, maxWidth: side, maxHeight: side, maxBase64Bytes: THUMB_BASE64 }),
+    normalize(picture.name, content, { autoResize: true, maxWidth: side, maxHeight: side, maxBase64Bytes: THUMB_BASE64 }),
   ).catch(() => undefined)
-  if (!small) throw phoneRefusal("No preview for this file")
+  if (!small) return undefined
   const made = { mime: small.mime, base64: small.content }
-  kept.set(key, made)
+  kept.set(at, made)
   for (const old of kept.keys()) {
     if (kept.size <= THUMB_KEPT) break
     kept.delete(old)
   }
-  return { path: shown, version, ...made }
+  return made
 }
 
 /** A chat's file by its path inside the chat's folder; a path or a link that leaves it is refused. */
 export async function insideFolder(folder: string, given: string): Promise<string> {
   const root = await realpath(folder)
   const whole = path.resolve(root, given.replace(/^\.?\/+/, ""))
-  if (given.includes("\0") || (whole !== root && !whole.startsWith(`${root}/`))) throw phoneRefusal("Only inside the project")
+  if (given.includes("\0") || !within(root, whole)) throw phoneRefusal("Only inside the project")
   const resolved = await realpath(whole).catch(() => undefined)
   if (resolved === undefined) throw phoneRefusal("No such file")
-  if (!resolved.startsWith(`${root}/`)) throw phoneRefusal("Only inside the project")
+  if (resolved === root || !within(root, resolved)) throw phoneRefusal("Only inside the project")
   return resolved
 }
 
 export function storageOps(
   kit: Kit,
-  extra: { part: number; isText: (mime: string, bytes: Uint8Array) => boolean },
+  extra: { part: number; isText: IsText },
 ): Ops {
   const home = kit.machine.home
   const cloudOnly = () => {
@@ -172,7 +186,7 @@ export function storageOps(
         if (at === path.dirname(at)) break
         continue
       }
-      if (resolved !== root && !resolved.startsWith(`${root}/`)) throw phoneRefusal("Only inside your storage")
+      if (!within(root, resolved)) throw phoneRefusal("Only inside your storage")
       return
     }
   }

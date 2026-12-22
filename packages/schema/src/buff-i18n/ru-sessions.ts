@@ -51,6 +51,8 @@ export const sessions = {
   "Waiting for permission": "Ждёт разрешения",
   "Waiting for an answer": "Ждёт ответа",
   Running: "Выполняется",
+  "Waiting for a background task": "Ждёт фоновую задачу",
+  "Background tasks: {count}": "Фоновые задачи: {count}",
   Error: "Ошибка",
   Unread: "Не прочитано",
   // отметки

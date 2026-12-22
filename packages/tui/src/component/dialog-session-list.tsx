@@ -29,6 +29,7 @@ import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
 import { projectName } from "../util/project"
 import { useLocation } from "../context/location"
 import { BuffSetup } from "@opencode/schema/buff-setup"
+import { useBackgroundChats } from "../feature-plugins/buff/background-chats"
 import { useSessionMarks } from "../feature-plugins/buff/session-marks"
 import { BuffSearch } from "@opencode/schema/buff-search"
 
@@ -53,6 +54,8 @@ export function DialogSessionList() {
   const allProjects = () => prefs.allProjects
   // Buff (#452): закрепление и архив — общие с окном; архив открывается отдельным видом.
   const marks = useSessionMarks()
+  // Buff (#1215): ход закончен, а фоновая работа чата ещё идёт — он продолжит сам.
+  const background = useBackgroundChats()
   const [archive, setArchive] = createSignal(false)
   const failed = (error: unknown) => toast.show({ message: errorMessage(error), variant: "error", duration: 5000 })
   const pickerLocation = () =>
@@ -135,9 +138,7 @@ export function DialogSessionList() {
     const result = searchResults()
     if (result?.query === query && result.error)
       return {
-        message: query
-          ? t("Could not search chats. Change the search to try again.")
-          : t("Could not load chats."),
+        message: query ? t("Could not search chats. Change the search to try again.") : t("Could not load chats."),
         error: true,
       }
     return { message: query ? t("No chats found") : t("No chats available"), error: false }
@@ -198,6 +199,11 @@ export function DialogSessionList() {
           : undefined
       const slot = sessionTabs.enabled() ? undefined : slotByID.get(session.id)
       const deleting = toDelete() === session.id
+      const running =
+        data.session.status(session.id) === "running" ||
+        data.session.family(session.id).some((id) => data.session.status(id) === "running")
+      const waits = !running && background.has(session.id)
+      const held = background.count(session.id)
       return {
         title: deleting
           ? t("Press {key} again to confirm", { key: shortcuts.get("session.delete") ?? "" })
@@ -205,17 +211,21 @@ export function DialogSessionList() {
         value: session.id,
         category,
         // Buff (#640): a session started on a phone says from which.
-        description: phoneNote(session),
+        description:
+          [
+            held > 0 ? t("Background tasks: {count}", { count: held }) : waits && t("Waiting for a background task"),
+            phoneNote(session),
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined,
         footer,
         bg: deleting ? theme.background.action.destructive.focused : undefined,
         fg: deleting ? theme.text.action.destructive.focused : undefined,
-        gutter:
-          data.session.status(session.id) === "running" ||
-          data.session.family(session.id).some((id) => data.session.status(id) === "running")
-            ? (color: RGBA) => <Spinner color={color} />
-            : slot === undefined
-              ? undefined
-              : () => <text fg={theme.hue.accent[200]}>{slot}</text>,
+        gutter: running
+          ? (color: RGBA) => <Spinner color={color} />
+          : slot === undefined
+            ? undefined
+            : () => <text fg={theme.hue.accent[200]}>{slot}</text>,
       }
     }
 
@@ -243,9 +253,7 @@ export function DialogSessionList() {
         gutter: undefined,
       }))
     return [
-      ...setup
-        .toSorted((a, b) => b.time.updated - a.time.updated)
-        .map((session) => option(session, t("Self-setup"))),
+      ...setup.toSorted((a, b) => b.time.updated - a.time.updated).map((session) => option(session, t("Self-setup"))),
       ...pinned.map((sessionID) => option(sessionMap.get(sessionID)!, t("Pinned"))),
       ...remaining,
       ...inContent,

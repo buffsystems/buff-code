@@ -15,7 +15,7 @@ export function workspaceStorageName(scope: string, directory: string) {
   const dir = pathKey(base64Encode(directory))
   const name = scope === ServerScope.local ? dir : ScopedKey.from(scope as ServerScope, dir)
   const head = (name.slice(0, 12) || "workspace").replace(/[^a-zA-Z0-9._-]/g, "-")
-  return `opencode.workspace.${head}.${checksum(name) ?? "0"}.dat`
+  return `buff.workspace.${head}.${checksum(name) ?? "0"}.dat`
 }
 
 const registries = new WeakMap<Server, Map<string, WorkspaceTerminals>>()

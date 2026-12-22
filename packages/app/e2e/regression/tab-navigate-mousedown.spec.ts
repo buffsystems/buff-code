@@ -13,7 +13,7 @@ test("new session tab matches neighboring session widths", async ({ page }, test
   await page.addInitScript(
     ({ server, sessionA, sessionB, directory }) => {
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([
           { type: "session", server, sessionId: sessionA },
           { type: "draft", server, directory, draftID: "draft_tab_width" },
@@ -51,7 +51,7 @@ test("pressing mouse down on a tab navigates before mouse up", async ({ page }) 
   await page.addInitScript(
     ({ server, sessionA, sessionB }) => {
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([
           { type: "session", server, sessionId: sessionA },
           { type: "session", server, sessionId: sessionB },
@@ -84,7 +84,7 @@ test("keyboard navigation follows the visible tab order", async ({ page }) => {
   await page.addInitScript(
     ({ server, sessionA, unresolved, sessionC }) => {
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([
           { type: "session", server, sessionId: sessionA },
           { type: "session", server, sessionId: unresolved },
@@ -112,7 +112,7 @@ test("mobile drawer exposes close controls and navigates between tabs", async ({
   await page.addInitScript(
     ({ server, sessionA, sessionB, sessionC }) => {
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([
           { type: "session", server, sessionId: sessionA },
           { type: "session", server, sessionId: sessionB },
@@ -163,7 +163,7 @@ test("vertical tabs show project details, resize, and navigate", async ({ page }
         JSON.stringify({ appearance: { tabLayout: "vertical", showProjectName: true }, general: { showStatus: true } }),
       )
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([
           { type: "session", server, sessionId: sessionA },
           { type: "session", server, sessionId: sessionB },
@@ -239,7 +239,7 @@ for (const count of [0, 26]) {
           }),
         )
         localStorage.setItem(
-          "opencode.window.browser.dat:tabs",
+          "buff.window.browser.dat:tabs",
           JSON.stringify(
             Array.from({ length: count }, (_, index) => ({
               type: "draft",
@@ -302,7 +302,7 @@ for (const direction of ["ltr", "rtl"]) {
           JSON.stringify({ appearance: { tabLayout: "vertical" }, general: { showStatus: true } }),
         )
         localStorage.setItem(
-          "opencode.window.browser.dat:tabs",
+          "buff.window.browser.dat:tabs",
           JSON.stringify([
             { type: "session", server, sessionId: sessionA },
             ...Array.from({ length: 24 }, (_, index) => ({
@@ -372,7 +372,7 @@ for (const profile of [
     await mockServer(page)
     await page.addInitScript(
       ({ server, sessionID, locale }) => {
-        localStorage.setItem("opencode.global.dat:language", JSON.stringify({ locale }))
+        localStorage.setItem("buff.global.dat:language", JSON.stringify({ locale }))
         localStorage.setItem(
           "settings.v3",
           JSON.stringify({
@@ -381,7 +381,7 @@ for (const profile of [
           }),
         )
         localStorage.setItem(
-          "opencode.window.browser.dat:tabs",
+          "buff.window.browser.dat:tabs",
           JSON.stringify([{ type: "session", server, sessionId: sessionID }]),
         )
       },
@@ -451,7 +451,7 @@ test("dedicated experimental settings control vertical tab details", async ({ pa
   await page.addInitScript(
     ({ server, sessionA }) => {
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([{ type: "session", server, sessionId: sessionA }]),
       )
     },
@@ -550,7 +550,7 @@ test("vertical tab preference uses the drawer on mobile", async ({ page }) => {
     ({ server, sessionA }) => {
       localStorage.setItem("settings.v3", JSON.stringify({ appearance: { tabLayout: "vertical" } }))
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([{ type: "session", server, sessionId: sessionA }]),
       )
     },

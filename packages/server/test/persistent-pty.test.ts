@@ -702,7 +702,8 @@ function controlFrame(cols: number, rows: number) {
 }
 
 async function waitForSocketOutput(sockets: Array<{ output: string; closed: boolean }>, expected: string) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  // Typed input takes a round trip per character: on a loaded machine that is seconds.
+  for (let attempt = 0; attempt < 500; attempt++) {
     if (sockets.every((socket) => socket.output.includes(expected))) return
     if (sockets.some((socket) => socket.closed)) throw new Error("Persistent PTY observer disconnected")
     await Bun.sleep(20)

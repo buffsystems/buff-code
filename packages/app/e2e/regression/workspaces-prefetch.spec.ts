@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
   })
   await page.addInitScript((directory) => {
     localStorage.setItem(
-      "opencode.global.dat:server",
+      "buff.global.dat:server",
       JSON.stringify({ projects: { local: [{ worktree: directory, expanded: true }] } }),
     )
   }, directory)
@@ -104,7 +104,7 @@ for (const nested of [false, true]) {
       const server = `http://${process.env.PLAYWRIGHT_SERVER_HOST ?? "127.0.0.1"}:${process.env.PLAYWRIGHT_SERVER_PORT ?? "4096"}`
       await page.addInitScript((server) => {
         localStorage.setItem(
-          "opencode.global.dat:server",
+          "buff.global.dat:server",
           JSON.stringify({
             list: [
               { type: "http", displayName: "Settings server", http: { url: server } },

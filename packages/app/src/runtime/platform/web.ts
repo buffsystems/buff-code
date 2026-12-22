@@ -2,7 +2,7 @@ import { createBrowserDraftStore } from "@/runtime/persistence/drafts"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { Platform } from "./platform"
 
-const DEFAULT_SERVER_URL_KEY = "opencode.settings.dat:defaultServerUrl"
+const DEFAULT_SERVER_URL_KEY = "buff.settings.dat:defaultServerUrl"
 
 export function createWebPlatform(version: string) {
   const currentServerUrl = getCurrentServerUrl()

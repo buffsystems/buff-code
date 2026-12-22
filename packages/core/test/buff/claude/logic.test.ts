@@ -395,10 +395,7 @@ describe("субагенты и фоновые команды Claude Code", () =
   })
   test("«Стоп» в фоновой работе останавливает задачу у Claude Code", async () => {
     const stopped: string[] = []
-    ClaudeTasks.stoppers.set(
-      "cct_t1",
-      Effect.sync(() => void stopped.push("cct_t1")),
-    )
+    ClaudeTasks.running.set("cct_t1", { parent: "p", stop: Effect.sync(() => void stopped.push("cct_t1")) })
     const untouched = () => Effect.die("not a Buff Code job")
     const result = await Effect.runPromise(
       BuffBackgroundStop.stop(
@@ -406,7 +403,7 @@ describe("субагенты и фоновые команды Claude Code", () =
         "cct_t1",
       ),
     )
-    ClaudeTasks.stoppers.delete("cct_t1")
+    ClaudeTasks.running.delete("cct_t1")
     expect(result).toEqual({ stopped: true })
     expect(stopped).toEqual(["cct_t1"])
   })

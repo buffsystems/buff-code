@@ -27,7 +27,7 @@ Dev mode (no `PLAYWRIGHT_BUILD`), `performance/**` and `service-worker/**` exclu
 ## What the harness does
 
 - `e2e/utils/storage-state.ts` (wired as `use.storageState` in `playwright.config.ts`): every
-  context starts in English (`opencode.global.dat:language` = `{"locale":"en"}`) with titlebar
+  context starts in English (`buff.global.dat:language` = `{"locale":"en"}`) with titlebar
   tabs (`settings.v3` = `{"appearance":{"tabLayout":"horizontal"}}`) — upstream's defaults, which
   Buff changed (#471 Russian, #470 vertical column). Both windows read these keys before their
   first render. A spec that stores its own value overrides it; a fixture that writes

@@ -27,7 +27,7 @@
     "@agentclientprotocol/sdk": "1.2.1",
     "@clack/prompts": "1.0.0-alpha.1",
     "@effect/platform-node": "catalog:",
-    "@opencode-ai/pty": "0.1.13",
+    "@opencode-ai/pty": "0.3.1",
     "@opencode/client": "workspace:*",
     "@opencode/office": "workspace:*",
     "@opencode/plugin": "workspace:*",

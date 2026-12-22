@@ -395,4 +395,20 @@ describe("ReadToolFileSystem", () => {
       })
     }),
   )
+
+  it.effect("reads an iPhone photo as media, not as a binary file", () =>
+    Effect.gen(function* () {
+      const { environment, files, directory } = yield* fixture
+      const file = path.join(directory, "IMG_1.HEIC")
+      const photo = yield* files.readFile(path.join(import.meta.dir, "fixtures/image/small.heic"))
+      yield* files.writeFile(file, photo)
+
+      expect(yield* ReadToolFileSystem.read(environment, absolute(file), "IMG_1.HEIC")).toMatchObject({
+        type: "file",
+        content: Buffer.from(photo).toString("base64"),
+        encoding: "base64",
+        mime: "image/heic",
+      })
+    }),
+  )
 })

@@ -27,7 +27,7 @@ export function CommandProvider(props: { keybindOverride?: (id: string) => strin
 
   const [palette] = useState(() => createStore<PaletteContext | undefined>(undefined))
   const platform = useOptionalPlatform()
-  const [catalog] = useState(() => createCommandCatalog(platform?.storage("opencode.global.dat"), registry))
+  const [catalog] = useState(() => createCommandCatalog(platform?.storage("buff.global.dat"), registry))
   useEffect(() => catalog.start(), [catalog])
 
   useEffect(() => {

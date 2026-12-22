@@ -27,9 +27,10 @@ type PersistTarget = {
   key: string
 }
 
-const GLOBAL_STORAGE = "opencode.global.dat"
-const WINDOW_STORAGE = "opencode.window"
-const LOCAL_PREFIX = "opencode."
+const GLOBAL_STORAGE = "buff.global.dat"
+const WINDOW_STORAGE = "buff.window"
+// Only the namespaces above may be evicted: `buff.` also starts the window's small preferences.
+const EVICTABLE = /^buff\.(?:(?:global|settings)|(?:workspace|draft|window)\..+)\.dat:/
 const fallback = new Map<string, boolean>()
 
 const CACHE_MAX_ENTRIES = 500
@@ -119,7 +120,7 @@ function evict(storage: Storage, keep: string, value: string) {
   for (const index of indexes) {
     const name = storage.key(index)
     if (!name) continue
-    if (!name.startsWith(LOCAL_PREFIX)) continue
+    if (!EVICTABLE.test(name)) continue
     if (name === keep) continue
     const stored = storage.getItem(name)
     items.push({ key: name, size: stored?.length ?? 0 })
@@ -258,13 +259,13 @@ async function relocateStoredValueAsync(input: {
 function workspaceStorage(dir: string) {
   const head = (dir.slice(0, 12) || "workspace").replace(/[^a-zA-Z0-9._-]/g, "-")
   const sum = checksum(dir) ?? "0"
-  return `opencode.workspace.${head}.${sum}.dat`
+  return `buff.workspace.${head}.${sum}.dat`
 }
 
 function draftStorage(draftID: string) {
   const head = (draftID.slice(0, 12) || "draft").replace(/[^a-zA-Z0-9._-]/g, "-")
   const sum = checksum(draftID) ?? "0"
-  return `opencode.draft.${head}.${sum}.dat`
+  return `buff.draft.${head}.${sum}.dat`
 }
 
 function windowStorage(windowID: string) {
@@ -592,7 +593,7 @@ export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
 
   const channel =
     config.sync && typeof BroadcastChannel !== "undefined"
-      ? new BroadcastChannel(`opencode.persist:${config.storage ?? "default"}:${config.key}`)
+      ? new BroadcastChannel(`buff.persist:${config.storage ?? "default"}:${config.key}`)
       : undefined
   if (channel) onCleanup(() => channel.close())
 

@@ -2,7 +2,7 @@ import type { PresentationFileContent } from "../file-presentation"
 
 export type MediaKind = "image" | "audio" | "svg"
 
-const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "tif", "tiff", "heic"])
+const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "tif", "tiff"])
 const audioExtensions = new Set(["mp3", "wav", "ogg", "m4a", "aac", "flac", "opus"])
 
 type MediaValue = unknown

@@ -1,5 +1,6 @@
 // Buff (#561): the window of Buff Code — the React window on the IPC bridge the Solid desktop
 // renderer used: the same store, drafts, menu, zoom, updater, first launch and deep links.
+import "@opencode/app/react-reuse/adopt-legacy"
 import "../renderer/diagnostics"
 import "@opencode/app-react/index.css"
 import { mountApp } from "@opencode/app-react"

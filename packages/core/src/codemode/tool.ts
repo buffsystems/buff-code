@@ -37,7 +37,14 @@ const ExecuteCall = Schema.Struct({
   status: Schema.Literals(["running", "completed", "error"]),
   input: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
   sent: Schema.optionalKey(ExecuteSent),
+  // Buff (#1205): почему вызов не удался — лента показывает причину в строке этого вызова.
+  error: Schema.optionalKey(Schema.String),
 })
+
+const reasonOf = (error: unknown): string | undefined => {
+  const message = error instanceof globalThis.Error ? error.message : typeof error === "string" ? error : undefined
+  return message?.trim() || undefined
+}
 
 // Запись о файле — из метаданных вызова или из его структурного ответа; неполная не передаётся.
 const sentOf = (executed: { readonly metadata?: unknown; readonly output?: unknown }): typeof ExecuteSent.Type | undefined => {
@@ -190,12 +197,14 @@ function progressHooks(
   const settle = (call: object, result: CodeMode.CallResult, sent?: typeof ExecuteSent.Type) => {
     const index = rows.get(call)
     if (index === undefined) return Effect.void
+    const error = result.status === "failure" ? reasonOf(result.error) : undefined
     return record((items) => {
       const next = [...items]
       next[index] = {
         ...items[index],
         status: result.status === "success" ? "completed" : "error",
         ...(sent && result.status === "success" ? { sent } : {}),
+        ...(error ? { error } : {}),
       }
       return next
     })

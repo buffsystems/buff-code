@@ -2,7 +2,7 @@
 // the Solid notification coordinator without Solid: an event is claimed in localStorage under a
 // Web Lock, and a system notification goes out only from an unfocused window, once.
 
-const FOCUS_LOCK = "opencode:notification-focus"
+const FOCUS_LOCK = "buff:notification-focus"
 const MAX_CLAIMED = 500
 
 type Kind = "sound" | "system"
@@ -11,7 +11,7 @@ type Kind = "sound" | "system"
 export function claimNotification(kind: Kind, eventID: string, claimed: Set<string>, storage?: Storage) {
   if (claimed.has(eventID)) return false
   try {
-    const key = `opencode:notification-${kind}`
+    const key = `buff:notification-${kind}`
     const value: unknown = JSON.parse(storage?.getItem(key) ?? "[]")
     const events = Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
     if (events.includes(eventID)) {
@@ -62,7 +62,7 @@ export function createNotificationCoordinator() {
       await run()
     }
     if (!locks) return execute()
-    await locks.request(`opencode:notification:${key}`, execute)
+    await locks.request(`buff:notification:${key}`, execute)
   }
 
   return {

@@ -42,6 +42,20 @@ describe("chats pushed to phones (#1144)", () => {
     expect(built).toEqual([])
   })
 
+  test("background work the person stopped starts no turn, yet its mark tells the row (#1215)", async () => {
+    const { built, pusher } = rig((session) => row(session))
+    pusher.event("session.inbox.enqueued", "s1")
+    await settle()
+    expect(built).toEqual([["s1", false]])
+  })
+
+  test("a background task that starts or ends in the middle of a turn tells the row (#1226)", async () => {
+    const { built, pusher } = rig((session) => row(session))
+    pusher.event("rpc.buff.background.changed", "s1")
+    await settle()
+    expect(built).toEqual([["s1", false]])
+  })
+
   test("the same row is not sent twice; a changed one and a gone one are", async () => {
     const answers = [row("s1"), row("s1"), row("s1", "Renamed"), { type: "gone", id: "s1" } as const]
     const { sent, pusher } = rig(() => answers.shift()!)
@@ -55,6 +69,16 @@ describe("chats pushed to phones (#1144)", () => {
       await settle()
     }
     expect(sent).toEqual([row("s1"), row("s1", "Renamed"), { type: "gone", id: "s1" }])
+  })
+
+  test("a chat put into the archive and taken back is told (#1219)", async () => {
+    const answers = [{ type: "gone", id: "s1" } as const, row("s1")]
+    const { sent, pusher } = rig(() => answers.shift()!)
+    for (const _ of [1, 2]) {
+      pusher.event("rpc.buff.session-marks.archived", "s1")
+      await settle()
+    }
+    expect(sent).toEqual([{ type: "gone", id: "s1" }, row("s1")])
   })
 
   test("a helper's event and its chat's own event fold into the chat's one row", async () => {

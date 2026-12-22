@@ -154,7 +154,7 @@ test("multiple desktop connections show the session's server name", async ({ pag
     ({ directory, server }) => {
       const current = { type: "http", http: { url: server }, displayName: "Design server" }
       localStorage.setItem(
-        "opencode.global.dat:server",
+        "buff.global.dat:server",
         JSON.stringify({
           list: [current, { type: "http", http: { url: "http://secondary.test" }, displayName: "Other server" }],
           projects: { local: [{ worktree: directory, expanded: true }] },

@@ -416,7 +416,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
           await page.addInitScript(
             ({ server, first, second }) => {
               localStorage.setItem(
-                "opencode.window.browser.dat:tabs",
+                "buff.window.browser.dat:tabs",
                 JSON.stringify([
                   { type: "session", sessionId: first, server },
                   { type: "session", sessionId: second, server },

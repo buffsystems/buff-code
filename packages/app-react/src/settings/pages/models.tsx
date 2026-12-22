@@ -22,7 +22,7 @@ function useCollapsed(scope: string) {
   const storage = usePlatform().storage
   const [cell] = useState(() =>
     createPersisted<{ collapsed: Record<string, boolean> }>({
-      storage: storage("opencode.global.dat"),
+      storage: storage("buff.global.dat"),
       key: scope === "local" ? "settings-v2.models.providers" : `${scope}\u0000settings-v2.models.providers`,
       decode: (raw) => readCollapsed(raw),
       initial: { collapsed: {} },

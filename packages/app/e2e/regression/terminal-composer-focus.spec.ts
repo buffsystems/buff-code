@@ -259,11 +259,11 @@ function seedCachedTerminal(page: Page) {
   return page.addInitScript(
     ({ terminalKey, ptyID, tabKey, server, sessionID }) => {
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs.panes",
+        "buff.window.browser.dat:tabs.panes",
         JSON.stringify({ [tabKey]: { terminal: true, terminalHeight: 320 } }),
       )
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "buff.window.browser.dat:tabs",
         JSON.stringify([{ type: "session", server, sessionId: sessionID }]),
       )
       localStorage.setItem(
@@ -287,7 +287,7 @@ function seedCachedTerminal(page: Page) {
 function terminalStorageKey() {
   const dir = base64Encode(directory)
   const head = dir.slice(0, 12).replace(/[^a-zA-Z0-9._-]/g, "-")
-  return `opencode.workspace.${head}.${checksum(dir) ?? "0"}.dat:workspace:terminal`
+  return `buff.workspace.${head}.${checksum(dir) ?? "0"}.dat:workspace:terminal`
 }
 
 function ptyLocation() {

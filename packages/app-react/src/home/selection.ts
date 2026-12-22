@@ -15,7 +15,7 @@ function selectionCell(core: Core) {
   const existing = cells.get(core)
   if (existing) return existing
   const cell = createPersisted<HomeSelection>({
-    storage: core.platform.storage("opencode.global.dat"),
+    storage: core.platform.storage("buff.global.dat"),
     key: "react.home.selection",
     decode: (raw) => {
       const value: unknown = JSON.parse(raw)

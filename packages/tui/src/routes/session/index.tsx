@@ -129,6 +129,7 @@ import { createDelayedPresence } from "../../util/delayed-presence"
 import { SessionLocationMissing } from "./location-missing"
 import { isRecord } from "../../util/record"
 import { createHistoryPrepend } from "./history"
+import { createPinnedHead } from "./pinned-head"
 import { context, use, type PendingAction } from "./render-context"
 import { INLINE_TOOL_ICON_WIDTH, InlineToolRow, ReasoningPart, reasoningContent, TextPart } from "./message-parts"
 import { groupRefs } from "./grouping/session"
@@ -1801,6 +1802,7 @@ function SessionReasoningGroupView(props: {
   const thinkingSyntax = createSyntaxStyleMemo(() => generateThinkingSyntax(syntax(), theme.text.muted))
   const renderer = useRenderer()
   const [expanded, setExpanded] = createSignal(false)
+  const pinned = createPinnedHead(expanded)
   const [hover, setHover] = createSignal(false)
   const parts = createMemo(() =>
     props.refs.flatMap((ref) => {
@@ -1833,40 +1835,43 @@ function SessionReasoningGroupView(props: {
         when={ctx.thinkingMode() === "hide"}
         fallback={<For each={props.refs}>{(ref) => <SessionPartView partRef={ref} message={props.message} />}</For>}
       >
-        <box flexDirection="column" flexShrink={0}>
-          <InlineToolRow
-            icon={expanded() ? "-" : "+"}
-            color={
-              !props.completed
-                ? theme.text.base
-                : hover() || expanded()
-                  ? theme.text.feedback.warning.base
-                  : RGBA.fromValues(
-                      theme.text.feedback.warning.base.r,
-                      theme.text.feedback.warning.base.g,
-                      theme.text.feedback.warning.base.b,
-                      0.6,
-                    )
-            }
-            complete={props.completed}
-            pending={latest() ? t("Thinking: {title}", { title: latest() ?? "" }) : t("Thinking")}
-            spinner={!props.completed}
-            onMouseOver={() => setHover(true)}
-            onMouseOut={() => setHover(false)}
-            onMouseUp={() => {
-              if (renderer.getSelection()?.getSelectedText()) return
-              setExpanded((value) => !value)
-            }}
-          >
-            {props.completed
-              ? t("Thought")
-              : latest()
-                ? t("Thinking: {title}", { title: latest() ?? "" })
-                : t("Thinking")}
-            <Show when={props.completed && !expanded() && latest()}>: {latest()}</Show>
-            <Show when={props.completed && parts().length > 1}> · {n(parts().length, "{n} step|{n} steps")}</Show>
-            <Show when={props.completed && duration()}> · {Locale.duration(duration())}</Show>
-          </InlineToolRow>
+        <box ref={pinned.group} renderBefore={pinned.place} flexDirection="column" flexShrink={0}>
+          <box ref={pinned.head} zIndex={1} flexShrink={0} backgroundColor={theme.background.base}>
+            <InlineToolRow
+              icon={expanded() ? "-" : "+"}
+              color={
+                !props.completed
+                  ? theme.text.base
+                  : hover() || expanded()
+                    ? theme.text.feedback.warning.base
+                    : RGBA.fromValues(
+                        theme.text.feedback.warning.base.r,
+                        theme.text.feedback.warning.base.g,
+                        theme.text.feedback.warning.base.b,
+                        0.6,
+                      )
+              }
+              complete={props.completed}
+              pending={latest() ? t("Thinking: {title}", { title: latest() ?? "" }) : t("Thinking")}
+              spinner={!props.completed}
+              onMouseOver={() => setHover(true)}
+              onMouseOut={() => setHover(false)}
+              onMouseUp={() => {
+                if (renderer.getSelection()?.getSelectedText()) return
+                if (expanded()) pinned.fold()
+                setExpanded((value) => !value)
+              }}
+            >
+              {props.completed
+                ? t("Thought")
+                : latest()
+                  ? t("Thinking: {title}", { title: latest() ?? "" })
+                  : t("Thinking")}
+              <Show when={props.completed && !expanded() && latest()}>: {latest()}</Show>
+              <Show when={props.completed && parts().length > 1}> · {n(parts().length, "{n} step|{n} steps")}</Show>
+              <Show when={props.completed && duration()}> · {Locale.duration(duration())}</Show>
+            </InlineToolRow>
+          </box>
           <Show when={expanded()}>
             <box paddingLeft={3}>
               <For each={props.refs}>
@@ -1927,6 +1932,7 @@ function SessionGroupView(props: {
   const ctx = use()
   const renderer = useRenderer()
   const [expanded, setExpanded] = createSignal(false)
+  const pinned = createPinnedHead(expanded)
   const [hover, setHover] = createSignal(false)
   const parts = (refs: PartRef[]) =>
     refs.flatMap((ref) => {
@@ -1965,26 +1971,31 @@ function SessionGroupView(props: {
         when={ctx.groupExploration()}
         fallback={<For each={[...grouped(), ...pending()]}>{(part) => <ToolPart part={part} />}</For>}
       >
-        <Show when={grouped().length > 0}>
-          <InlineToolRow
-            icon={completed() ? "→" : "✱"}
-            color={hover() ? theme.text.base : theme.text.muted}
-            complete={completed()}
-            pending={label()}
-            spinner={!completed()}
-            onMouseOver={() => setHover(true)}
-            onMouseOut={() => setHover(false)}
-            onMouseUp={() => {
-              if (renderer.getSelection()?.getSelectedText()) return
-              setExpanded((value) => !value)
-            }}
-          >
-            {label()}
-          </InlineToolRow>
-        </Show>
-        <Show when={expanded() && grouped().length > 0}>
-          <For each={grouped()}>{(part) => <ToolPart part={part} images={false} />}</For>
-        </Show>
+        <box ref={pinned.group} renderBefore={pinned.place} flexDirection="column" flexShrink={0}>
+          <Show when={grouped().length > 0}>
+            <box ref={pinned.head} zIndex={1} flexShrink={0} backgroundColor={theme.background.base}>
+              <InlineToolRow
+                icon={completed() ? "→" : "✱"}
+                color={hover() ? theme.text.base : theme.text.muted}
+                complete={completed()}
+                pending={label()}
+                spinner={!completed()}
+                onMouseOver={() => setHover(true)}
+                onMouseOut={() => setHover(false)}
+                onMouseUp={() => {
+                  if (renderer.getSelection()?.getSelectedText()) return
+                  if (expanded()) pinned.fold()
+                  setExpanded((value) => !value)
+                }}
+              >
+                {label()}
+              </InlineToolRow>
+            </box>
+          </Show>
+          <Show when={expanded() && grouped().length > 0}>
+            <For each={grouped()}>{(part) => <ToolPart part={part} images={false} />}</For>
+          </Show>
+        </box>
         <ToolImages parts={grouped()} />
         <For each={pending()}>{(part) => <ToolPart part={part} />}</For>
       </Show>

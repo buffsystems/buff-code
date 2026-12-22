@@ -7,7 +7,7 @@ import {
   type ProviderMetadata,
 } from "@opencode/ai"
 import type { Model } from "@opencode/schema/model"
-import { Option, Schema } from "effect"
+import { DateTime, Option, Schema } from "effect"
 import { fileURLToPath } from "url"
 import { SessionMessage } from "../message.js"
 import { SessionProviderContext } from "../provider-context.js"
@@ -134,6 +134,20 @@ const toolCall = (tool: SessionMessage.AssistantTool, providerMetadata: Provider
     providerMetadata,
   })
 
+// Buff (#1205): an interrupted call told the model nothing of why, and it made the same silent call again.
+// How long the call ran without a result is said from a minute up: below that there are no minutes to name.
+const toolError = (tool: SessionMessage.AssistantTool, error: SessionMessage.ToolStateError["error"]) => {
+  if (error.type !== "aborted" || !error.message.startsWith("Tool execution interrupted")) return error
+  if (!tool.time.completed) return error
+  const from = tool.time.ran ?? tool.time.created
+  const minutes = Math.floor((DateTime.toEpochMillis(tool.time.completed) - DateTime.toEpochMillis(from)) / 60_000)
+  if (minutes < 1) return error
+  return {
+    ...error,
+    message: `${error.message}. It ran for ${minutes} min and returned no result; the same call may hang again.`,
+  }
+}
+
 const toolResult = (tool: SessionMessage.AssistantTool, providerMetadata: ProviderMetadata | undefined) => {
   if (tool.state.status === "completed") {
     // TODO: Materialize remote and managed URIs before provider-history lowering.
@@ -154,7 +168,7 @@ const toolResult = (tool: SessionMessage.AssistantTool, providerMetadata: Provid
     return ToolResultPart.make({
       id: tool.id,
       name: tool.name,
-      result: { error: tool.state.error, content: tool.state.content ?? [] },
+      result: { error: toolError(tool, tool.state.error), content: tool.state.content ?? [] },
       resultType: "error",
       providerExecuted: tool.executed,
       providerMetadata,

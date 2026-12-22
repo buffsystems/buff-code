@@ -1,5 +1,6 @@
 import { Project } from "@opencode/core/project"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { FSUtil } from "@opencode/util/fs-util"
 import { Effect, RcMap } from "effect"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { Api } from "../api"
@@ -32,7 +33,7 @@ export const ProjectHandler = HttpApiBuilder.group(Api, "server.project", (handl
             // под тем же именем, получила бы проект, которого в базе больше нет (#969).
             if (!known) return
             const refs = Array.from(yield* RcMap.keys(locations.rcMap)).filter(
-              (ref) => ref.directory === known.canonical || ref.directory.startsWith(`${known.canonical}/`),
+              (ref) => FSUtil.contains(known.canonical, ref.directory),
             )
             yield* Effect.forEach(refs, (ref) => locations.invalidate(ref), { discard: true })
           }).pipe(
