@@ -16,19 +16,6 @@ export const Plugin = define<BuffMobileService.Service | Scope.Scope>({
   id: "buff.mobile",
   effect: Effect.fn(function* (ctx) {
     const mobile = yield* BuffMobileService.Service
-    // Вход в Buff виден отсюда: служба узнаёт по нему дом машины и его политику (#639).
-    const signedIn = Effect.gen(function* () {
-      const connection = yield* ctx.integration.connection.active("buff")
-      const credential = connection
-        ? yield* ctx.integration.connection.resolve(connection).pipe(Effect.orElseSucceed(() => undefined))
-        : undefined
-      const connector = (credential?.metadata as { connector?: unknown } | undefined)?.connector
-      return credential?.type === "oauth" && typeof connector === "string"
-        ? { token: credential.access, connector }
-        : undefined
-    })
-    const unregister = mobile.signIn(() => Effect.runPromise(signedIn))
-    yield* Effect.addFinalizer(() => Effect.sync(unregister))
     // Отказ службы — словами человеку; всё остальное — сбой.
     const via = <A>(call: { error: (kind: "refused", message: string, data: {}) => unknown }, body: () => Promise<A> | A) =>
       Effect.tryPromise({ try: async () => body(), catch: (err) => err }).pipe(

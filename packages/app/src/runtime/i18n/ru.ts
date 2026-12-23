@@ -227,7 +227,7 @@ export const dict = {
   "dialog.provider.viewAll": "Показать больше провайдеров",
 
   "provider.connect.title": "Подключить {{provider}}",
-  "provider.connect.selectMethod": "Выберите способ входа для {{provider}}.",
+  "provider.connect.selectMethod": "Выберите способ входа для «{{provider}}».",
   "provider.connect.method.apiKey": "Ключ API",
   "provider.connect.method.browser": "Браузер",
   "provider.connect.method.headless": "Без браузера",

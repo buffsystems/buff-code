@@ -13,9 +13,8 @@ export default Runtime.handler(Commands.commands.run, (input) =>
       server: Option.getOrUndefined(input.server),
       standalone: input.standalone,
     })
-    // Buff: без входа или рабочего контекста спросить их здесь же (#401), если команда идёт
-    // не на своей модели (#562). Лениво, как и сам run: вопросы консоли не должны попадать
-    // в граф run без нужды.
+    // Buff: нет ни одной модели — спросить, как подключиться, здесь же (#401, #1238). Лениво, как и
+    // сам run: вопросы консоли не должны попадать в граф run без нужды.
     const { setupBuff } = yield* Effect.promise(() => import("./buff/setup"))
     const setUp = yield* setupBuff(
       OpenCode.make({ baseUrl: server.endpoint.url, headers: Service.headers(server.endpoint) }),

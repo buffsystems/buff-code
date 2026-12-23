@@ -92,15 +92,27 @@ test("десктоп собирается под нашим именем", () =>
   expect(read("packages/desktop/src/renderer/index.html")).toContain("<title>Buff Code</title>")
 })
 
-test("вход разработчика через коннектор компании на месте (#366)", () => {
+// #1238: вход в Buff — только аккаунт code.buff.systems; ничего не открывается само.
+test("вход аккаунтом Buff на месте, входа через коннектор компании нет", () => {
   const internal = read("packages/core/src/plugin/internal.ts")
-  expect(internal).toContain("BuffLogin.Plugin")
-  const login = read("packages/core/src/buff/login.ts")
-  // Все три шага идут через шлюз коннектора, а не напрямую в облако.
-  for (const path of ["/v1/developer/device/start", "/v1/developer/device/poll", "/v1/developer/refresh"])
-    expect(login).toContain(path)
+  expect(internal).toContain("BuffAccount.Plugin")
+  expect(internal).not.toContain("BuffLogin")
+  expect(read("packages/schema/src/buff-first-run.ts")).toContain('const ACCOUNT = "buff-account"')
+  expect(read("packages/app/src/buff/sign-in.tsx")).toContain("controller.select(BUFF_ACCOUNT)")
+  expect(read("packages/app-react/src/providers/connect/open.tsx")).toContain("provider: BUFF_ACCOUNT")
   // Подпись обновления — байт в байт как developerPopMessage на бэкенде.
-  expect(login).toContain("developer-refresh:${deviceID}:${jti}")
+  expect(read("packages/core/src/buff/device-key.ts")).toContain("developer-refresh:${deviceID}:${jti}")
+})
+
+test("предложение войти — карточка в окне и строка в терминале (#1238)", () => {
+  for (const file of ["packages/app-react/src/buff/draft-strips.tsx", "packages/app-react/src/session/composer/session-composer.tsx"])
+    expect(read(file)).toContain("<BuffNoModelStrip")
+  expect(read("packages/app-react/src/buff/no-model/strip.tsx")).toContain("<SignInOffer")
+  expect(read("packages/tui/src/plugin/builtins.ts")).toContain("BuffAccount")
+  const tui = read("packages/tui/src/feature-plugins/buff/account.tsx")
+  // Слой команд — в компоненте приложения, иначе «Keymap.Provider is missing» и плагин молча не работает.
+  for (const slot of ['append: "app"', 'append: "home.composer.top"', 'append: "session.composer.top"'])
+    expect(tui).toContain(slot)
 })
 
 test("иконки для веб-интерфейса есть во всех каналах — иначе сборка из чистого клона падает", () => {
@@ -108,29 +120,6 @@ test("иконки для веб-интерфейса есть во всех к�
   for (const channel of ["prod", "beta", "dev"])
     for (const file of ["icon.ico", "icon.png", "ios/AppIcon-60x60@3x.png", "android/mipmap-xxxhdpi/ic_launcher.png"])
       expect(existsSync(join(root, "packages/desktop/icons", channel, file))).toBe(true)
-})
-
-test("рабочий контекст за каталогом на месте (#391)", () => {
-  expect(read("packages/core/src/plugin/internal.ts")).toContain("BuffWorkContext.Plugin")
-  const ctx = read("packages/core/src/buff/context.ts")
-  expect(ctx).toContain("/v1/developer/workspace")
-  expect(read("packages/schema/src/buff-context.ts")).toContain('id: "buff.context"')
-})
-
-test("контекст виден и меняется в терминальном интерфейсе (#391)", () => {
-  expect(read("packages/tui/src/plugin/builtins.ts")).toContain("BuffContext")
-  const tui = read("packages/tui/src/feature-plugins/buff/context.tsx")
-  expect(tui).toContain("slash: { name: step }")
-  for (const step of ['command("org"', 'command("project"', 'command("space"']) expect(tui).toContain(step)
-  // Слой команд — в компоненте приложения, иначе «Keymap.Provider is missing» и плагин молча не работает.
-  expect(tui).toContain('append: "app"')
-  expect(tui).toContain('"prompt.footer.status"')
-})
-
-test("контекст виден и меняется в десктопе (#391)", () => {
-  for (const file of ["packages/app/src/new-session/view.tsx", "packages/app/src/session/composer/region.tsx"])
-    expect(read(file)).toContain("<BuffContextChip />")
-  expect(read("packages/app/src/buff/context-chip.tsx")).toContain("chooseProject")
 })
 
 test("имя продукта в переводах десктопа подставляется при загрузке (#398)", () => {
@@ -148,11 +137,11 @@ test("на экранах десктопа нет чужого имени (#398)
   expect(read("packages/ui/src/components/favicon.tsx")).not.toContain('content="OpenCode"')
 })
 
-test("buff models ждёт модели Buff под индикатором (#399)", () => {
+test("buff models ждёт модели аккаунта под индикатором (#399)", () => {
   const models = read("packages/cli/src/commands/handlers/models.ts")
-  // rpc ждёт активации плагинов, список моделей — нет: сначала контекст, потом список.
+  // rpc ждёт активации плагинов, список моделей — нет: сначала настройка, потом список.
   expect(models).toContain("setupBuff")
-  expect(read("packages/cli/src/commands/handlers/buff/setup.ts")).toContain("BuffContext.Rpc")
+  expect(read("packages/cli/src/commands/handlers/buff/setup.ts")).toContain("BuffLocale.Rpc")
 })
 
 test("настройка при запуске, без отдельных команд (#401)", () => {
@@ -163,19 +152,10 @@ test("настройка при запуске, без отдельных ком
   expect(commands).toContain('"log in to a provider"')
   expect(read("packages/cli/src/commands/handlers/run.ts")).toContain("setupBuff")
   expect(read("packages/cli/src/acp/service.ts")).toContain('args: ["auth", "login"]')
-  // Вход прямо здесь (#401); с #966 — выбранным способом: вход через компанию — интеграция buff.
-  expect(read("packages/tui/src/feature-plugins/buff/context.tsx")).toContain("integrationID={picked.integration}")
-  expect(read("packages/schema/src/buff-first-run.ts")).toMatch(/value: "company", integration: COMPANY/)
-  expect(read("packages/schema/src/buff-first-run.ts")).toMatch(/const COMPANY = "buff"/)
-  expect(read("packages/app/src/buff/sign-in.tsx")).toContain('controller.select("buff")')
-  expect(read("packages/app/src/buff/context-chip.tsx")).toContain("openBuffSignIn")
 })
 
-test("инструменты пространства прописаны сами после входа (#368)", () => {
-  const tools = read("packages/core/src/buff/tools.ts")
-  expect(tools).toContain("/v1/mcp")
-  expect(tools).toContain("oauth: false")
-  expect(read("packages/core/src/buff/context.ts")).toContain("BuffTools.register(ctx, signedIn, saved)")
+test("форма MCP несёт Location — иначе интерфейс её не показывает и запись нельзя подтвердить (#371)", () => {
+  expect(read("packages/core/src/mcp/index.ts")).toContain("Effect.provideService(Location.Service, location)")
 })
 
 test("заголовок окна терминала — «Buff», а не «OC» (#398)", () => {
@@ -198,21 +178,6 @@ test("на пути входа в Buff не осталось прежних ан
     const src = read(file)
     for (const s of strings) expect(src, `${file}: «${s}»`).not.toContain(s)
   }
-})
-
-test("база знаний организации — свой MCP с прямыми инструментами knowledge_* (#371)", () => {
-  const tools = read("packages/core/src/buff/tools.ts")
-  expect(tools).toContain('knowledgeServerName = "knowledge"')
-  expect(tools).toContain("/v1/knowledge/mcp")
-  expect(tools).toContain("codemode: false")
-  // Форма MCP несёт Location, иначе интерфейс её не показывает и запись нельзя подтвердить.
-  expect(read("packages/core/src/mcp/index.ts")).toContain("Effect.provideService(Location.Service, location)")
-})
-
-test("репозитории проекта — свой MCP только для чтения, прямые инструменты repos_* (#372)", () => {
-  const tools = read("packages/core/src/buff/tools.ts")
-  expect(tools).toContain('reposServerName = "repos"')
-  expect(tools).toContain("/v1/repos/mcp")
 })
 
 test("наши команды контекста не перекрыты апстримными псевдонимами", () => {

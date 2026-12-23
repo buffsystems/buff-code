@@ -12,6 +12,7 @@ import { BuffBackground } from "@opencode/schema/buff-background"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
 import { isSizeRefusal } from "@opencode/schema/buff-turn-failure"
 import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
+import { BuffFolder } from "@opencode/schema/buff-folder"
 import type { BuffGoal } from "@opencode/schema/buff-goal"
 import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { BuffI18n } from "@opencode/schema/buff-i18n"
@@ -19,13 +20,14 @@ import { BuffLocale } from "../locale.js"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { BuffPermissionMode } from "@opencode/schema/buff-permission-mode"
-import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { BuffSetup } from "@opencode/schema/buff-setup"
 import { replyParcels } from "./reply-parcels.js"
 import { inLanguage, phoneRefusal } from "./refusal.js"
 import { explain, failedTurn } from "./failure.js"
-import { type BackgroundWork, chatFolderName, chatsRoot, data, heldOf, isChatFolder, rpc, sessionOrigin, str, type Kit, type Machine, type ProjectRow } from "./api-kit.js"
-import { chatPush, projectLine, putAway, type ChatPush } from "./chat-row.js"
+import { type BackgroundWork, chatFolderName, chatsRoot, data, heldOf, isChatFolder, rpc, sessionOrigin, str, unreadOf, unviewedOf, type Kit, type Machine, type ProjectRow } from "./api-kit.js"
+import { muteOps, type Mutes } from "./mutes.js"
+import { chatPush, foldersAtWork, projectLine, projectPush, putAway, waitingChats, type ChatPush } from "./chat-row.js"
 import { importedOf, machineOf, machineOps, runOf } from "./api-machine.js"
 import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
@@ -56,7 +58,8 @@ interface SessionInfo {
   parentID?: string
   projectID: string
   title?: string
-  time: { created: number; updated: number; archived?: number }
+  time: { created: number; updated: number; idle?: number; viewed?: number; archived?: number }
+  unread?: number
   metadata?: Record<string, unknown>
   model?: { id: string; providerID: string; variant?: string }
   /** Отменённый ход (#969): чат возвращён к этому сообщению, пока человек не отправил новое. */
@@ -164,6 +167,7 @@ const CHANGES_SESSION = new Set([
   "session.move",
   "session.archive",
   "session.pin",
+  "session.icon",
   "session.remove",
 ])
 
@@ -173,6 +177,8 @@ export interface MobileApi {
   state(session: string): Promise<SessionState>
   /** Строка чата для списков телефона (#1144); `withProject` — с его проектом (новый или перенесённый чат). */
   chat(session: string, withProject: boolean): Promise<ChatPush>
+  /** Изменившийся проект для списков телефона (#1235); null — сказать не о чем. */
+  project(id: string): Promise<ChatPush | null>
   /**
    * Новый чат под именем, которое дал бэкенд (#1092): сообщение ждало, пока облачная машина
    * просыпалась, и пришло от службы облачных машин, а не от клиента. Повтор той же доставки
@@ -202,6 +208,11 @@ export interface SessionState {
   background?: true
   /** Идущие фоновые задачи чата (#1226). */
   backgroundTasks?: readonly BuffBackground.Task[]
+  /**
+   * Конец последнего хода, которого ещё не видели (#1233): клиент, у которого чат на экране,
+   * возвращает его в `session.view`. Нет — всё просмотрено.
+   */
+  unviewed?: number
   messages: unknown[]
   permissions: unknown[]
   forms: unknown[]
@@ -308,10 +319,10 @@ const LARGE_SEALED_REPLY = 192 * 1024
 
 /** Чаты, которые идут за диалогами Claude Code (#1198), — как их знает служба слежения. */
 export interface ClaudeChats {
-  /** Идёт ли чат за диалогом и работает ли над ним Claude Code; `undefined` — обычный чат. */
-  follows(session: string): Promise<{ busy: boolean } | undefined>
-  /** Чаты, над диалогами которых Claude Code работает сейчас. */
-  working(): Promise<Set<string>>
+  /** Идёт ли чат за диалогом, работает ли над ним Claude Code и ждёт ли человека; `undefined` — обычный чат. */
+  follows(session: string): Promise<{ busy: boolean; waiting?: true } | undefined>
+  /** Чаты, чей диалог в Claude Code не закончил ход: идёт сам или ждёт ответа человека (#1232). */
+  working(): Promise<ReadonlyMap<string, "busy" | "waiting">>
 }
 
 /** Имя чата, как его даёт движок: по нему повтор команды узнаёт уже созданный чат (#1218). */
@@ -331,6 +342,8 @@ export function mobileApi(
     door?: FilesDoor
     /** Посылки через файловый шлюз (#1212): части файлов сопряжённого компьютера мимо канала. */
     parcels?: Parcels
+    /** Уведомления, выключенные на телефонах (#1243); без этого команд `notices.*` нет. */
+    mutes?: Mutes
     /** Сообщения с тем, что модель пишет прямо сейчас (#969): хранилище держит часть целиком, по окончании. */
     writing?: (messages: unknown[]) => unknown[]
     /** Сколько ждать названную модель или агента в оседающем каталоге; без этого — NAMED_MS. */
@@ -391,7 +404,12 @@ export function mobileApi(
       ),
       extra?.claudeChats?.working().catch(() => undefined),
     ])
-    return new Set([...own, ...(claude ?? [])])
+    return new Set([...own, ...(claude?.keys() ?? [])])
+  }
+  // Чаты, чей диалог ждёт ответа человека в самом Claude Code (#1232).
+  const waitingInClaude = async () => {
+    const claude = await extra?.claudeChats?.working().catch(() => undefined)
+    return [...(claude ?? [])].flatMap(([chat, state]) => (state === "waiting" ? [chat] : []))
   }
   // Чаты, чья фоновая работа ещё идёт (#1215); не сказала — отметки нет, список показывается и без неё.
   const background = async (): Promise<BackgroundWork> =>
@@ -406,28 +424,14 @@ export function mobileApi(
   // Сессии проекта, как их показывает окно: без дочерних (сабагенты) и архивных; где начаты,
   // идут ли сейчас и ждут ли человека — разрешения или ответа, своего или сабагента (#922).
   const sessionsOf = async (p: { id: string; canonical: string }, limit: number, cursor?: string) => {
-    const where = { "location[directory]": p.canonical }
-    const pending = (route: string) =>
-      call("GET", route, { query: where }).then(
-        (r) => {
-          const got = data<unknown>(r)
-          return (Array.isArray(got) ? (got as { sessionID?: string }[]) : []).flatMap((x) =>
-            x.sessionID ? [x.sessionID] : [],
-          )
-        },
-        () => [] as string[],
-      )
-    const [page, active, held, permissions, forms, marks] = await Promise.all([
+    const [page, active, held, marks] = await Promise.all([
       sessionPage(p.id, limit, cursor),
       working(),
       background(),
-      pending("/api/permission/request"),
-      pending("/api/form"),
       rpc<BuffSessionMarks.State | undefined>(kit, p.canonical, "buff.session-marks", "get").catch(() => undefined),
     ])
     const away = putAway(marks)
-    const parent = new Map(page.data.flatMap((x) => (x.parentID ? [[x.id, x.parentID] as const] : [])))
-    const waiting = new Set([...permissions, ...forms].map((id) => parent.get(id) ?? id))
+    const waiting = await waitingChats(kit, [p.canonical, ...foldersAtWork(page.data, active)], page.data)
     return {
       sessions: page.data.filter((x) => listed(x) && !away.has(x.id)).map((x) => ({
         id: x.id,
@@ -440,6 +444,8 @@ export function mobileApi(
         running: active.has(x.id),
         ...(waiting.has(x.id) ? { waiting: true } : {}),
         ...heldOf(held, x.id, active.has(x.id)),
+        ...unreadOf(x),
+        ...BuffSessionMarks.markOf(marks, x.id),
         // Режим «Настройка» (#765): сессии режима — своей группой на телефоне.
         ...(x.agent ? { agent: x.agent } : {}),
       })),
@@ -671,8 +677,11 @@ export function mobileApi(
     return {
       session,
       running,
+      // #1232: диалог ждёт ответа в самом Claude Code — здесь отвечать нечего, только сказать об этом.
+      ...(followed?.waiting ? { waiting: true as const } : {}),
       ...(!running && held.has(session) ? { background: true as const } : {}),
       ...(held.get(session)?.length ? { backgroundTasks: held.get(session)! } : {}),
+      ...unviewedOf(info),
       ...(followed ? { follows: "claude-code" as const } : {}),
       messages: (await phonePage(session, extra?.writing?.(list(messages)) ?? list(messages))) as unknown[],
       permissions: [...list(permissions), ...asking.flatMap((a) => a.permissions)],
@@ -973,8 +982,7 @@ export function mobileApi(
         ) ?? []
       // #1202: the clients tell a folder by its closing `/`; on Windows the core separates by `\`.
       // Elsewhere `\` is a legal character of a name and stays.
-      const windows = /^([a-z]:[\\/]|\\\\)/i.test(where)
-      return { entries: windows ? entries.map((e) => ({ ...e, path: e.path.replaceAll("\\", "/") })) : entries }
+      return { entries: entries.map((e) => ({ ...e, path: BuffFolder.slashed(where, e.path) })) }
     },
     // Файл проекта на телефон: только внутри каталога сессии (`insideFolder` отказывает в выходе за него), частями.
     "files.read": async (args) => {
@@ -1171,6 +1179,7 @@ export function mobileApi(
       if (!(await background()).get(session)?.some((task) => task.id === id)) return { stopped: false }
       return rpc<{ stopped: boolean }>(kit, (await home()).directory, BuffBackground.Rpc.id, "stop", { id })
     },
+    ...muteOps(extra?.mutes),
     "session.unwatch": async (args, record) => {
       watches?.unwatch(record.device, str(args, "session"))
       return {}
@@ -1254,6 +1263,13 @@ export function mobileApi(
     "sessions.list": async (args) => {
       const p = await project(str(args, "project"))
       return sessionsOf(p, Number(args.limit ?? 50), typeof args.cursor === "string" ? args.cursor : undefined)
+    },
+    // Чат просмотрен до этого конца хода (#1233): отметка общая для всех клиентов.
+    "session.view": async (args) => {
+      const idle = Number(args.idle)
+      if (!Number.isFinite(idle)) throw phoneRefusal("Say up to which turn the chat was seen")
+      await call("POST", `/api/session/${str(args, "session")}/view`, { body: { idle } })
+      return {}
     },
     "session.get": async (args) => call("GET", `/api/session/${str(args, "session")}`),
     // Сводка сжатия для модели (#761) — целиком: в ленте она идёт обрезанной, как всё длинное.
@@ -1356,9 +1372,11 @@ export function mobileApi(
     directoryOf,
     looseChat,
     working,
+    waitingInClaude,
     background,
     door,
     parcels,
+    mutes: extra?.mutes,
     takeUpload: (id) => {
       const u = uploaded(id)
       return { name: u.name, mime: u.mime, bytes: Buffer.from(u.parts.join(""), "base64") }
@@ -1389,6 +1407,7 @@ export function mobileApi(
   return {
     state,
     chat: (session, withProject) => chatPush(kit, session, withProject),
+    project: (id) => projectPush(kit, id),
     async deliver(record, id, given) {
       const args = keptFiles(given)
       // Сообщение в чат, который у машины уже есть: повтор той же команды не отправляет его снова.

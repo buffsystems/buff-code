@@ -213,3 +213,14 @@ test("a context limit choice for a session whose transcript is not loaded only u
   expect(next.session.info.ses_1?.limit).toEqual({ context: 64_000 })
   expect(next.session.message.ses_1).toBeUndefined()
 })
+
+// #1231: the chat's time follows its last message, whoever wrote it, and only it.
+test("a step of the answer moves the chat's time, a new model does not", () => {
+  const before = loaded()
+  const updated = (state: DataState) => state.session.info.ses_1?.time.updated
+  const old = { ...before.session.info.ses_1!, time: { created: 0, updated: 0 } }
+  const state = { ...before, session: { ...before.session, info: { ses_1: old } } }
+  expect(updated(fold(state, event("session.model.selected", { sessionID: "ses_1", model })))).toBe(0)
+  const started = step()
+  expect(updated(fold(state, started))).toBe(started.created)
+})

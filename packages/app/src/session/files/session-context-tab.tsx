@@ -21,7 +21,6 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useSessionLayout } from "@/session/session-layout"
 import { createSessionContextFormatter } from "./session-context-format"
-import { useBuffSessionCost } from "@/buff/billing"
 
 function Stat(props: { label: string; value: JSX.Element }) {
   return (
@@ -137,12 +136,7 @@ export function SessionContextTab() {
   })
   const formatter = createMemo(() => createSessionContextFormatter(language.intl()))
 
-  // Buff (#455): у сессии на модели Buff — оценка в рублях по ценам тарифа.
-  const buffCost = useBuffSessionCost(() => params.id)
-  const cost = createMemo(() => {
-    const buff = buffCost()
-    return buff ? (buff.text ?? "—") : usd().format(info()?.cost ?? 0)
-  })
+  const cost = createMemo(() => usd().format(info()?.cost ?? 0))
 
   const counts = createMemo(() => {
     const all = messages()

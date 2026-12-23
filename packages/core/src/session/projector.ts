@@ -49,6 +49,24 @@ type Usage = {
 
 const ForkBatchSize = 500
 
+/**
+ * Buff (#1231): `time_updated` is when the chat's last message came, whoever wrote it: lists show it,
+ * sort and page by it. Any other change of the row keeps it — left out, the column's $onUpdate would
+ * stamp the present.
+ */
+const sameRecency = { time_updated: sql`${SessionTable.time_updated}` }
+
+const messageCame = (
+  db: DatabaseService,
+  event: { readonly created: number; readonly data: { readonly sessionID: SessionSchema.ID } },
+) =>
+  db
+    .update(SessionTable)
+    .set({ time_updated: sql`max(${SessionTable.time_updated}, ${event.created})` })
+    .where(eq(SessionTable.id, event.data.sessionID))
+    .run()
+    .pipe(Effect.orDie)
+
 const forkTitle = (value?: string) => {
   if (value === undefined) return
   const match = value.match(/^(.+) \(fork #(\d+)\)$/)
@@ -401,6 +419,9 @@ function insertMessage(db: DatabaseService, event: SessionEvent.DurableEvent, me
     .pipe(Effect.orDie)
 }
 
+// Unread uses a strict timestamp comparison, so every terminal must advance even within one millisecond.
+const nextIdle = (time: number) => sql`max(${time}, coalesce(${SessionTable.time_idle} + 1, ${time}))`
+
 function projectIdle(
   db: DatabaseService,
   event:
@@ -421,9 +442,10 @@ function projectIdle(
     yield* db
       .update(SessionTable)
       .set({
-        // Unread uses a strict timestamp comparison, so every terminal must advance even within one millisecond.
-        time_idle: sql`max(${time}, coalesce(${SessionTable.time_idle} + 1, ${time}))`,
+        time_idle: nextIdle(time),
         idle_outcome: outcome,
+        // A turn the person stopped is no answer waiting for them (#1233).
+        ...(outcome === "interrupted" ? {} : { unread: sql`${SessionTable.unread} + 1` }),
         time_updated: sql`${SessionTable.time_updated}`,
       })
       .where(eq(SessionTable.id, event.data.sessionID))
@@ -496,7 +518,7 @@ const layer = Layer.effectDiscard(
             path: event.data.subpath,
             ...(event.data.projectID ? { project_id: event.data.projectID } : {}),
             workspace_id: event.data.location.workspaceID ? Workspace.ID.make(event.data.location.workspaceID) : null,
-            time_updated: event.created,
+            ...sameRecency,
           })
           .where(eq(SessionTable.id, event.data.sessionID))
           .run()
@@ -571,7 +593,7 @@ const layer = Layer.effectDiscard(
         yield* run(db, event)
         yield* db
           .update(SessionTable)
-          .set({ agent: event.data.agent, time_updated: event.created })
+          .set({ agent: event.data.agent, ...sameRecency })
           .where(eq(SessionTable.id, event.data.sessionID))
           .run()
           .pipe(Effect.orDie)
@@ -582,7 +604,7 @@ const layer = Layer.effectDiscard(
         yield* run(db, event)
         yield* db
           .update(SessionTable)
-          .set({ model: event.data.model, time_updated: event.created })
+          .set({ model: event.data.model, ...sameRecency })
           .where(eq(SessionTable.id, event.data.sessionID))
           .run()
           .pipe(Effect.orDie)
@@ -593,7 +615,7 @@ const layer = Layer.effectDiscard(
         yield* run(db, event)
         yield* db
           .update(SessionTable)
-          .set({ context_limit: event.data.limit?.context ?? null, time_updated: event.created })
+          .set({ context_limit: event.data.limit?.context ?? null, ...sameRecency })
           .where(eq(SessionTable.id, event.data.sessionID))
           .run()
           .pipe(Effect.orDie)
@@ -602,7 +624,7 @@ const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.Renamed, (event) =>
       db
         .update(SessionTable)
-        .set({ title: event.data.title, time_updated: event.created })
+        .set({ title: event.data.title, ...sameRecency })
         .where(eq(SessionTable.id, event.data.sessionID))
         .run()
         .pipe(Effect.orDie),
@@ -610,7 +632,7 @@ const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.Permissions, (event) =>
       db
         .update(SessionTable)
-        .set({ permission: event.data.permissions, time_updated: event.created })
+        .set({ permission: event.data.permissions, ...sameRecency })
         .where(eq(SessionTable.id, event.data.sessionID))
         .run()
         .pipe(Effect.orDie),
@@ -623,12 +645,26 @@ const layer = Layer.effectDiscard(
           // Monotone watermark: a duplicate or stale view never regresses, and a terminal event
           // committing after the viewer's observation keeps the newer idle transition unread.
           time_viewed: sql`max(${idle}, coalesce(${SessionTable.time_viewed}, ${idle}))`,
+          unread: sql`case when ${idle} >= ${SessionTable.time_idle} then 0 else ${SessionTable.unread} end`,
           time_updated: sql`${SessionTable.time_updated}`,
         })
         .where(eq(SessionTable.id, event.data.sessionID))
         .run()
         .pipe(Effect.orDie)
     })
+    yield* bus.project(SessionEvent.Answered, (event) =>
+      db
+        .update(SessionTable)
+        .set({
+          time_idle: nextIdle(event.created),
+          idle_outcome: "succeeded",
+          unread: sql`${SessionTable.unread} + 1`,
+          time_updated: sql`${SessionTable.time_updated}`,
+        })
+        .where(eq(SessionTable.id, event.data.sessionID))
+        .run()
+        .pipe(Effect.orDie),
+    )
     yield* bus.project(SessionEvent.MessageContentUpdated, (event) => run(db, event))
     yield* bus.project(SessionEvent.UsageRecorded, (event) => applyUsage(db, event.data.sessionID, event.data))
     yield* bus.project(SessionEvent.Forked, (event) => projectFork(db, event))
@@ -673,12 +709,7 @@ const layer = Layer.effectDiscard(
           item: event.data.item,
           timeCreated: event.created,
         })
-        yield* db
-          .update(SessionTable)
-          .set({ time_updated: event.created })
-          .where(eq(SessionTable.id, event.data.sessionID))
-          .run()
-          .pipe(Effect.orDie)
+        if (event.data.item.type === "user" || event.data.item.type === "synthetic") yield* messageCame(db, event)
       }),
     )
     yield* bus.project(SessionEvent.InboxCancelled, (event) =>
@@ -707,12 +738,18 @@ const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.Skill.Activated, (event) => run(db, event))
     yield* bus.project(SessionEvent.Shell.Started, (event) => run(db, event))
     yield* bus.project(SessionEvent.Shell.Ended, (event) => run(db, event))
-    yield* bus.project(SessionEvent.Step.Started, (event) => run(db, event))
+    yield* bus.project(SessionEvent.Step.Started, (event) =>
+      Effect.gen(function* () {
+        yield* run(db, event)
+        yield* messageCame(db, event)
+      }),
+    )
     yield* bus.project(SessionEvent.Step.Streamed, (event) => run(db, event))
     yield* bus.project(SessionEvent.Step.Ended, (event) =>
       Effect.gen(function* () {
         yield* run(db, event)
         yield* applyUsage(db, event.data.sessionID, event.data)
+        yield* messageCame(db, event)
       }),
     )
     yield* bus.project(SessionEvent.Step.Failed, (event) =>
@@ -720,6 +757,7 @@ const layer = Layer.effectDiscard(
         yield* run(db, event)
         if (event.data.cost !== undefined && event.data.tokens !== undefined)
           yield* applyUsage(db, event.data.sessionID, { cost: event.data.cost, tokens: event.data.tokens })
+        yield* messageCame(db, event)
       }),
     )
     yield* bus.project(SessionEvent.Text.Started, (event) => run(db, event))
@@ -756,7 +794,7 @@ const layer = Layer.effectDiscard(
           .update(SessionTable)
           .set({
             revert: { ...revert, files: revert.files ? [...revert.files] : undefined },
-            time_updated: event.created,
+            ...sameRecency,
           })
           .where(eq(SessionTable.id, event.data.sessionID))
           .run()
@@ -766,7 +804,7 @@ const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.RevertEvent.Cleared, (event) =>
       db
         .update(SessionTable)
-        .set({ revert: null, time_updated: event.created })
+        .set({ revert: null, ...sameRecency })
         .where(eq(SessionTable.id, event.data.sessionID))
         .run()
         .pipe(Effect.orDie, Effect.asVoid),
@@ -801,7 +839,7 @@ const layer = Layer.effectDiscard(
           .pipe(Effect.orDie)
         yield* db
           .update(SessionTable)
-          .set({ revert: null, time_updated: event.created })
+          .set({ revert: null, ...sameRecency })
           .where(eq(SessionTable.id, event.data.sessionID))
           .run()
           .pipe(Effect.orDie)

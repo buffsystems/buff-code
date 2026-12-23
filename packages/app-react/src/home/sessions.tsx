@@ -23,6 +23,7 @@ import { useI18n } from "../i18n/provider"
 import { useServerData } from "../react/core"
 import { ContextMenu } from "../shell/menu/context-menu"
 import { useDialog } from "../dialog/dialogs"
+import { ImproveMenuItem } from "../buff/improve/menu-item"
 import { ExportDialog } from "../session/export/export-dialog"
 import { ProjectAvatar, SessionProgress } from "../shell/project-avatar"
 import { sessionActivity } from "../shell/tabs/activity"
@@ -31,6 +32,7 @@ import { homeSearchKey, type HomeSessionGroup, type HomeSessionRecord } from "./
 import type { HomeSearch } from "./search"
 import { foldRunSections, isRuns } from "../shell/sessions/runs"
 import { RunsRow, useRunsView } from "../shell/sessions/runs-row"
+import { OwnChatIcon } from "../shell/sessions/chat-icon"
 import { BuffAutomation } from "@opencode/schema/buff-automation"
 
 export type OpenOptions = { background?: boolean }
@@ -373,6 +375,7 @@ function HomeSessionRow(props: {
           >
             {i18n.buff.t("Export…")}
           </DropdownMenuItem>
+          <ImproveMenuItem server={props.server} sessionID={session.id} title={title} />
           {BuffFeatures.sessionTransfer && (
             <DropdownMenuItem onSelect={() => void props.actions.export(session)}>
               {i18n.t("common.export")}…
@@ -528,7 +531,9 @@ function SessionLeading(props: { record: HomeSessionRecord; server: Server; open
         <SessionProgress size={16} />
       ) : (
         <span className="relative flex">
-          <ProjectAvatar name={props.record.projectName} size={20} />
+          <OwnChatIcon server={props.server} sessionID={id}>
+            <ProjectAvatar name={props.record.projectName} size={20} />
+          </OwnChatIcon>
           {activity.unread && <span className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-primary" />}
         </span>
       )}

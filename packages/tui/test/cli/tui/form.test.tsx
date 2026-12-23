@@ -21,7 +21,7 @@ async function mountForm(
   fields?: FormWithLocation["fields"],
   height = 20,
   clipboardText?: string,
-  response?: { reply?: 404 | 409; cancel?: 404 | 409; syncFailure?: boolean },
+  response?: { reply?: 404 | 409; cancel?: 404 | 409; syncFailure?: boolean; held?: Promise<Response> },
   metadata?: FormWithLocation["metadata"],
 ) {
   const state = path.join(root, "state")
@@ -67,6 +67,11 @@ async function mountForm(
     if (url.pathname === "/api/session/ses_test/form/frm_test/reply")
       return request.json().then((answer) => {
         replies.push(answer)
+        if (response?.held)
+          return response.held.then((held) => {
+            terminal = held.ok
+            return held
+          })
         return response?.reply ? failure(response.reply) : new Response(null, { status: 204 })
       })
     if (url.pathname === "/api/session/ses_test/form/frm_test" && request.method === "DELETE") {
@@ -788,6 +793,109 @@ test("space does not select a single-choice option", async () => {
     prompt.app.mockInput.pressKey(" ")
     expect(prompt.app.captureCharFrame()).not.toContain("Staging ✓")
     expect(prompt.replies).toEqual([])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+// #1240: the form covers what the agent wrote before it asked — folded, it leaves that to be read.
+test("a folded form keeps its answers and takes no key as an answer or a refusal", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, twoQuestions, 20, undefined, {
+    held: Promise.resolve(new Response(null, { status: 204 })),
+  })
+  try {
+    await prompt.app.waitForFrame((frame) => frame.includes("Red") && frame.includes("свернуть"))
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("Big"))
+    prompt.app.mockInput.pressKey("n", { ctrl: true })
+    await prompt.app.waitForFrame((frame) => !frame.includes("Big") && frame.includes("Вопрос 2 из 2 · Size"))
+    prompt.app.mockInput.pressKey("1")
+    prompt.app.mockInput.pressTab()
+    await Bun.sleep(50)
+    prompt.app.mockInput.pressEscape()
+    await prompt.app.waitForFrame((frame) => frame.includes("Big"))
+    expect(prompt.cancellations).toEqual([])
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("Color: Red") && frame.includes("Size: Big"))
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("Composer ready"))
+    expect(prompt.replies).toEqual([{ answer: { q0: "red", q1: "big" } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("text being typed is there when the folded form opens, and typing goes on", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [{ key: "name", type: "string", title: "Name" }])
+  try {
+    await prompt.app.waitForFrame((frame) => frame.includes("Name"))
+    await prompt.app.mockInput.typeText("abc")
+    await prompt.app.waitForFrame((frame) => frame.includes("abc"))
+    prompt.app.mockInput.pressKey("n", { ctrl: true })
+    await prompt.app.waitForFrame((frame) => !frame.includes("abc") && frame.includes("развернуть"))
+    await prompt.app.mockInput.typeText("lost")
+    prompt.app.mockInput.pressKey("n", { ctrl: true })
+    await prompt.app.waitForFrame((frame) => frame.includes("abc"))
+    await prompt.app.mockInput.typeText("d")
+    await prompt.app.waitForFrame((frame) => frame.includes("abcd"))
+    expect(prompt.app.captureCharFrame()).not.toContain("lost")
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+// #1236: the last question is answered — the form says «sending» until the server takes the answer.
+const twoQuestions: FormWithLocation["fields"] = [
+  { key: "q0", type: "string", title: "Color", options: [{ value: "red", label: "Red" }] },
+  { key: "q1", type: "string", title: "Size", options: [{ value: "big", label: "Big" }] },
+]
+
+async function answerBoth(root: string, held: Promise<Response>) {
+  const prompt = await mountForm(root, 80, twoQuestions, 20, undefined, { held })
+  await prompt.app.waitForFrame((frame) => frame.includes("Red"))
+  prompt.app.mockInput.pressEnter()
+  await prompt.app.waitForFrame((frame) => frame.includes("Big"))
+  prompt.app.mockInput.pressEnter()
+  await prompt.app.waitForFrame((frame) => frame.includes("Color: Red"))
+  prompt.app.mockInput.pressEnter()
+  await prompt.app.waitForFrame((frame) => frame.includes("Отправляем ответ"))
+  return prompt
+}
+
+test("while the answer is on its way the form neither returns to the first question nor sends twice", async () => {
+  await using tmp = await tmpdir()
+  const held = Promise.withResolvers<Response>()
+  const prompt = await answerBoth(tmp.path, held.promise)
+  try {
+    prompt.app.mockInput.pressTab()
+    prompt.app.mockInput.pressEnter()
+    prompt.app.mockInput.pressEscape()
+    await Bun.sleep(50)
+    await prompt.app.renderOnce()
+    const frame = prompt.app.captureCharFrame()
+    expect(frame).toContain("Отправляем ответ")
+    expect(frame).not.toContain("Red")
+    expect(prompt.replies).toEqual([{ answer: { q0: "red", q1: "big" } }])
+    expect(prompt.cancellations).toEqual([])
+    held.resolve(new Response(null, { status: 204 }))
+    await prompt.app.waitForFrame((next) => next.includes("Composer ready"))
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("an answer that did not go brings the review back with the answers as they were", async () => {
+  await using tmp = await tmpdir()
+  const held = Promise.withResolvers<Response>()
+  const prompt = await answerBoth(tmp.path, held.promise)
+  try {
+    held.resolve(json({ message: "No way through" }, { status: 500 }))
+    const frame = await prompt.app.waitForFrame((next) => next.includes("Color: Red"))
+    expect(frame ?? prompt.app.captureCharFrame()).toContain("Size: Big")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame(() => prompt.replies.length === 2)
   } finally {
     prompt.app.renderer.destroy()
   }

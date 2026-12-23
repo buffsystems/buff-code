@@ -17,6 +17,7 @@ import { SessionSchema } from "../session/schema.js"
 import { SessionMessageTable, SessionTable } from "../session/sql.js"
 import { ClaudeMirrorBusy } from "./claude-mirror/busy.js"
 import { ClaudeMirrorPlan } from "./claude-mirror/plan.js"
+import { ClaudeMirrorTurns } from "./claude-mirror/turns.js"
 import { BuffHarnessImportService } from "./harness-import-service.js"
 import { HarnessChatsClaudeCode } from "./harness-import/chats/index.js"
 import { HarnessImport } from "./harness-import/index.js"
@@ -39,10 +40,21 @@ import { BuffLocale } from "./locale.js"
  */
 
 /** Чат изменился или Claude Code начал либо кончил работу над ним. */
-export interface Change {
+export interface Change extends Turn {
   readonly sessionID: string
-  readonly busy: boolean
 }
+
+/** Ход диалога: идёт ли он и стоит ли на ответе человека (#1232) — тогда он тоже не закончен. */
+export interface Turn {
+  readonly busy: boolean
+  readonly waiting?: true
+}
+
+const turnOf = (state: ClaudeMirrorBusy.State | undefined): Turn => ({
+  busy: state !== undefined,
+  ...(state === "waiting" ? { waiting: true as const } : {}),
+})
+const sameTurn = (a: Turn | undefined, b: Turn) => a?.busy === b.busy && a.waiting === b.waiting
 
 /** Что служба помнит о чате между сверками. */
 interface Kept {
@@ -53,6 +65,9 @@ interface Kept {
   readonly size: number
   readonly mtime: number
   readonly busy: boolean
+  readonly waiting?: true
+  /** Ходы диалога, о которых чат уже сказал (#1233); нет — запись старой службы. */
+  readonly turns?: ClaudeMirrorTurns.Turns
   /** Чат продолжили в Buff Code: за диалогом он больше не идёт. */
   readonly foreign?: true
 }
@@ -178,7 +193,7 @@ const make = Effect.gen(function* () {
    * Сверить чат с диалогом. Ответ — идёт ли чат за диалогом (и работает ли над ним Claude Code);
    * `undefined` — не идёт: не из Claude Code, продолжен в Buff Code, или диалога больше нет.
    */
-  const check = async (chat: string, busyNow: ReadonlySet<string>): Promise<{ busy: boolean } | undefined> => {
+  const check = async (chat: string, now: ClaudeMirrorBusy.Dialogs): Promise<Turn | undefined> => {
     const claude = chats.get(chat)
     if (!claude) return undefined
     const was = await kept(chat)
@@ -186,8 +201,8 @@ const make = Effect.gen(function* () {
     const file = files.get(claude)
     const size = file ? await stat(file).catch(() => undefined) : undefined
     if (!file || !size) return undefined
-    const busy = busyNow.has(claude)
-    if (was && was.size === size.size && was.mtime === size.mtimeMs && was.busy === busy) return { busy }
+    const turn = turnOf(now.get(claude))
+    if (was && was.size === size.size && was.mtime === size.mtimeMs && sameTurn(was, turn)) return turn
     const sessionID = SessionSchema.ID.make(chat)
     const info = await run_(sessions.get(sessionID).pipe(Effect.option))
     if (info._tag === "None") return undefined
@@ -202,10 +217,10 @@ const make = Effect.gen(function* () {
     const read = await HarnessChatsClaudeCode.convert(file, {
       home: global.home,
       untitled: info.value.title || BuffLocale.t("untitled chat"),
-      live: busy,
+      live: turn.busy,
     }).catch(() => undefined)
     // Файл не прочитался или в нём пока нет сообщений — чат остаётся как был, до следующего раза.
-    if (!read || !read.data.messages.length) return was ? { busy: was.busy } : undefined
+    if (!read || !read.data.messages.length) return was ? { busy: was.busy, ...(was.waiting ? { waiting: true } : {}) } : undefined
     const fresh = read.data.messages.map((message) => {
       const { id, type, ...data } = encodeMessage(message)
       return { id, type, data, created: DateTime.toEpochMillis(message.time.created) }
@@ -214,23 +229,28 @@ const make = Effect.gen(function* () {
     if (plan.kind === "foreign") return leave()
     const title = read.title?.trim() || info.value.title || ""
     if (plan.kind === "write") await run_(write(sessionID, title, read.updated, plan))
+    const turns = ClaudeMirrorTurns.since(was?.turns, ClaudeMirrorTurns.count(fresh), turn.busy)
     await keep(chat, {
       tail: plan.kind === "write" ? plan.tail : (stored.at(-1)?.id ?? ""),
       rows: plan.kind === "write" ? plan.rows : stored.length,
       size: size.size,
       mtime: size.mtimeMs,
-      busy,
+      ...turn,
+      turns: turns.keep,
     })
-    if (plan.kind === "write" || was?.busy !== busy) emit({ sessionID: chat, busy })
-    return { busy }
+    const idle = info.value.time.idle
+    if (turns.seen && idle) await run_(sessions.view({ sessionID, idle: DateTime.toEpochMillis(idle) }))
+    if (turns.answered) await run_(bus.publish(SessionEvent.Answered, { sessionID }))
+    if (plan.kind === "write" || !sameTurn(was, turn)) emit({ sessionID: chat, ...turn })
+    return turn
   }
 
   // Сверки одного чата идут по очереди: вторая видит то, что записала первая.
   const lines = new Map<string, Promise<unknown>>()
-  const sync = (chat: string, busyNow?: ReadonlySet<string>): Promise<{ busy: boolean } | undefined> => {
+  const sync = (chat: string, now?: ClaudeMirrorBusy.Dialogs): Promise<Turn | undefined> => {
     const next = (lines.get(chat) ?? Promise.resolve())
       .catch(() => undefined)
-      .then(async () => check(chat, busyNow ?? (await ClaudeMirrorBusy.read(claudeHome()))))
+      .then(async () => check(chat, now ?? (await ClaudeMirrorBusy.read(claudeHome()))))
     lines.set(chat, next)
     void next.finally(() => lines.get(chat) === next && lines.delete(chat)).catch(() => undefined)
     return next
@@ -251,10 +271,10 @@ const make = Effect.gen(function* () {
     )
   }
   const chatOf = (claude: string) => [...chats].find(([, id]) => id === claude)?.[0]
-  let working = new Set<string>()
+  let working: ClaudeMirrorBusy.Dialogs = new Map()
   const statusChanged = async () => {
     const now = await ClaudeMirrorBusy.read(claudeHome())
-    const flipped = [...new Set([...now, ...working])].filter((id) => now.has(id) !== working.has(id))
+    const flipped = [...new Set([...now.keys(), ...working.keys()])].filter((id) => now.get(id) !== working.get(id))
     working = now
     for (const claude of flipped) {
       const chat = chatOf(claude)
@@ -306,19 +326,22 @@ const make = Effect.gen(function* () {
       return () => void listeners.delete(listener)
     },
     /**
-     * Идёт ли чат за диалогом Claude Code и работает ли Claude Code над ним; заодно чат сверяется
+     * Идёт ли чат за диалогом Claude Code, работает ли Claude Code над ним и ждёт ли ответа человека; заодно чат сверяется
      * с диалогом. `undefined` — обычный чат.
      */
-    follows: async (chat: string): Promise<{ busy: boolean } | undefined> => {
+    follows: async (chat: string): Promise<Turn | undefined> => {
       await known()
       return chats.has(chat) ? sync(chat) : undefined
     },
-    /** Чаты, над диалогами которых Claude Code работает прямо сейчас, — для списков. */
-    working: async (): Promise<Set<string>> => {
+    /** Чаты, чей диалог в Claude Code не закончил ход, и ждёт ли он человека, — для списков. */
+    working: async (): Promise<ClaudeMirrorBusy.Dialogs> => {
       await known()
-      const busy = await ClaudeMirrorBusy.read(claudeHome())
-      const out = new Set<string>()
-      for (const [chat, claude] of chats) if (busy.has(claude) && !(await kept(chat))?.foreign) out.add(chat)
+      const now = await ClaudeMirrorBusy.read(claudeHome())
+      const out = new Map<string, ClaudeMirrorBusy.State>()
+      for (const [chat, claude] of chats) {
+        const state = now.get(claude)
+        if (state && !(await kept(chat))?.foreign) out.set(chat, state)
+      }
       return out
     },
     /**

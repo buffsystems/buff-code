@@ -100,7 +100,7 @@ describe("asking an actor", () => {
     const w = world({ fail: { type: "provider", message: "insufficient", status: 402 } })
     const failure = await w.ask({ actor, instructions: "x", key: "k1" }).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(WorkflowExecute.ProviderStop)
-    expect((failure as Error).message).toContain("Средства организации закончились")
+    expect((failure as Error).message).toContain("закончились средства или квота (ответ 402: insufficient)")
   })
   test("each step is recorded with its metrics: tokens, files, lines", async () => {
     const w = world()

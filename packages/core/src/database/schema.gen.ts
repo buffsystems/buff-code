@@ -213,6 +213,7 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`time_updated\` integer NOT NULL,
           \`time_idle\` integer,
           \`time_viewed\` integer,
+          \`unread\` integer DEFAULT 0 NOT NULL,
           \`idle_outcome\` text,
           \`time_compacting\` integer,
           \`time_archived\` integer,

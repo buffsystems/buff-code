@@ -156,21 +156,10 @@ export const session = {
   "{provider} rejected the request ({said}).": "{provider} отклонил запрос ({said}).",
   "Error in Buff Code ({said}). Copy the details and send them to support.":
     "Ошибка в Buff Code ({said}). Скопируйте подробности и передайте в поддержку.",
-  "You have no access to the organization {org}. Choose another organization or contact the administrator.":
-    "У вас нет доступа к организации {org}. Выберите другую организацию или обратитесь к администратору.",
-  "No Buff organization and project are chosen for this folder. Choose the context and try again.":
-    "Для этого каталога не выбраны организация и проект Buff. Выберите контекст и повторите.",
-  "The request did not reach the model: it is not available in this folder. Choose the Buff context and a model, then try again.":
-    "Запрос не дошёл до модели: она недоступна в этом каталоге. Выберите контекст Buff и модель, затем повторите.",
-  "The organization has run out of funds. Top up the balance in the Buff cabinet and try again.":
-    "Средства организации закончились. Пополните баланс в кабинете Buff и повторите.",
-  "The Buff sign-in is no longer valid: {message}": "Вход в Buff больше не действует: {message}",
-  "No connection to the company connector. Check the network and try again.":
-    "Нет связи с коннектором компании. Проверьте сеть и повторите.",
+  "This chat ran on your organization's model, and Buff Code no longer signs in through a company. Choose another model.":
+    "Этот чат шёл на модели вашей организации, а входа через компанию в Buff Code больше нет. Выберите другую модель.",
   "The model did not answer. Repeat the request.": "Модель не ответила. Повторите запрос.",
   "Sign in again": "Войти заново",
-  "Choose context": "Выбрать контекст",
-  "Balance and cabinet": "Баланс и кабинет",
   "Replace the key": "Заменить ключ",
   "Connect the provider": "Подключить провайдера",
   Copied: "Скопировано",
@@ -180,9 +169,6 @@ export const session = {
   Details: "Подробности",
   Copy: "Копировать",
   "↑ — put the message back into the input": "↑ — вернуть сообщение в поле ввода",
-  "/connect — sign in again": "/connect — войти заново",
-  "/org — choose the organization and project": "/org — выбрать организацию и проект",
-  "/balance — balance and the cabinet address": "/balance — остаток и адрес кабинета",
   "/connect — replace the provider key": "/connect — заменить ключ провайдера",
   "/connect — connect the provider": "/connect — подключить провайдера",
   "Changed {n} file|Changed {n} files": "Изменён {n} файл|Изменено {n} файла|Изменено {n} файлов",
@@ -336,7 +322,6 @@ export const session = {
   "to archive": "в архив",
   chats: "чаты",
   archive: "архив",
-  "Command /org.": "Команда /org.",
   "Create automation": "Создать автоматизацию",
   "ctrl+d stop": "ctrl+d стоп",
   Committed: "Закоммичено",
@@ -363,7 +348,6 @@ export const session = {
   "{title} is open. The main chat is in the next tab.": "{title} открыт. Основной чат — в соседней вкладке.",
   "{hint}. Empty — just reject.": "{hint}. Пусто — просто отказать.",
   "Add to chat": "Добавить в чат",
-  "{cost} — estimated by the tariff": "{cost} — оценка по тарифу",
   "{cost} spent": "Потрачено {cost}",
   "Goal reached: {reason}": "Цель достигнута: {reason}",
   "Iteration {iteration}: {reason}": "Итерация {iteration}: {reason}",
@@ -527,6 +511,7 @@ export const session = {
   "Your unsent text was set aside": "Ваш неотправленный текст отложен",
   "The box now holds the request you went back to.": "В поле ввода теперь запрос, к которому вы вернулись.",
   "Bring my text back": "Вернуть мой текст",
+  "Sending the answer…": "Отправляем ответ…",
   "Send the remark": "Отправить замечание",
   "Connections in this chat": "Подключения в этом чате",
   "Turn a connection off for this chat only": "Выключить подключение только для этого чата",

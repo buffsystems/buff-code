@@ -66,9 +66,6 @@ export const phone = {
   "from the phone «{device}»": "с телефона «{device}»",
   "from the phone": "с телефона",
   // дом машины (#639)
-  "Pairing phones is forbidden by the policy of «{name}»: Buff Code is signed in there, and its rules apply to this machine.":
-    "Подключать телефоны запрещено политикой «{name}»: Buff Code вошёл туда, и её правила действуют на эту машину.",
-  "Signed in to «{name}»: its phone policy applies": "Вход в «{name}»: действует её политика телефонов",
   // служба телефона (#639/#640): отказы и уведомления, которые видит человек на телефоне
   "No link to the gateway {gateway}: check the internet — the connection retries by itself.":
     "Нет связи со шлюзом {gateway}: проверьте интернет — подключение повторяется само.",
@@ -79,6 +76,7 @@ export const phone = {
     "Служба Buff Code не запущена — телефон работает через неё.",
   "The field {key} is required": "Нужно поле {key}",
   "No such project on this machine": "Такого проекта на машине нет",
+  "Not said which notifications to turn off, or for how long": "Не сказано, какие уведомления выключить и на какой срок",
   "The file did not upload completely — attach it again": "Файл не догрузился — прикрепите его снова",
   "The file access has expired — try again": "Доступ к файлу истёк — повторите",
   "There is no room left for the file": "Для файла не осталось места",
@@ -102,6 +100,7 @@ export const phone = {
   "No such agent in this Buff Code": "Такого агента в этом Buff Code нет",
   "A text or a file is required": "Нужен текст или файл",
   "Unknown delivery mode": "Неизвестный способ отправки",
+  "Say up to which turn the chat was seen": "Укажите, до какого хода чат просмотрен",
   "The decision is once, always or reject": "Решение: once, always или reject",
   "The agent waits for a permission": "Агент ждёт разрешения",
   "The agent asked a question": "Агент задал вопрос",

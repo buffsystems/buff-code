@@ -25,7 +25,7 @@ export interface TurnFailure {
   /** Что показать человеку. */
   readonly text: string
   /** Действие, которое исправляет причину, если оно есть. */
-  readonly action?: "sign-in" | "choose-context" | "top-up" | "replace-key" | "connect-provider"
+  readonly action?: "replace-key" | "connect-provider"
   /** Отказ как пришёл — для «Подробности» и для письма в поддержку. */
   readonly details: string
   /**
@@ -35,10 +35,10 @@ export interface TurnFailure {
   readonly files?: TurnFiles
 }
 
-const BUFF = "buff"
+/** Модели организации через коннектор компании: входа через него больше нет (#1238), чаты остались. */
+const COMPANY = "buff"
 /** Ход упал до первого шага модели: в истории нет ответа, только отметка о неудаче. */
 export const TURN_FAILED = "turn-failed"
-const NOT_MEMBER = /^not a member of\s*(.*)$/
 /** Слова прокси о его собственном сетевом сбое или базе — не об отказе ключа (#886). */
 const PROXY_DOWN =
   /connection attempts failed|connection slots are reserved|connection ?refused|could not connect to|ECONNREFUSED|ETIMEDOUT/i
@@ -51,39 +51,9 @@ function details(error: TurnError, t: BuffI18n.T): string {
   ].join("\n")
 }
 
-function reading(error: TurnError, t: BuffI18n.T): Pick<TurnFailure, "text" | "action"> {
-  const member = NOT_MEMBER.exec(error.message.trim())
-  if (member)
-    return member[1]
-      ? {
-          text: t("You have no access to the organization {org}. Choose another organization or contact the administrator.", {
-            org: member[1],
-          }),
-          action: "choose-context",
-        }
-      : {
-          text: t("No Buff organization and project are chosen for this folder. Choose the context and try again."),
-          action: "choose-context",
-        }
-  if (error.type === TURN_FAILED)
-    return {
-      text: t(
-        "The request did not reach the model: it is not available in this folder. Choose the Buff context and a model, then try again.",
-      ),
-      action: "choose-context",
-    }
-  // Баланс организации исчерпан (#455): бэкенд отвечает 402.
-  if (error.status === 402)
-    return {
-      text: t("The organization has run out of funds. Top up the balance in the Buff cabinet and try again."),
-      action: "top-up",
-    }
-  if (error.status === 401)
-    return { text: t("The Buff sign-in is no longer valid: {message}", { message: shortQuote(error.message) }), action: "sign-in" }
-  if (error.type === "provider.transport")
-    return { text: t("No connection to the company connector. Check the network and try again.") }
-  return { text: shortQuote(error.message) }
-}
+/** Модели организации больше нет в списке, а её вход отклоняется: чинить нечего, нужна другая модель. */
+const GONE: readonly string[] = [TURN_FAILED, "provider.no-route", "provider.auth"]
+const gone = (error: TurnError, provider: string) => provider === COMPANY && GONE.includes(error.type)
 
 /** Подписка личного аккаунта Buff (#966). */
 const ACCOUNT = "buff-account"
@@ -292,15 +262,18 @@ export function turnFailure(
   const size = isSizeRefusal(error)
   if (files && !size) return { text: filesReading(error, files, t), details: details(error, t), files }
   // Подписка аккаунта Buff говорит о размере своими словами для человека (#966).
-  const read =
-    providerID === ACCOUNT
+  const read = gone(error, providerID)
+    ? {
+        text: t(
+          "This chat ran on your organization's model, and Buff Code no longer signs in through a company. Choose another model.",
+        ),
+      }
+    : providerID === ACCOUNT
       ? accountReading(error, t)
       : providerID === BuffClaudeCode.PROVIDER
         ? claudeReading(error, t)
         : size
-        ? sizeReading(error, t)
-        : providerID === BUFF
-          ? reading(error, t)
+          ? sizeReading(error, t)
           : ownReading(error, provider, t)
   return {
     ...read,

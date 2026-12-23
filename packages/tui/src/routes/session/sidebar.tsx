@@ -5,6 +5,8 @@ import { useConfig } from "../../config"
 import { Slot } from "../../plugin/render"
 import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
 import { sessionLabel } from "../../feature-plugins/buff/session-label"
+import { ChatIconSpan, iconWidth } from "../../feature-plugins/buff/chat-icon"
+import { useSessionMarks } from "../../feature-plugins/buff/session-marks"
 import { TextAttributes } from "@opentui/core"
 import "../../component/title-shimmer"
 
@@ -15,6 +17,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const data = useData()
   const theme = useTheme()
   const config = useConfig().data
+  const marks = useSessionMarks()
   const session = createMemo(() => data.session.get(props.sessionID))
   const scrollAcceleration = createMemo(() => getScrollAcceleration(config))
 
@@ -30,8 +33,14 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
         paddingRight={2}
         position={props.overlay ? "absolute" : "relative"}
       >
-        <box flexShrink={0} paddingRight={2} paddingBottom={1}>
+        <box flexShrink={0} flexDirection="row" paddingRight={2} paddingBottom={1}>
+          <Show when={iconWidth(marks.icon(props.sessionID)) > 0}>
+            <text flexShrink={0}>
+              <ChatIconSpan icon={marks.icon(props.sessionID)} />
+            </text>
+          </Show>
           <title_shimmer
+            flexShrink={1}
             fg={theme.text.base}
             rename={{
               pending: data.session.title.pending(props.sessionID),

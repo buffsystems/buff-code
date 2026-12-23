@@ -48,6 +48,8 @@ import m45 from "./migration/20260823191254_nullable_workspace_binding.js"
 import m46 from "./migration/20260910120000_clear_v1_session_permission.js"
 import m47 from "./migration/20261109193557_session_context_limit.js"
 import m48 from "./migration/20261129173108_project_description.js"
+import m49 from "./migration/20261222160000_session_last_message.js"
+import m50 from "./migration/20261222170000_session_unread.js"
 
 export const migrations = [
   m00,
@@ -99,4 +101,6 @@ export const migrations = [
   m46,
   m47,
   m48,
+  m49,
+  m50,
 ] satisfies DatabaseMigration.Migration[]

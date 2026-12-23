@@ -66,7 +66,7 @@ function NetworkForm(props: { network: BuffNetworkPlatform; saved: BuffNetworkSe
     <div className="flex flex-col gap-3 py-4">
       <p className="ui-hint">
         {t(
-          "For the window, the service (company connector, models, MCP) and updates. Empty — the proxy from the system settings. Applies after a restart.",
+          "For the window, the service (models, MCP) and updates. Empty — the proxy from the system settings. Applies after a restart.",
         )}
       </p>
       <Field label={t("Proxy server")}>

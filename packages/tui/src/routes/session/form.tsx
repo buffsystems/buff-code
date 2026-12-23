@@ -9,13 +9,14 @@ import {
   type ScrollBoxRenderable,
   type TextareaRenderable,
 } from "@opentui/core"
-import open from "open"
+import openUrl from "open"
 import { useTheme, useThemes } from "../../context/theme"
 import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { BuffMcp } from "@opencode/schema/buff-mcp"
 import type { FormAnswer, FormField, FormValue } from "@opencode/client"
 import { useData, type FormWithLocation } from "../../context/data"
 import { useClipboard } from "../../context/clipboard"
+import { Spinner } from "../../component/spinner"
 import { SplitBorder } from "../../ui/border"
 import { useToast } from "../../ui/toast"
 import { Keymap } from "../../context/keymap"
@@ -67,7 +68,13 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   const dimensions = useTerminalDimensions()
   const keymap = Keymap.use()
   const enabled = useInteractivity()
-  const active = () => enabled() && keymap.mode.current() === FORM_MODE
+  // #1236: the answer is on its way — the form shows that and takes no keys, or a press would lead
+  // back to its first field or send the answer again.
+  const [sending, setSending] = createSignal(false)
+  // #1240: folded to a line, the form leaves the screen to the chat; the answers stay as they are.
+  const [folded, setFolded] = createSignal(false)
+  const open = () => !sending() && !folded()
+  const active = () => enabled() && open() && keymap.mode.current() === FORM_MODE
   const config = useConfig().data
   const clipboard = useClipboard()
   const toast = useToast()
@@ -283,10 +290,18 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     setStore("error", "")
   }
 
-  function reply(answer: FormAnswer) {
-    void data.session.form
-      .reply({ sessionID: props.form.sessionID, formID: props.form.id, answer }, props.form.location)
+  function settle(request: () => Promise<void>) {
+    if (sending()) return
+    setSending(true)
+    void request()
       .catch(showError)
+      .finally(() => setSending(false))
+  }
+
+  function reply(answer: FormAnswer) {
+    settle(() =>
+      data.session.form.reply({ sessionID: props.form.sessionID, formID: props.form.id, answer }, props.form.location),
+    )
   }
 
   function replySingle(field: FormAnswerField, value: FormValue) {
@@ -492,9 +507,9 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   }
 
   function cancel() {
-    void data.session.form
-      .cancel({ sessionID: props.form.sessionID, formID: props.form.id }, props.form.location)
-      .catch(showError)
+    settle(() =>
+      data.session.form.cancel({ sessionID: props.form.sessionID, formID: props.form.id }, props.form.location),
+    )
   }
 
   function showError(error: unknown) {
@@ -505,7 +520,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     const current = externalField()
     if (!current) return
     setStore("error", "")
-    void open(current.url)
+    void openUrl(current.url)
       .then(() => setStore("externalReady", { ...store.externalReady, [current.key]: true }))
       .catch(() => setStore("error", t("Could not open the browser. Copy the URL and continue manually.")))
   }
@@ -561,10 +576,53 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   }
 
   onMount(() => onCleanup(keymap.mode.push(FORM_MODE)))
+  const shortcuts = Keymap.useShortcuts()
+  const chatKeys = () =>
+    [shortcuts.get("session.page.up"), shortcuts.get("session.page.down")].filter((key) => key !== undefined).join("/")
+  /** The folded line: which question it is and what it asks. */
+  const foldedLine = () => {
+    const current = field()
+    const text = current ? (current.description ?? formLabel(current)) : props.form.title
+    const place =
+      current && !single() ? `${t("Field {n} of {total}", { n: store.tab + 1, total: fields().length })} · ` : ""
+    return truncate(place + text.replace(/\s+/g, " "), Math.max(10, dimensions().width - 8))
+  }
 
   Keymap.createLayer(() => ({
     mode: FORM_MODE,
-    enabled: !confirm() && answerField() !== undefined,
+    priority: 2,
+    enabled: !sending(),
+    commands: [
+      {
+        id: "form.fold",
+        title: folded() ? t("Unfold the question") : t("Fold the question and read the chat"),
+        group: t("Form"),
+        run: () => {
+          setFolded(!folded())
+        },
+      },
+    ],
+  }))
+
+  // Folded, the keys that would answer or dismiss only bring the question back.
+  Keymap.createLayer(() => ({
+    mode: FORM_MODE,
+    priority: 2,
+    enabled: !sending() && folded(),
+    commands: [
+      { id: "app.exit", title: t("Unfold the question"), group: t("Form"), run: () => void setFolded(false) },
+      ...["return", "escape"].map((bind) => ({
+        bind,
+        title: t("Unfold the question"),
+        group: t("Form"),
+        run: () => void setFolded(false),
+      })),
+    ],
+  }))
+
+  Keymap.createLayer(() => ({
+    mode: FORM_MODE,
+    enabled: open() && !confirm() && answerField() !== undefined,
     commands: [
       {
         id: "prompt.paste",
@@ -582,7 +640,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   Keymap.createLayer(() => ({
     mode: FORM_MODE,
     priority: 1,
-    enabled: (store.editing || textual()) && !confirm(),
+    enabled: open() && (store.editing || textual()) && !confirm(),
     commands: [
       {
         id: "prompt.clear",
@@ -673,7 +731,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
 
     return {
       mode: FORM_MODE,
-      enabled: !store.editing && !textual(),
+      enabled: open() && !store.editing && !textual(),
       commands: [
         {
           id: "app.exit",
@@ -810,7 +868,28 @@ export function FormPrompt(props: { form: FormWithLocation }) {
       borderColor={theme.background.action.primary.focused}
       customBorderChars={SplitBorder.customBorderChars}
     >
-      <box gap={1} paddingLeft={1} paddingRight={3} paddingTop={1} paddingBottom={1}>
+      <Show when={sending()}>
+        <box gap={1} paddingLeft={2} paddingRight={3} paddingTop={1} paddingBottom={1}>
+          <text fg={theme.text.muted}>{props.form.title}</text>
+          <Spinner>{t("Sending the answer…")}</Spinner>
+        </box>
+      </Show>
+      <Show when={!sending() && folded()}>
+        <box paddingLeft={2} paddingRight={3} paddingTop={1} paddingBottom={1} onMouseUp={() => setFolded(false)}>
+          <text fg={theme.text.base}>{foldedLine()}</text>
+          <box flexDirection="row" gap={2}>
+            <text fg={theme.text.base}>
+              {shortcuts.get("form.fold")} <span style={{ fg: theme.text.muted }}>{t("unfold")}</span>
+            </text>
+            <Show when={chatKeys()}>
+              <text fg={theme.text.base}>
+                {chatKeys()} <span style={{ fg: theme.text.muted }}>{t("read the chat")}</span>
+              </text>
+            </Show>
+          </box>
+        </box>
+      </Show>
+      <box visible={open()} gap={1} paddingLeft={1} paddingRight={3} paddingTop={1} paddingBottom={1}>
         <box paddingLeft={1}>
           <text fg={theme.text.muted}>{props.form.title}</text>
         </box>
@@ -1245,6 +1324,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
         </Show>
       </box>
       <box
+        visible={open()}
         flexDirection="row"
         flexShrink={0}
         gap={1}
@@ -1287,6 +1367,17 @@ export function FormPrompt(props: { form: FormWithLocation }) {
           <text fg={theme.text.base} onMouseUp={cancel}>
             esc <span style={{ fg: theme.text.muted }}>{store.editing && !textual() ? t("close") : t("dismiss")}</span>
           </text>
+          {/* A narrow window or a problem with the answer takes this room: the keys work unnamed. */}
+          <Show when={!store.error && dimensions().width >= 80}>
+            <text fg={theme.text.base} onMouseUp={() => setFolded(true)}>
+              {shortcuts.get("form.fold")} <span style={{ fg: theme.text.muted }}>{t("fold")}</span>
+            </text>
+            <Show when={dimensions().width >= 100 && chatKeys()}>
+              <text fg={theme.text.base}>
+                {chatKeys()} <span style={{ fg: theme.text.muted }}>{t("read the chat")}</span>
+              </text>
+            </Show>
+          </Show>
         </box>
         <Show when={store.error}>
           <text fg={theme.text.feedback.error.base}>{store.error}</text>

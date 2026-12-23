@@ -83,7 +83,9 @@
 }
 
 .provider-list-name {
-  min-width: 0;
+  /* Место уступает пояснение, а не название. */
+  flex-shrink: 0;
+  max-width: 75%;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;

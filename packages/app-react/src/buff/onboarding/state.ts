@@ -1,5 +1,4 @@
 // Whether getting to know Buff Code (#457) is done or open, kept where the Solid window keeps it.
-// While it is not done or is open, sign-in does not open by itself: the introduction ends with it.
 
 import { createStore } from "../../core/store"
 

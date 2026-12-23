@@ -26,12 +26,10 @@ import type { NewSessionWorkspaceController } from "./workspace/controller"
 import { NewSessionWordmark } from "./wordmark"
 import { SummaryPopover } from "@/session/summary/popover"
 import type { DraftMcpControls } from "./mcp"
-import { BuffBalanceChip } from "@/buff/billing"
 import { BuffUsageChip } from "@/buff/subscription"
 import { BuffInviteChip } from "@/buff/invites"
 import { BuffNoModelStrip } from "@/buff/no-model"
 import { BuffSnapshotGitStrip } from "@/buff/snapshot-git"
-import { BuffContextChip } from "@/buff/context-chip"
 
 const NewSessionSummary = lazy(async () => {
   const { NewSessionSummary } = await import("./summary")
@@ -133,7 +131,6 @@ export function NewSessionView(props: {
               <Show when={props.project.selected()}>
                 <div class="flex min-h-7 min-w-0 flex-col items-center justify-center gap-0 text-v2-text-text-faint sm:flex-row">
                   <PromptProjectSelector controller={props.project} placement="bottom" />
-                  <BuffContextChip />
                   <Show
                     when={props.workspace.bar.visible()}
                     fallback={
@@ -158,7 +155,6 @@ export function NewSessionView(props: {
                       onViewAll={props.workspace.project.openAll}
                     />
                   </Show>
-                  <BuffBalanceChip />
                   <BuffUsageChip />
                   <BuffInviteChip />
                 </div>

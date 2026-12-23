@@ -190,6 +190,8 @@ export interface PanelInput {
  */
 export interface SlotMap {
   readonly app: Readonly<Record<string, never>>
+  /** Above the home screen's prompt: what a new chat should know before it starts. */
+  readonly "home.composer.top": Readonly<Record<string, never>>
   readonly "home.footer": Readonly<Record<string, never>>
   readonly "home.footer.status": Readonly<Record<string, never>>
   readonly "prompt.footer": PromptFooterInput

@@ -44,6 +44,12 @@ test("a chat names its project — by the engine's id, else by the folder it run
   ])
 })
 
+test("a chat is found with its own icon", () => {
+  const icon = { type: "emoji", emoji: "🚀" } as const
+  const rows = sessionRows([session("ses_a"), session("ses_b")], (item) => item.title ?? "")
+  expect(searchChats(rows, projects, { ses_b: icon }).map((chat) => chat.icon)).toEqual([undefined, icon])
+})
+
 test("a match inside a message keeps the engine's fragment and names the chat's project", () => {
   expect(
     searchHits(

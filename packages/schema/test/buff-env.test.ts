@@ -11,7 +11,7 @@ describe("переменные окружения Buff Code", () => {
   })
 
   test("свои переменные Buff Code не получают апстримных двойников", () => {
-    expect(BuffEnv.aliases({ BUFF_RUNNER: "{}", BUFF_PROVIDER: "x", BUFF_CONNECTOR_URL: "u", BUFF_SSH_ASKPASS_PORT: "1" })).toEqual({})
+    expect(BuffEnv.aliases({ BUFF_RUNNER: "{}", BUFF_PROVIDER: "x", BUFF_SSH_ASKPASS_PORT: "1" })).toEqual({})
   })
 
   test("заданы обе — побеждает своя (её и переносим поверх)", () => {

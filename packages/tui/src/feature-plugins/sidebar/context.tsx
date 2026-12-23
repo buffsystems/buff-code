@@ -1,7 +1,6 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createMemo, Show } from "solid-js"
 import { contextUsage } from "../../util/session"
-import { buffSessionCost } from "../buff/billing"
 import { n, t } from "../buff/locale"
 import { localeTag } from "../buff/locale-state"
 
@@ -15,8 +14,6 @@ export function SidebarContext(props: { context: Plugin.Context; sessionID: stri
   const msg = createMemo(() => props.context.data.session.message.list(props.sessionID))
   const session = createMemo(() => props.context.data.session.get(props.sessionID))
   const cost = createMemo(() => props.context.data.session.cost(props.sessionID))
-  // Buff (#455): у сессии на модели Buff — оценка в рублях по ценам тарифа.
-  const buffCost = createMemo(() => buffSessionCost(props.context, props.sessionID))
 
   const state = createMemo(() =>
     contextUsage(
@@ -28,7 +25,7 @@ export function SidebarContext(props: { context: Plugin.Context; sessionID: stri
   )
 
   return (
-    <Show when={state() || cost() > 0 || buffCost()}>
+    <Show when={state() || cost() > 0}>
       <box>
         <text fg={theme.text.base}>
           <b>{t("Context")}</b>
@@ -45,15 +42,8 @@ export function SidebarContext(props: { context: Plugin.Context; sessionID: stri
             </>
           )}
         </Show>
-        <Show
-          when={buffCost()}
-          fallback={
-            <Show when={cost() > 0}>
-              <text fg={theme.text.muted}>{t("{cost} spent", { cost: money.format(cost()) })}</text>
-            </Show>
-          }
-        >
-          <text fg={theme.text.muted}>{t("{cost} — estimated by the tariff", { cost: buffCost() ?? "" })}</text>
+        <Show when={cost() > 0}>
+          <text fg={theme.text.muted}>{t("{cost} spent", { cost: money.format(cost()) })}</text>
         </Show>
       </box>
     </Show>

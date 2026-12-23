@@ -146,6 +146,14 @@ export const Viewed = Event.durable({
 })
 export type Viewed = typeof Viewed.Type
 
+/** An answer came to a chat that no execution here produced: the Claude Code dialog it follows ended its turn (#1233). */
+export const Answered = Event.durable({
+  type: "session.answered",
+  ...options,
+  schema: Base,
+})
+export type Answered = typeof Answered.Type
+
 // Replay-only: older releases allowed replacing completed assistant content.
 export const MessageContentUpdated = Event.durable({
   type: "session.message.content.updated",
@@ -665,6 +673,7 @@ export const Definitions = Event.inventory(
   Renamed,
   Permissions,
   Viewed,
+  Answered,
   UsageUpdated,
   Deleted,
   Forked,

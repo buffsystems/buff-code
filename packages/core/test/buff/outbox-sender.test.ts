@@ -116,16 +116,16 @@ test("пачка режется по байтам, строка крупнее �
   expect(BuffOutboxSender.fit([row(1, 5000), row(2, 10)], 100).map((r) => r.seq)).toEqual([1])
 })
 
-test("досылка на закрытии знает приёмник, с которым уже работала, — когда резолверов уже нет", async () => {
+test("досылка на закрытии отправляет хвост очереди", async () => {
   const sent: { url: string; body: any }[] = []
   await run(
     Effect.gen(function* () {
       const db = yield* makeDb
       yield* db.run(sql`insert into kv (key, value) values ('tail', '1')`)
       const source = "/home/ivan/.local/share/buff/opencode.db"
-      BuffOutboxSender.remember(source, { url: "https://127.0.0.1:8769/v1/engine/rows", headers: { Authorization: "Bearer t" } })
       yield* BuffOutboxSender.drain(db, {
         source,
+        sink: { url: "https://127.0.0.1:8769/v1/engine/rows", headers: {} },
         post: async (url, _headers, body) => {
           sent.push({ url, body: JSON.parse(body) })
           return { ok: true, status: 200 }

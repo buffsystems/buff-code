@@ -126,6 +126,8 @@ import { BuffGoalPlugin } from "../buff/goal.js"
 import { BuffMobilePlugin } from "../buff/mobile.js"
 import { BuffMobileService } from "../buff/mobile-service.js"
 import { BuffSharePlugin } from "../buff/share.js"
+import { BuffImprovePlugin } from "../buff/improve.js"
+import { BuffImproveService } from "../buff/improve-service.js"
 import { BuffShareService } from "../buff/share-service.js"
 import { BuffChatImportService } from "../buff/chat-import-service.js"
 import { BuffChatImportPlugin } from "../buff/chat-import.js"
@@ -149,9 +151,7 @@ import { BuffWorkflowService } from "../buff/workflow-service.js"
 import { BuffGitPlugin } from "../buff/git.js"
 import { BuffSnapshotGitPlugin } from "../buff/snapshot-git.js"
 import { Database } from "../database/database.js"
-import { BuffLogin } from "../buff/login.js"
 import { BuffAccount } from "../buff/account.js"
-import { BuffWorkContext } from "../buff/context.js"
 import { WebSearchPlugins } from "./websearch/index.js"
 import { BuffSearxng } from "../buff/searxng.js"
 import { SkillPlugin } from "./skill.js"
@@ -175,6 +175,8 @@ const services = [
   BuffMobileService.Service,
   // Buff (#816): публичные ссылки — служба процесса.
   BuffShareService.Service,
+  // Buff (#1237): чаты для улучшения модели — служба процесса.
+  BuffImproveService.Service,
   // Buff (#973): импорт переписок — служба процесса.
   BuffChatImportService.Service,
   // Buff (#1138): перенос настроек Claude Code и Codex — служба процесса.
@@ -243,6 +245,7 @@ export const requirements = LayerNode.group([
   BuffGoalService.node,
   BuffMobileService.node,
   BuffShareService.node,
+  BuffImproveService.node,
   BuffChatImportService.node,
   BuffHarnessImportService.node,
   BuffClaudeMirror.node,
@@ -315,9 +318,7 @@ const pre = [
   ModelListsPlugin,
   NativeCompactionPlugin.Plugin,
   ...ProviderPlugins,
-  BuffLogin.Plugin,
   BuffAccount.Plugin,
-  BuffWorkContext.Plugin,
   BuffGitSeen.Plugin,
   BuffMcpPlugin.Plugin,
   // Buff (#1118): Word, Excel, PowerPoint — встроенные навыки и их MCP-серверы.
@@ -400,6 +401,7 @@ const post = [
   BuffGoalPlugin.Plugin,
   BuffMobilePlugin.Plugin,
   BuffSharePlugin.Plugin,
+  BuffImprovePlugin.Plugin,
   // Buff (#973): импорт переписок из других ИИ-сервисов.
   BuffChatImportPlugin.Plugin,
   // Buff (#1138): перенос настроек, памяти, проектов и чатов Claude Code и Codex.

@@ -1,5 +1,6 @@
 import { describe, expect } from "bun:test"
 import { DateTime, Effect, Fiber, Option, Schema, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import { asc, eq, sql } from "drizzle-orm"
 import { Database } from "@opencode/core/database/database"
 import { Agent } from "@opencode/core/agent"
@@ -463,8 +464,51 @@ describe("SessionProjector", () => {
       ).toMatchObject({
         agent: "build",
         model,
-        time_updated: DateTime.toEpochMillis(created),
       })
+    }),
+  )
+
+  // Buff (#1231): lists date, sort and page the chats by their last message, whoever wrote it.
+  it.effect("the AI's answer moves the chat's time, a setting of the chat does not", () =>
+    Effect.gen(function* () {
+      const db = yield* seedSession({ time_updated: 5 })
+      const bus = yield* Bus.Service
+      const updated = db
+        .select({ at: SessionTable.time_updated })
+        .from(SessionTable)
+        .where(eq(SessionTable.id, sessionID))
+        .get()
+        .pipe(
+          Effect.orDie,
+          Effect.map((row) => row?.at),
+        )
+
+      yield* bus.publish(SessionEvent.Renamed, { sessionID, title: "renamed" })
+      yield* bus.publish(SessionEvent.AgentSelected, { sessionID, agent: build })
+      yield* bus.publish(SessionEvent.ModelSelected, { sessionID, model })
+      yield* bus.publish(SessionEvent.ContextSelected, { sessionID, limit: { context: 1000 } })
+      yield* bus.publish(SessionEvent.Permissions, { sessionID, permissions: [] })
+      yield* bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      expect(yield* updated).toBe(5)
+
+      yield* TestClock.adjust(10)
+      const assistantMessageID = SessionMessage.ID.create()
+      yield* bus.publish(SessionEvent.Step.Started, {
+        sessionID,
+        assistantMessageID,
+        agent: build,
+        model,
+        started: 0,
+      })
+      expect(yield* updated).toBe(10)
+
+      yield* TestClock.adjust(10)
+      yield* bus.publish(SessionEvent.Step.Failed, {
+        sessionID,
+        assistantMessageID,
+        error: { type: "unknown", message: "gone" },
+      })
+      expect(yield* updated).toBe(20)
     }),
   )
 

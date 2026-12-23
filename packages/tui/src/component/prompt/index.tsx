@@ -326,23 +326,15 @@ export function Prompt(props: PromptProps) {
   const connected = useConnected()
   const hasRightContent = createMemo(() => Boolean(props.right))
 
-  // Buff (#457): без модели — почему и что сделать: войти в Buff (или подключить свой
-  // провайдер, #562) или выбрать контекст.
+  // Buff (#457): без модели — почему и что сделать: войти в Buff или подключить свой провайдер (#562);
+  // вошли аккаунтом Buff, а подписки нет (#966) — об этом и сказать.
   function promptModelWarning() {
-    // #966: вошли аккаунтом Buff, а подписки нет — об этом и сказать, а не «выберите организацию».
     const account = (data.location.integration.list() ?? []).some(
       (item) => item.id === BuffFirstRun.ACCOUNT && item.connections.some((connection) => connection.type === "credential"),
     )
-    const why = BuffFirstRun.noModel({
-      signedIn: connected() && !account,
-      context: false,
-      models: false,
-      own: false,
-      account,
-    })
     toast.show({
       variant: "warning",
-      message: why?.action === "choose-context" ? `${t(why.text)} ${t("Command /org.")}` : t(why?.text ?? ""),
+      message: t(account ? BuffFirstRun.NO_SUBSCRIPTION : BuffFirstRun.NO_MODEL),
       duration: 5000,
     })
     if (!connected()) {

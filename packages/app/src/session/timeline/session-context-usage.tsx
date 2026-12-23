@@ -12,7 +12,6 @@ import { useProviders } from "@/providers/catalog/providers"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useSessionLayout } from "@/session/session-layout"
 import { createSessionTabs } from "@/session/helpers"
-import { useBuffSessionCost } from "@/buff/billing"
 
 interface SessionContextUsageProps {
   variant?: "button" | "indicator"
@@ -81,12 +80,7 @@ export function SessionContextUsage(props: SessionContextUsageProps) {
       usage: model?.limit.context ? Math.round((total / model.limit.context) * 100) : null,
     }
   })
-  // Buff (#455): у сессии на модели Buff — оценка в рублях по ценам тарифа.
-  const buffCost = useBuffSessionCost(() => params.id)
-  const cost = createMemo(() => {
-    const buff = buffCost()
-    return buff ? (buff.text ?? "—") : usd().format(info()?.cost ?? 0)
-  })
+  const cost = createMemo(() => usd().format(info()?.cost ?? 0))
   const contextVisible = createMemo(() => view().reviewPanel.opened() && tabState.activeTab() === "context")
   const hasOtherTabs = createMemo(() =>
     tabs()

@@ -16,8 +16,6 @@ import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
 import { useServerData } from "../../react/core"
 import { showToast } from "../../shell/notifications/toast"
-import { useBuffBillingDialog } from "../../buff/billing/billing"
-import { useBuffContextChoice } from "../../buff/context/choice"
 import { useProviderCatalog } from "../../providers/catalog/use-catalog"
 import { openConnectProvider } from "../../providers/connect/open"
 import type { CatalogModel } from "../../providers/models/catalog"
@@ -194,9 +192,6 @@ export function useRevertConfirm(server: Server, sessionID: string, directory: (
 }
 
 const fixes = {
-  "sign-in": "Sign in again",
-  "choose-context": "Choose context",
-  "top-up": "Balance and cabinet",
   "replace-key": "Replace the key",
   "connect-provider": "Connect the provider",
 } as const
@@ -216,8 +211,6 @@ export function TurnFailure(props: {
 }) {
   const i18n = useI18n()
   const t = i18n.buff.t
-  const context = useBuffContextChoice(props.server, props.directory)
-  const billing = useBuffBillingDialog(props.server, props.directory, props.sessionID)
   const dialog = useDialog()
   const catalog = useProviderCatalog(props.server, props.directory)
   const [open, setOpen] = useState(false)
@@ -229,14 +222,7 @@ export function TurnFailure(props: {
     if (!(await writeClipboard(failure.details))) return
     showToast({ title: t("Copied"), description: t("The error details are in the clipboard") })
   }
-  const fix = async () => {
-    if (failure.action === "sign-in") return context.signIn()
-    if (failure.action === "top-up") return billing()
-    if (failure.action === "replace-key" || failure.action === "connect-provider")
-      return openConnectProvider(dialog, { server: props.server, directory: props.directory, provider: providerID })
-    const current = await context.rpc.get(undefined, { location: { directory: props.directory } }).catch(() => null)
-    await context.choose(current)
-  }
+  const fix = () => openConnectProvider(dialog, { server: props.server, directory: props.directory, provider: providerID })
   // #757: only models that read every format of the files; the choice runs the same message again.
   const switchModel = (files: TurnFiles) =>
     dialog.show((close) => (
@@ -285,9 +271,7 @@ export function TurnFailure(props: {
                 </Button>
               </>
             ) : (
-              // #972: with the limit used up a retry only fails again — the way out is the top-up beside.
-              props.onRetry &&
-              failure.action !== "top-up" && (
+              props.onRetry && (
                 <Button size="sm" variant="outline" data-action="turn-retry" onClick={() => void props.onRetry?.()}>
                   {t("Retry")}
                 </Button>

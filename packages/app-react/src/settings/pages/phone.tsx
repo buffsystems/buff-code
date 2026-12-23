@@ -26,7 +26,7 @@ import { usePlatform } from "../../platform/context"
 import { showToast } from "../../shell/notifications/toast"
 import { SettingsBody, SettingsHeader, SettingsSection } from "../kit"
 import { useSettingsScope } from "../scope"
-import { blockOf, homeOf, offerFits, pairingSlot, phaseOf, phoneRows } from "../phone-model"
+import { blockOf, offerFits, pairingSlot, phaseOf, phoneRows } from "../phone-model"
 
 const POLL_MS = 1500
 /** Who is on the line changes by itself (the phones ping every 30 s): the list refreshes too. */
@@ -198,7 +198,7 @@ export function SettingsPhone() {
         })}
       />
       <SettingsBody sectioned>
-        {status?.running && <BuffCodeHomeNote home={homeOf(status)} locale={locale} />}
+        {status?.running && <BuffCodeHomeNote home={{ kind: "standalone" }} locale={locale} />}
         {error && (
           <Callout tone="crit" role="alert">
             {error}

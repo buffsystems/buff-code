@@ -17722,6 +17722,9 @@
             "type": "string",
             "enum": ["succeeded", "failed", "interrupted"]
           },
+          "unread": {
+            "type": "number"
+          },
           "time": {
             "type": "object",
             "properties": {

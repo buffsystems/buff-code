@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Buff Code — a development environment for engineers who write the code themselves.</b><br>
-  A console and an app on your organisation's models, knowledge and connections — or on your own model.
+  A console and an app on the models of your Buff subscription — or on your own model.
 </p>
 
 <p align="center">
@@ -27,9 +27,9 @@
 
 ---
 
-**Buff Code** is an agent in your project folder: the `buff` console and an app for Linux, macOS and Windows. It is the second way to work with [Buff](https://buff.systems/en): in the web app the platform drives a task — writes the code, checks it and brings it for acceptance; in Buff Code the engineer writes the code, and the model helps in their folder and terminal — with the same knowledge of the company.
+**Buff Code** is an agent in your project folder: the `buff` console and an app for Linux, macOS and Windows. It is the second way to work with [Buff](https://buff.systems/en): in the web app the platform drives a task — writes the code, checks it and brings it for acceptance; in Buff Code the engineer writes the code, and the model helps in their folder and terminal.
 
-Buff Code reaches models through the company connector, through LiteLLM or directly — any OpenAI-compatible endpoint works. Through the connector it also gets the rest of what the organisation has: knowledge, repositories, connections and a record of every turn in the dashboard.
+Buff Code reaches models with a [code.buff.systems](https://code.buff.systems) subscription — one for the computer, the phone and the browser — through LiteLLM or directly: any OpenAI-compatible endpoint works.
 
 <p align="center">
   <img src="buff/assets/shots/console.png" alt="Buff Code in a terminal: the model opened a knowledge base entry and answered by the team's rule" width="430">
@@ -60,13 +60,12 @@ curl.exe -fL -o "%TEMP%\buff-code-setup.exe" https://github.com/buffsystems/buff
 
 The `buff` console on Windows installs with the command above, run in Git Bash.
 
-The app for Linux, macOS and Windows is in the releases too. The `SHA256SUMS` list is signed with cosign, and the public key [`cosign.pub`](cosign.pub) is in the repository: `cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig SHA256SUMS`. On first start Buff Code asks for your company connector's address and a code from the dashboard — or offers to connect your own model. Details: [Install](https://buff.systems/en/docs/buff-code/install) and [Sign-in](https://buff.systems/en/docs/buff-code/sign-in).
+The app for Linux, macOS and Windows is in the releases too. The `SHA256SUMS` list is signed with cosign, and the public key [`cosign.pub`](cosign.pub) is in the repository: `cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig SHA256SUMS`. On first start Buff Code offers to sign in to Buff or to connect your own model. Details: [Install](https://buff.systems/en/docs/buff-code/install) and [Sign-in](https://buff.systems/en/docs/buff-code/sign-in).
 
 ## What it does
 
 | | |
 |---|---|
-| **Company knowledge at hand** | The model reads the organisation's knowledge base and proposes entries to it, searches the project's repositories without a local clone and calls the connector's tools — trackers, wikis, your MCP servers. |
 | **Visible and reversible** | Under each answer — what the agent changed; a diff, a safe revert that checks for others' edits. Permission requests with a preview of the edit. |
 | **Big tasks by plan** | A plan you approve, the agent's to-do list and a `/goal`: the agent keeps taking turns until a check confirms the result. Workflows — subagents in phases with checks. |
 | **On a schedule** | Automations: tasks for the agent on a schedule, run by a service on the machine — even with the window closed. |
@@ -75,22 +74,21 @@ The app for Linux, macOS and Windows is in the releases too. The `SHA256SUMS` li
 | **From your phone** | The Buff app for Android and iPhone: allow a command, answer the agent and start a session from your phone — [Google Play](https://play.google.com/store/apps/details?id=systems.buff.app) and [RuStore](https://www.rustore.ru/catalog/app/systems.buff.app); the builds and how to install them are in [buff-mobile](https://github.com/buffsystems/buff-mobile), other stores and pairing — [buff.systems/en/mobile](https://buff.systems/en/mobile). |
 | **Git in the window** | What changed, a commit with a message from the agent, push, branches and history. |
 | **Extensible** | Your own MCP servers, skills, commands, subagents, `AGENTS.md` memory and hooks — from the window's and the console's settings. |
-| **AI modes** | The thinking mode and the context window per session — in the composer, as defaults in the settings (`thinking`, `context`) or with `/thinking` and `/context`; with the organisation's model the connector brings its window and default level. A change stays as a row in the timeline. |
-| **Any models** | The organisation's models through the connector, a LiteLLM gateway or a provider directly — OpenRouter, Anthropic, OpenAI, Ollama, LM Studio and any OpenAI-compatible endpoint; they can be combined. |
-| **Every turn recorded** | Development sessions are visible in the dashboard: a developer sees their own, the owner sees all; you can ask questions over the records. |
+| **AI modes** | The thinking mode and the context window per session — in the composer, as defaults in the settings (`thinking`, `context`) or with `/thinking` and `/context`. A change stays as a row in the timeline. |
+| **Any models** | The models of a Buff subscription, a LiteLLM gateway or a provider directly — OpenRouter, Anthropic, OpenAI, Ollama, LM Studio and any OpenAI-compatible endpoint; they can be combined. |
 
 ## How it works
 
 Three ways to models — they can be combined:
 
 ```
-                ┌─▶ company connector ──▶ Buff  (organisation models, knowledge, records)
+                ┌─▶ code.buff.systems    (the models of a Buff subscription)
 Buff Code ──────┼─▶ LiteLLM              (an OpenAI-compatible gateway to models)
 (developer's    └─▶ a provider directly  (OpenRouter, Anthropic, OpenAI, Ollama, LM Studio…)
  machine)
 ```
 
-- **Through your company's [connector](https://github.com/buffsystems/buff-connector)** (the developer gateway) — the models the administrator chose, the knowledge base, project repositories and connection tools, a record of every turn in the dashboard. No provider keys on the developer's machine; sign-in with a code from the dashboard.
+- **With a Buff subscription** — sign in to your [code.buff.systems](https://code.buff.systems) account in the browser, no keys needed; the subscription is shared with the site and the phone.
 - **Through LiteLLM** — a gateway to models over an OpenAI-compatible API: the gateway's key instead of provider keys.
 - **Directly** — to any OpenAI-compatible endpoint: a cloud provider with your own key or a local model.
 

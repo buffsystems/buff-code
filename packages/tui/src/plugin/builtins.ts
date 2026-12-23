@@ -12,7 +12,7 @@ import Stats from "../feature-plugins/system/stats"
 import Latex from "@opencode/latex/plugin"
 import Merman from "@opencode/merman/plugin"
 import BuffChatPlugin from "../feature-plugins/buff/chat-plugin"
-import BuffContext from "../feature-plugins/buff/context"
+import BuffAccount from "../feature-plugins/buff/account"
 import BuffLocale from "../feature-plugins/buff/locale"
 import BuffMcp from "../feature-plugins/buff/mcp"
 import BuffSkill from "../feature-plugins/buff/skill"
@@ -21,13 +21,13 @@ import BuffMemory from "../feature-plugins/buff/memory"
 import BuffHook from "../feature-plugins/buff/hook"
 import BuffPermissionMode from "../feature-plugins/buff/permission-mode"
 import BuffGit from "../feature-plugins/buff/git"
-import BuffBilling from "../feature-plugins/buff/billing"
 import BuffClaudeCode from "../feature-plugins/buff/claude-code"
 import BuffSubscription from "../feature-plugins/buff/subscription"
 import BuffFiles from "../feature-plugins/buff/files"
 import BuffAutomation from "../feature-plugins/buff/automation"
 import BuffPhone from "../feature-plugins/buff/phone"
 import BuffShare from "../feature-plugins/buff/share"
+import BuffImprove from "../feature-plugins/buff/improve"
 import BuffImport from "../feature-plugins/buff/import"
 import BuffWorkflow from "../feature-plugins/buff/workflow"
 import BuffTodo from "../feature-plugins/buff/todo"
@@ -44,7 +44,7 @@ export const builtins = [
   // Buff: рабочий контекст — организация, проект, пространства (#391).
   // Buff (#595): блок плагина чатов в консоли — текстом.
   BuffChatPlugin,
-  BuffContext,
+  BuffAccount,
   // Buff: MCP-серверы — добавить, изменить, удалить (#444).
   BuffMcp,
   BuffSkill,
@@ -54,7 +54,6 @@ export const builtins = [
   BuffPermissionMode,
   BuffGit,
   // Buff: остаток организации и свой расход (#455).
-  BuffBilling,
   // Buff: расход подписки личного аккаунта (#966).
   BuffClaudeCode,
   BuffSubscription,
@@ -64,6 +63,8 @@ export const builtins = [
   BuffPhone,
   // Buff: публичные ссылки на диалоги (#818).
   BuffShare,
+  // Buff: передача чатов, чтобы улучшить модель (#1237).
+  BuffImprove,
   BuffImport,
   // Buff: сценарии — субагенты по фазам (#448).
   BuffWorkflow,

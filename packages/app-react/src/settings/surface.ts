@@ -18,6 +18,7 @@ export const rootTabs = [
   "extensions",
   "phone",
   "shares",
+  "improve",
   "import",
   "servers",
   "experimental",
@@ -32,6 +33,7 @@ export const serverTabs = [
   "extensions",
   "phone",
   "shares",
+  "improve",
   "import",
 ] as const
 export const projectTabs = ["general", "workspaces", "extensions"] as const

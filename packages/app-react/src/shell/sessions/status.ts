@@ -5,6 +5,7 @@ import { sessionFormRequest, sessionPermissionRequest } from "@opencode/app/reac
 import type { SessionInfo } from "@opencode/client/promise"
 import type { ChatState } from "@buff/ui/sidebar"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import { resolveRoot } from "../../core/data/family"
 import type { DataState } from "../../core/data/state"
 import { finished, unreadSince } from "./rows"
 
@@ -30,6 +31,19 @@ export function sessionStatus(
     running: [sessionID, ...family.map((item) => item.id)].some((id) => state.session.active[id] === "running"),
     background,
     ...finished(session, current, UNREAD_SINCE),
+  })
+}
+
+/** The chats the AI is answering in right now (#1231); one that waits for the person is not. */
+export function workingChats(state: DataState, autoApprove: boolean): string[] {
+  const roots = new Set(
+    Object.keys(state.session.active)
+      .filter((id) => state.session.active[id] === "running")
+      .map((id) => resolveRoot(state, id)),
+  )
+  return [...roots].filter((id) => {
+    const session = state.session.info[id]
+    return !!session && sessionStatus(state, session, autoApprove, false)?.kind === "running"
   })
 }
 

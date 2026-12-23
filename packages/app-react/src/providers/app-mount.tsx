@@ -1,5 +1,5 @@
-// The providers' commands for the whole window (#584): `buff.signin` (the composer's context chip
-// and «no model» bar) and `provider.connect` («Manage models»). Both open the connect dialog on the
+// The providers' commands for the whole window (#584): `buff.signin` (the model picker without a
+// model) and `provider.connect` («Manage models»). Both open the connect dialog on the
 // server and directory on screen — the routed session's, the draft's, else the first server.
 
 import { useCommandRegistration } from "../commands/provider"

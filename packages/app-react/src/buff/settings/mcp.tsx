@@ -282,7 +282,6 @@ function ServerRow(props: { entry: BuffMcp.Entry; controller: Controller; scopes
   const platform = usePlatform()
   const status = BuffMcp.statusText(props.entry.status, t)
   const own = props.entry.scope !== "builtin"
-  const hint = BuffMcp.builtinHint(props.entry.name, t)
   const line = summary(props.entry)
   const setEnabled = (enabled: boolean) => {
     // An own server switches by writing to its file — that survives a restart; Buff Code's servers
@@ -324,7 +323,6 @@ function ServerRow(props: { entry: BuffMcp.Entry; controller: Controller; scopes
         <div className="buff-settings-copy">
           <span className="buff-settings-name truncate">{props.entry.name}</span>
           {line && <span className="buff-settings-note truncate font-mono">{line}</span>}
-          {hint && <span className="buff-settings-note truncate">{hint}</span>}
           <span className="buff-mcp-status" data-tone={status.tone} title={status.details}>
             {status.label}
             {status.reason && <> — {status.reason}</>}

@@ -9,7 +9,6 @@ describe("localized", () => {
 
   test("English pages go under /en", () => {
     expect(BuffLinks.localized(BuffLinks.docs, "en")).toBe("https://buff.systems/en/docs/buff-code")
-    expect(BuffLinks.localized(BuffLinks.signIn, "en")).toBe("https://buff.systems/en/docs/buff-code/sign-in")
     expect(BuffLinks.localized(BuffLinks.site, "en")).toBe("https://buff.systems/en")
     expect(BuffLinks.localized("https://buff.systems/", "en")).toBe("https://buff.systems/en")
     expect(BuffLinks.localized("https://buff.systems/#contact", "en")).toBe("https://buff.systems/en#contact")

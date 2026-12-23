@@ -40,6 +40,13 @@ const isTool =
 
 type EventOf<Type extends OpenCodeEvent["type"]> = Extract<OpenCodeEvent, { type: Type }>
 
+/** #1231: a message of anyone moves the chat's time, as the projector does on the server. */
+const messageCame = (state: DataState, event: { created: number; data: { sessionID: string } }) =>
+  editInfo(state, event.data.sessionID, (info) => ({
+    ...info,
+    time: { ...info.time, updated: Math.max(info.time.updated, event.created) },
+  }))
+
 export function reduceEvent(state: DataState, event: OpenCodeEvent): DataState {
   switch (event.type) {
     case "project.updated":
@@ -112,12 +119,15 @@ export function reduceEvent(state: DataState, event: OpenCodeEvent): DataState {
     case "session.inbox.cancelled":
       return retractInbox(state, event.data.sessionID, event.data.inboxID)
     case "session.inbox.enqueued":
-      return admitInbox(state, {
-        id: event.data.inboxID,
-        sessionID: event.data.sessionID,
-        time: { created: event.created },
-        ...event.data.item,
-      })
+      return admitInbox(
+        event.data.item.type === "user" || event.data.item.type === "synthetic" ? messageCame(state, event) : state,
+        {
+          id: event.data.inboxID,
+          sessionID: event.data.sessionID,
+          time: { created: event.created },
+          ...event.data.item,
+        },
+      )
     case "session.instructions.updated": {
       // Mirror the projector: the initial baseline and empty-rendering deltas carry no text and
       // produce no transcript message.
@@ -175,11 +185,11 @@ export function reduceEvent(state: DataState, event: OpenCodeEvent): DataState {
         )
       })
     case "session.step.started":
-      return editMessages(state, event.data.sessionID, (messages) => startStep(messages, event))
+      return editMessages(messageCame(state, event), event.data.sessionID, (messages) => startStep(messages, event))
     case "session.step.streamed":
       return assistant(state, event, (item) => ({ ...item, time: { ...item.time, streamed: event.created } }))
     case "session.step.ended":
-      return assistant(state, event, (item) => ({
+      return assistant(messageCame(state, event), event, (item) => ({
         ...item,
         time: { ...item.time, completed: event.created },
         finish: event.data.finish,
@@ -190,7 +200,7 @@ export function reduceEvent(state: DataState, event: OpenCodeEvent): DataState {
         snapshot: event.data.snapshot ? { ...item.snapshot, end: event.data.snapshot } : item.snapshot,
       }))
     case "session.step.failed":
-      return assistant(state, event, (item) => ({
+      return assistant(messageCame(state, event), event, (item) => ({
         ...item,
         time: { ...item.time, completed: event.created },
         finish: event.data.finish ?? "error",

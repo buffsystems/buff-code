@@ -53,6 +53,8 @@ const make = Effect.gen(function* () {
     create: (input: CreateInput): Promise<ShareView> => need().create(input),
     update: (id: string, patch: UpdateInput): Promise<ShareView> => need().update(id, patch),
     remove: (id: string): Promise<void> => need().remove(id),
+    /** Есть что показывать зрителям: связь со шлюзом нужна и без телефонов. */
+    active: (): Promise<boolean> => links?.hasActive() ?? Promise.resolve(false),
     boot: (server: { url: string; password: string }) =>
       Effect.acquireRelease(
         Effect.promise(async () => {

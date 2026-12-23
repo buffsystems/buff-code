@@ -11,22 +11,18 @@ import { useServerSDK } from "@/runtime/server/client"
 import { DialogConnectProvider, useProviderConnectController } from "@/providers/connect/dialog"
 import { SettingsList } from "@/settings/list"
 import { useSettingsDirectory } from "@/settings/server-scope"
-import { BuffBillingSection } from "@/buff/billing"
 import { BuffSubscriptionSection } from "@/buff/subscription"
 import { BuffInviteSection } from "@/buff/invite-section"
 import {
   accountSignedIn,
   accountSignInOffered,
   BUFF_ACCOUNT,
-  BUFF_PROVIDER,
   connectedRows,
-  pendingNote,
+  PENDING_NOTE,
   providerTag,
-  signInOffered,
   type ConnectedRow,
 } from "@/buff/providers"
 import { useBuffText } from "@/buff/i18n"
-import { BuffChooseContextButton } from "@/buff/context-chip"
 import "@/settings/settings.css"
 
 type ProviderSource = "env" | "api" | "config" | "custom"
@@ -54,7 +50,6 @@ export const SettingsProviders: Component<{
   // Buff (#472): подпись способа подключения Buff — английская строка, переводится.
   const { t } = useBuffText()
   const serverSdk = useServerSDK()
-  // Buff (#466): настройки сервера смотрят в каталог, где контекст выбирали последним.
   const scoped = useSettingsDirectory()
   const directory = () => props.directory ?? scoped()
   const providers = useProviders(directory)
@@ -189,14 +184,11 @@ export const SettingsProviders: Component<{
                         </Show>
                         <Show when={item.pending}>
                           <span class="settings-provider-description">
-                            {t(pendingNote(item.id))}
+                            {t(PENDING_NOTE)}
                           </span>
                         </Show>
                       </div>
                     </div>
-                    <Show when={item.pending && item.id === BUFF_PROVIDER && directory()}>
-                      {(dir) => <BuffChooseContextButton directory={dir} />}
-                    </Show>
                     <Show
                       when={canDisconnect(item)}
                       fallback={
@@ -216,8 +208,6 @@ export const SettingsProviders: Component<{
           </SettingsList>
         </div>
 
-        {/* Buff (#455): остаток организации и ссылка в кабинет. */}
-        <BuffBillingSection directory={directory()} />
         {/* Buff (#966): подписка личного аккаунта — тариф и лимиты. */}
         <BuffSubscriptionSection directory={directory()} account={accountSignedIn(integrations.list())} />
         {/* Buff (#976): «Пригласить друга». */}
@@ -225,14 +215,6 @@ export const SettingsProviders: Component<{
         <Show when={accountSignInOffered(integrations.list())}>
           <div class="settings-section" data-component="buff-account-sign-in-section">
             <Button size="normal" variant="neutral" icon="plus" data-action="buff-account-sign-in" onClick={() => connect(BUFF_ACCOUNT)}>
-              {t("Sign in with a Buff account")}
-            </Button>
-          </div>
-        </Show>
-
-        <Show when={signInOffered(integrations.list())}>
-          <div class="settings-section" data-component="buff-sign-in-section">
-            <Button size="normal" variant="neutral" icon="plus" onClick={() => connect(BUFF_PROVIDER)}>
               {t("Sign in to Buff")}
             </Button>
           </div>

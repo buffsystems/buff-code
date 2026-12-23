@@ -17,9 +17,9 @@ import { BuffAccountLink } from "./account/link.js"
 import { BuffAccountPkce } from "./account/pkce.js"
 import { BuffAccountUpload } from "./account/upload.js"
 import { BuffBackgroundModel } from "./background-model.js"
+import { BuffImproveAccount } from "./improve/account.js"
 import { BuffLocale } from "./locale.js"
-import { BuffLogin } from "./login.js"
-import { BuffModels } from "./models.js"
+import { BuffDeviceKey } from "./device-key.js"
 import { BuffProviderFetch } from "./provider-fetch.js"
 
 /**
@@ -29,8 +29,7 @@ import { BuffProviderFetch } from "./provider-fetch.js"
  * человек открывает ссылку где угодно и вставляет показанный код. Подписка одна на сайт,
  * телефон и компьютер; модели — её уровни («Сбалансированная», «Продвинутая», …), настоящих имён нет.
  *
- * Вход компании через коннектор (`login.ts`, интеграция `buff`) и собственные ключи провайдеров
- * остаются как были: это отдельная интеграция и отдельный провайдер.
+ * Это единственный вход в Buff (#1238); собственные ключи провайдеров — рядом, своими интеграциями.
  */
 
 export const integrationID = Integration.ID.make("buff-account")
@@ -114,6 +113,16 @@ const ask = (host: string, op: string, fields: Reply) =>
     ),
   )
 
+/** Метки вызова модели: сессия, сообщение-ответ (у служебных вызовов его нет) и вид вызова —
+ *  работа или служебный (заголовок, сжатие). */
+export function requestHeaders(sessionID: string, kind: string, messageID?: string): Record<string, string> {
+  return {
+    "X-Buff-Session": sessionID,
+    ...(messageID ? { "X-Buff-Message": messageID } : {}),
+    "X-Buff-Call": kind,
+  }
+}
+
 // --- токены ----------------------------------------------------------------------------------
 
 /** Пара токенов из ответа сервера → учётные данные. */
@@ -130,7 +139,7 @@ function withPair(reply: Reply, methodID: Integration.MethodID, previous: Reply)
     metadata: {
       ...previous,
       deviceID: str(reply.device_id) ?? previous.deviceID,
-      login: str(reply.login) ?? str(BuffLogin.claims(access).sub) ?? previous.login,
+      login: str(reply.login) ?? str(BuffDeviceKey.claims(access).sub) ?? previous.login,
       // #1054: почта аккаунта — ею человек назван; сервер, не назвавший её, известную не стирает.
       ...(str(reply.email) ? { email: str(reply.email) } : {}),
     },
@@ -158,13 +167,13 @@ export const refresh = (storage: StorageDomain, credential: Credential.OAuth) =>
       if (spent) return spent
       const meta = (credential.metadata ?? {}) as Reply
       const deviceID = str(meta.deviceID)
-      const kept = deviceID ? yield* storage.get(BuffLogin.deviceSlot(deviceID)) : undefined
+      const kept = deviceID ? yield* storage.get(BuffDeviceKey.deviceSlot(deviceID)) : undefined
       const deviceKey = str((kept as Reply | undefined)?.deviceKey)
       if (!deviceKey || !deviceID)
         return yield* Effect.fail(new Error(BuffLocale.t("The sign-in is damaged — sign in again.")))
       const reply = yield* ask(str(meta.host) ?? BuffAccountPkce.host(process.env), "developer_refresh", {
         refresh: credential.refresh,
-        sig: BuffLogin.proof(deviceKey, deviceID, str(BuffLogin.claims(credential.refresh).jti) ?? ""),
+        sig: BuffDeviceKey.proof(deviceKey, deviceID, str(BuffDeviceKey.claims(credential.refresh).jti) ?? ""),
       })
       const next = yield* Effect.try({
         try: () => withPair(reply, Integration.MethodID.make(credential.methodID), meta),
@@ -181,7 +190,7 @@ export const refresh = (storage: StorageDomain, credential: Credential.OAuth) =>
 /** Что готовится к входу: ключ устройства, проверочная строка, state и адрес страницы. */
 function attempt(back: BuffAccountPkce.Return) {
   const host = BuffAccountPkce.host(process.env)
-  const key = BuffLogin.newDeviceKey()
+  const key = BuffDeviceKey.newDeviceKey()
   const verifier = BuffAccountPkce.verifier()
   const state = BuffAccountPkce.state()
   const url = BuffAccountPkce.authorizeURL({
@@ -210,7 +219,7 @@ const redeem = (
     })
     const deviceID = str(credential.metadata?.deviceID)
     if (!deviceID) return yield* Effect.fail(new Error(BuffLocale.t("The backend did not name the device")))
-    yield* storage.set(BuffLogin.deviceSlot(deviceID), { deviceKey: started.key.deviceKey })
+    yield* storage.set(BuffDeviceKey.deviceSlot(deviceID), { deviceKey: started.key.deviceKey })
     // Запоминается вход позже, когда он уже сохранён: несохранённый приняли бы за удалённый.
     return credential
   })
@@ -404,7 +413,7 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
             // Сообщать серверу о выходе незачем: он сам отозвал устройство.
             if (me.deviceID) known.delete(me.deviceID)
             yield* credentials.remove(Credential.ID.make(me.id))
-            if (me.deviceID) yield* storage.remove(BuffLogin.deviceSlot(me.deviceID))
+            if (me.deviceID) yield* storage.remove(BuffDeviceKey.deviceSlot(me.deviceID))
             return yield* Effect.fail(new Gone())
           })
         }),
@@ -440,6 +449,23 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
         yield* credentials.update(Credential.ID.make(me.id), { value })
         return { ...me, credential: value }
       })
+
+    // Чаты для улучшения модели (#1237) уходят от вошедшего аккаунта: служба узнаёт его отсюда.
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        BuffImproveAccount.register(() =>
+          runPromise(
+            signedIn.pipe(
+              Effect.map((me) => {
+                const login = me && str(me.credential.metadata?.login)
+                return login ? { login, token: me.credential.access } : null
+              }),
+            ),
+          ),
+        ),
+      ),
+      (remove) => Effect.sync(remove),
+    )
 
     // --- модели: уровни подписки ---
     const loaded: { models?: BuffSubscription.Models; at: number; limits?: BuffAccountUpload.Limits } = { at: 0 }
@@ -518,13 +544,13 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
       failed: () => BuffLocale.t("The model could not answer this time. Repeat the request."),
     })
 
-    // Метки расхода: сессия, сообщение-ответ и вид вызова — как у моделей организации.
+    // Метки расхода: сессия, сообщение-ответ и вид вызова.
     yield* ctx.session.hook(
       "model.request",
       (evt) =>
         Effect.sync(() => {
           if (evt.model.providerID !== providerID) return
-          Object.assign(evt.headers, BuffModels.requestHeaders(null, evt.sessionID, evt.kind, evt.messageID))
+          Object.assign(evt.headers, requestHeaders(evt.sessionID, evt.kind, evt.messageID))
         }),
       { providerID },
     )
@@ -667,7 +693,7 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
           gone.expires > Date.now() + 30_000
             ? gone
             : yield* refresh(storage, gone).pipe(Effect.orElseSucceed(() => gone))
-        yield* storage.remove(BuffLogin.deviceSlot(deviceID))
+        yield* storage.remove(BuffDeviceKey.deviceSlot(deviceID))
         yield* ask(str(gone.metadata?.host) ?? BuffAccountPkce.host(process.env), "developer_signout", {
           token: fresh.access,
         }).pipe(

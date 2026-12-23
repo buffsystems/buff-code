@@ -1,10 +1,12 @@
 import { describe, expect } from "bun:test"
+import { eq } from "drizzle-orm"
 import { Effect } from "effect"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { ProjectTable } from "@opencode/core/project/sql"
 import { SessionProjector } from "@opencode/core/session/projector"
+import { SessionTable } from "@opencode/core/session/sql"
 import { SessionStore } from "@opencode/core/session/store"
 import { Event } from "@opencode/schema/event"
 import { Project } from "@opencode/schema/project"
@@ -45,6 +47,11 @@ const seedSessions = (rows: { id: string; updated: number }[]) =>
           type: Bus.versionedType(SessionEvent.Renamed.type, 1),
           data: { sessionID, title: row.id },
         })
+        yield* database.db
+          .update(SessionTable)
+          .set({ time_updated: row.updated })
+          .where(eq(SessionTable.id, sessionID))
+          .run()
       }),
     )
     return bus

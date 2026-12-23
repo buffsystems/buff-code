@@ -14,7 +14,6 @@ const OWN = new Set([
   "BUFF_APP_DIR",
   "BUFF_BINARY",
   "BUFF_CARDS",
-  "BUFF_CONNECTOR_URL",
   "BUFF_FRAME",
   "BUFF_HOOK_EVENT",
   "BUFF_HOOK_ID",

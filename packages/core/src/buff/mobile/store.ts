@@ -15,14 +15,14 @@ export interface MobileStore {
   rename(device: string, display: string): Promise<void>
 }
 
-const write = async (file: string, value: unknown) => {
+export const writeJson = async (file: string, value: unknown) => {
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
   const temp = `${file}.tmp`
   await writeFile(temp, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 })
   await rename(temp, file)
 }
 
-const read = async <T>(file: string): Promise<T | null> =>
+export const readJson = async <T>(file: string): Promise<T | null> =>
   readFile(file, "utf8").then(
     (text) => JSON.parse(text) as T,
     () => null,
@@ -33,15 +33,15 @@ export function fileStore(dir: string): MobileStore {
   const keyFile = path.join(dir, "identity.json")
   const devicesFile = path.join(dir, "devices.json")
   let identity: Promise<Identity> | null = null
-  const devices = async () => (await read<DeviceRecord[]>(devicesFile)) ?? []
-  const put = (list: DeviceRecord[]) => write(devicesFile, list)
+  const devices = async () => (await readJson<DeviceRecord[]>(devicesFile)) ?? []
+  const put = (list: DeviceRecord[]) => writeJson(devicesFile, list)
   return {
     identity() {
       identity ??= (async () => {
-        const saved = await read<{ seed: string }>(keyFile)
+        const saved = await readJson<{ seed: string }>(keyFile)
         if (saved?.seed) return identityFromSeed(fromB64u(saved.seed))
         const fresh = generateIdentity()
-        await write(keyFile, { seed: b64u(fresh.seed) })
+        await writeJson(keyFile, { seed: b64u(fresh.seed) })
         return fresh.identity
       })()
       return identity

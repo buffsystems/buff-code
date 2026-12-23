@@ -1,12 +1,11 @@
 // «Connect a provider» (#584), ported from the Solid window's connect/dialog.tsx: a searchable list
 // of the providers one can connect, then the chosen one's connection — its methods, an API key,
-// the method's form, OAuth by a code or by waiting. Buff (#457, #470): signing in to Buff opens
-// straight on Buff, with the connector hint, «Later», the code's time left and a new code — and
-// (#562) a way to the list for one's own provider instead.
+// the method's form, OAuth by a code or by waiting. The Buff account (#966, #1238) comes first: its
+// page opens in the browser, and there is no code to copy.
 
 import "../providers.css"
 import { Badge, Button, CopyField, Dialog, DialogBody, Field, IconButton, Input, Spinner } from "@buff/ui/react"
-import { BUFF_ACCOUNT, BUFF_PROVIDER } from "@opencode/app/react-reuse/buff-providers"
+import { BUFF_ACCOUNT } from "@opencode/app/react-reuse/buff-providers"
 import type { FormAnswer, FormStringField } from "@opencode/client/promise"
 import { ArrowLeft, Ban, Search } from "lucide-react"
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
@@ -15,7 +14,6 @@ import { useI18n } from "../../i18n/provider"
 import { usePlatform } from "../../platform/context"
 import { useStore } from "../../react/use-store"
 import { showToast } from "../../shell/notifications/toast"
-import { BuffConnectorHint, BuffSignInCodeStatus } from "../../buff/sign-in/code-status"
 import { writeClipboard } from "../../session/timeline/parts/text"
 import { useIntegrations, useProviderCatalog } from "../catalog/use-catalog"
 import { ProviderIcon } from "../provider-icon"
@@ -26,7 +24,7 @@ import { failureMessage } from "@opencode/schema/buff-failure"
 import { BuffProvider } from "@opencode/schema/buff-provider"
 
 // Buff (#596): OpenCode Go / Zen are upstream clouds — listed, last, not promoted.
-const FEATURED = [BUFF_PROVIDER, "anthropic", "openai", "google", "openrouter", "vercel", "opencode-go", "opencode"]
+const FEATURED = [BUFF_ACCOUNT, "anthropic", "openai", "google", "openrouter", "vercel", "opencode-go", "opencode"]
 /** One's own server (#562): LiteLLM or any OpenAI-compatible one — a form, not a catalog provider. */
 const OWN = "own:"
 const ownPreset = (selected: string | undefined): BuffProvider.Preset | undefined =>
@@ -42,12 +40,8 @@ export function DialogConnectProvider(props: {
   const i18n = useI18n()
   const [selected, setSelected] = useState(props.provider)
   const back = useRef<() => void>(() => setSelected(undefined))
-  const title =
-    selected === BUFF_PROVIDER
-      ? i18n.t("provider.connect.title", { provider: "Buff" })
-      : i18n.t("command.provider.connect")
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={title} closeLabel={i18n.t("common.close")}>
+    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={i18n.t("command.provider.connect")} closeLabel={i18n.t("common.close")}>
       <DialogBody>
         <div data-component="dialog-connect-provider" className="flex min-h-0 flex-col gap-3">
           {selected && (
@@ -75,8 +69,6 @@ export function DialogConnectProvider(props: {
               directory={props.directory}
               provider={selected}
               onClose={props.onClose}
-              onOther={() => setSelected(undefined)}
-              onAccount={() => setSelected(BUFF_ACCOUNT)}
               setBack={(handler) => (back.current = handler ?? (() => setSelected(undefined)))}
             />
           ) : (
@@ -194,9 +186,9 @@ function Picker(props: { server: Server; directory?: string; onSelect: (provider
                   >
                     <ProviderIcon id={item.id} />
                     <span className="provider-list-name">{item.name}</span>
-                    {item.id === BUFF_PROVIDER && (
+                    {item.id === BUFF_ACCOUNT && (
                       <>
-                        <span className="provider-list-note">{i18n.buff.t("Your organization's models")}</span>
+                        <span className="provider-list-note">{i18n.buff.t("Your code.buff.systems subscription")}</span>
                         <Badge>{i18n.t("dialog.provider.tag.recommended")}</Badge>
                       </>
                     )}
@@ -217,10 +209,6 @@ function Connection(props: {
   directory?: string
   provider: string
   onClose: () => void
-  /** To the list: Buff's sign-in offers one's own provider instead (#562). */
-  onOther: () => void
-  /** To the personal Buff account's sign-in (#966): no company connector is needed for it. */
-  onAccount: () => void
   setBack: (handler: (() => void) | undefined) => void
 }) {
   const i18n = useI18n()
@@ -238,10 +226,10 @@ function Connection(props: {
       invalidCode: i18n.t("provider.connect.oauth.code.invalid"),
       onComplete: () => {
         // #562: one's own provider is checked right away — the check, not a toast, says whether the
-        // key works. Buff's sign-in closes as before. (This runs from the first render's closure:
+        // key works. (This runs from the first render's closure:
         // the name comes from the connection's store, not the catalog read then.)
-        // #966: the Buff account closes the same way — its tiers are there, nothing to check by a paid call.
-        if (props.provider !== BUFF_PROVIDER && props.provider !== BUFF_ACCOUNT) return setConnected(true)
+        // #966: the Buff account just closes — its tiers are there, nothing to check by a paid call.
+        if (props.provider !== BUFF_ACCOUNT) return setConnected(true)
         props.onClose()
         const provider = connection.store.get().integration?.name ?? props.provider
         showToast({
@@ -255,7 +243,6 @@ function Connection(props: {
   const [connected, setConnected] = useState(false)
   const state = useStore(connection.store, (value) => value)
   const name = () => catalog.catalog.all.get(props.provider)?.name ?? state.integration?.name ?? props.provider
-  const buff = props.provider === BUFF_PROVIDER
 
   useEffect(() => {
     void connection.load()
@@ -285,38 +272,28 @@ function Connection(props: {
       )
     if (state.loading || state.state === "pending") return <Pending />
     if (state.methodIndex === undefined) return <Methods connection={connection} name={name()} />
-    if (state.state === "form") return (
-        <AuthForm
-          connection={connection}
-          buff={buff}
-          onLater={props.onClose}
-          onOther={props.onOther}
-          onAccount={props.onAccount}
-        />
-      )
-    if (state.state === "error") return <Failure connection={connection} buff={buff} name={name()} />
+    if (state.state === "form") return <AuthForm connection={connection} />
+    if (state.state === "error") return <Failure connection={connection} />
     if (method?.type === "key") return <ApiKey connection={connection} name={name()} provider={props.provider} />
     if (state.authorization?.mode === "code") return <OAuthCode connection={connection} name={name()} />
     // #966: the Buff account's page returns by itself — there is no code to show or to enter.
     if (state.authorization?.mode === "auto" && props.provider === BUFF_ACCOUNT)
       return <AccountAuto connection={connection} onClose={props.onClose} />
     if (state.authorization?.mode === "auto")
-      return <OAuthAuto connection={connection} name={name()} buff={buff} onClose={props.onClose} />
+      return <OAuthAuto connection={connection} name={name()} />
     return null
   }
 
   return (
     <div className="flex min-h-0 flex-col gap-3">
-      {!buff && (
-        <div className="flex items-center gap-2">
-          <ProviderIcon id={props.provider} />
-          <span className="ui-title">
-            {props.provider === "anthropic" && method?.label?.toLowerCase().includes("max")
-              ? i18n.t("provider.connect.title.anthropicProMax")
-              : i18n.t("provider.connect.title", { provider: name() })}
-          </span>
-        </div>
-      )}
+      <div className="flex items-center gap-2">
+        <ProviderIcon id={props.provider} />
+        <span className="ui-title">
+          {props.provider === "anthropic" && method?.label?.toLowerCase().includes("max")
+            ? i18n.t("provider.connect.title.anthropicProMax")
+            : i18n.t("provider.connect.title", { provider: name() })}
+        </span>
+      </div>
       {body()}
     </div>
   )
@@ -456,17 +433,11 @@ const matches = (field: FormStringField, value: Record<string, string>) =>
     return condition.op === "eq" ? actual === condition.value : actual !== condition.value
   })
 
-function AuthForm(props: {
-  connection: ProviderConnection
-  buff: boolean
-  onLater: () => void
-  onOther: () => void
-  onAccount: () => void
-}) {
+function AuthForm(props: { connection: ProviderConnection }) {
   const i18n = useI18n()
   const state = useStore(props.connection.store, (value) => value)
   const fields = (props.connection.current()?.form ?? []).flatMap((field) => (field.type === "string" ? [field] : []))
-  // Buff (#470, #458): the form's defaults (the last connector address), then the answer refused.
+  // Buff (#470, #458): the form's defaults, then the answer refused.
   const [value, setValue] = useState<Record<string, string>>(() => ({
     ...Object.fromEntries(
       fields.flatMap((field) => (typeof field.default === "string" ? [[field.key, field.default]] : [])),
@@ -509,35 +480,9 @@ function AuthForm(props: {
               }}
             />
           </Field>
-          {props.buff && <BuffConnectorHint />}
-          {/* #562: three buttons do not fit a narrow dialog — they wrap instead of scrolling it. */}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="primary" disabled={!valid}>
-              {i18n.t("common.continue")}
-            </Button>
-            {props.buff && (
-              <>
-                <Button type="button" variant="ghost" data-action="buff-sign-in-later" onClick={props.onLater}>
-                  {i18n.buff.t("Later")}
-                </Button>
-                <Button type="button" variant="ghost" data-action="buff-sign-in-other" onClick={props.onOther}>
-                  {i18n.buff.t("Connect another provider")}
-                </Button>
-              </>
-            )}
-          </div>
-          {props.buff && (
-            <div className="flex flex-col items-start gap-1.5" data-component="buff-sign-in-account">
-              <span className="ui-hint">
-                {i18n.buff.t(
-                  "No company connector? Sign in with your own Buff account: its subscription is shared with the site and the phone.",
-                )}
-              </span>
-              <Button type="button" data-action="buff-sign-in-account" onClick={props.onAccount}>
-                {i18n.buff.t("Sign in with a Buff account")}
-              </Button>
-            </div>
-          )}
+          <Button type="submit" variant="primary" disabled={!valid}>
+            {i18n.t("common.continue")}
+          </Button>
         </>
       )}
       {field?.options && (
@@ -582,12 +527,12 @@ function FailureLine(props: { text: string }) {
   )
 }
 
-function Failure(props: { connection: ProviderConnection; buff: boolean; name: string }) {
+function Failure(props: { connection: ProviderConnection }) {
   const i18n = useI18n()
   const error = useStore(props.connection.store, (state) => state.error ?? "")
   return (
     <div className="flex flex-col items-start gap-4">
-      <FailureLine text={props.buff ? error : i18n.t("provider.connect.status.failed", { error })} />
+      <FailureLine text={i18n.t("provider.connect.status.failed", { error })} />
       <Button variant="primary" onClick={() => props.connection.retry()}>
         {i18n.buff.t("Retry")}
       </Button>
@@ -758,7 +703,7 @@ function AccountAuto(props: { connection: ProviderConnection; onClose: () => voi
   )
 }
 
-function OAuthAuto(props: { connection: ProviderConnection; name: string; buff: boolean; onClose: () => void }) {
+function OAuthAuto(props: { connection: ProviderConnection; name: string }) {
   const i18n = useI18n()
   const platform = usePlatform()
   const authorization = useStore(props.connection.store, (state) => state.authorization)
@@ -790,22 +735,10 @@ function OAuthAuto(props: { connection: ProviderConnection; name: string; buff: 
           copiedLabel={i18n.t("ui.textField.copied")}
         />
       </Field>
-      {props.buff ? (
-        <BuffSignInCodeStatus
-          url={authorization.url}
-          expires={authorization.time.expires}
-          onCancel={() => {
-            props.connection.cancel()
-            props.onClose()
-          }}
-          onRenew={() => props.connection.retry()}
-        />
-      ) : (
-        <div className="flex items-center gap-4 text-sm">
-          <Spinner />
-          <span>{i18n.t("provider.connect.status.waiting")}</span>
-        </div>
-      )}
+      <div className="flex items-center gap-4 text-sm">
+        <Spinner />
+        <span>{i18n.t("provider.connect.status.waiting")}</span>
+      </div>
     </div>
   )
 }

@@ -1,5 +1,4 @@
-import { BUFF_ACCOUNT, BUFF_PROVIDER } from "@/buff/providers"
-import { BuffConnectorHint, BuffSignInCodeStatus } from "@/buff/sign-in-code"
+import { BUFF_ACCOUNT } from "@/buff/providers"
 import { Button } from "@opencode/ui/button"
 import { OFFER_CUSTOM_PROVIDER } from "@/buff/brand"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -81,12 +80,7 @@ export const DialogConnectProvider: Component<{
 
   return (
     <Dialog
-      // Buff (#470): вход в Buff — короткая форма; окно по содержимому, а не высотой списка провайдеров.
-      containerClass={
-        controller.selected() === BUFF_PROVIDER
-          ? "!h-auto !max-h-[min(calc(100vh_-_16px),512px)] !w-[min(calc(100vw_-_16px),640px)]"
-          : "!h-[min(calc(100vh_-_16px),512px)] !w-[min(calc(100vw_-_16px),640px)]"
-      }
+      containerClass="!h-[min(calc(100vh_-_16px),512px)] !w-[min(calc(100vw_-_16px),640px)]"
       class="[font-family:var(--v2-font-family-sans)] [&_[data-slot=dialog-header]]:!px-5 [&_[data-slot=dialog-header-title]]:!text-[15px] [&_[data-slot=dialog-header-title]]:!tracking-[-0.13px]"
     >
       <DialogHeader closeLabel={language.t("common.close")}>
@@ -102,10 +96,6 @@ export const DialogConnectProvider: Component<{
           >
             <Icon name="arrow-left" size="small" />
           </button>
-          {/* Buff (#470): заголовок входа — в шапке, рядом со стрелкой, а не строкой под ней. */}
-          <Show when={controller.selected() === BUFF_PROVIDER}>
-            <DialogTitle>{language.t("provider.connect.title", { provider: "Buff" })}</DialogTitle>
-          </Show>
         </Show>
       </DialogHeader>
       <DialogBody class="min-h-0 flex-1 overflow-hidden px-2 pb-2">
@@ -125,7 +115,7 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
     active: undefined as string | undefined,
     connecting: undefined as string | undefined,
   })
-  const featured = ["opencode-go", "opencode", "anthropic", "openai", "google", "openrouter", "vercel"]
+  const featured = [BUFF_ACCOUNT, "opencode-go", "opencode", "anthropic", "openai", "google", "openrouter", "vercel"]
   const custom = () => ({ id: CUSTOM_ID, name: language.t("dialog.provider.custom.label") })
   const all = createMemo(() => {
     language.locale()
@@ -390,7 +380,6 @@ function ProviderConnection(props: {
     // Buff (#457): поле адреса — сразу в фокусе.
     let form: HTMLFormElement | undefined
     onMount(() => queueMicrotask(() => form?.querySelector<HTMLInputElement>("input")?.focus()))
-    const buff = () => provider().id === BUFF_PROVIDER
 
     return (
       <form ref={form} onSubmit={handleSubmit} class="flex flex-col items-start gap-4">
@@ -415,27 +404,9 @@ function ProviderConnection(props: {
                 setFormStore("value", field.key, value)
               }}
             />
-            {/* Buff (#457): где взять адрес — и «Позже»: войти можно в любой момент с плашки. */}
-            <Show when={buff()}>
-              <BuffConnectorHint />
-            </Show>
-            <div class="flex gap-2">
-              <Button class="w-auto" type="submit" size="large" variant="contrast" disabled={!valid()}>
-                {language.t("common.continue")}
-              </Button>
-              <Show when={buff()}>
-                <Button
-                  class="w-auto"
-                  type="button"
-                  size="large"
-                  variant="ghost"
-                  data-action="buff-sign-in-later"
-                  onClick={() => dialog.close()}
-                >
-                  {buffText.t("Later")}
-                </Button>
-              </Show>
-            </div>
+            <Button class="w-auto" type="submit" size="large" variant="contrast" disabled={!valid()}>
+              {language.t("common.continue")}
+            </Button>
           </Match>
           <Match when={item()?.field.options !== undefined}>
             <div class="w-full flex flex-col gap-1.5">
@@ -728,33 +699,17 @@ function ProviderConnection(props: {
           readOnly
           copyable
         />
-        {/* Buff (#457): сколько ещё действует код, кабинет, отмена и новый код. */}
-        <Show
-          when={provider().id === BUFF_PROVIDER}
-          fallback={
-            <div class="text-14-regular text-text-base flex items-center gap-4">
-              <Spinner />
-              <span>{language.t("provider.connect.status.waiting")}</span>
-            </div>
-          }
-        >
-          <BuffSignInCodeStatus
-            url={controller.authorization()!.url}
-            expires={controller.authorization()!.time.expires}
-            onCancel={() => {
-              controller.auth.cancel()
-              dialog.close()
-            }}
-            onRenew={() => controller.auth.retry()}
-          />
-        </Show>
+        <div class="text-14-regular text-text-base flex items-center gap-4">
+          <Spinner />
+          <span>{language.t("provider.connect.status.waiting")}</span>
+        </div>
       </div>
     )
   }
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex h-10 shrink-0 items-start gap-2 px-3" classList={{ hidden: props.provider === BUFF_PROVIDER }}>
+      <div class="flex h-10 shrink-0 items-start gap-2 px-3">
         <ProviderIcon id={props.provider} class="mt-0.5 size-4 shrink-0 text-v2-icon-icon-base" />
         <div class="text-[15px] font-[530] leading-5 tracking-[-0.13px] text-v2-text-text-base">
           <Switch>
@@ -797,9 +752,7 @@ function ProviderConnection(props: {
                 <div class="flex items-start gap-x-2" data-component="sign-in-failure">
                   <Icon name="circle-ban-sign" class="mt-0.5 shrink-0 text-icon-critical-base" />
                   <span>
-                    {provider().id === BUFF_PROVIDER
-                      ? controller.auth.error()
-                      : language.t("provider.connect.status.failed", { error: controller.auth.error() ?? "" })}
+                    {language.t("provider.connect.status.failed", { error: controller.auth.error() ?? "" })}
                   </span>
                 </div>
                 <Button class="mt-4 w-auto" size="large" variant="contrast" onClick={() => controller.auth.retry()}>

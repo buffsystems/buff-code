@@ -34,9 +34,6 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/st
 // releasing a shared semaphore resumes the waiting object's fiber inside the
 // releasing object's I/O context, where its first storage call is rejected as
 // cross-object I/O.
-// Buff (#439): у разработчика его учётные данные в склад не уезжают; у раннера — все таблицы.
-const DEVELOPER_PRIVATE = new Set(["credential", "account", "account_state", "control_account"])
-
 const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, source?: string) =>
   Layer.effect(
     Service,
@@ -64,26 +61,21 @@ const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, source?: string
       // строками базы, а не чтением файла с общего диска.
       yield* semaphore.withPermit(BuffJournal.install(db))
       yield* semaphore.withPermit(
-        BuffOutbox.install(db, { skip: BuffRunnerMode.active() ? new Set() : DEVELOPER_PRIVATE }),
+        BuffRunnerMode.active() ? BuffOutbox.install(db, { skip: new Set() }) : BuffOutbox.uninstall(db),
       )
-      // Приёмник: у раннера — из окружения; у разработчика его назовёт плагин контекста
-      // (шлюз коннектора), а до тех пор строки ждут в очереди.
-      // Ходы своего провайдера разработчика (#562) в Buff не уходят; у раннера все модели — Buff.
+      // Приёмник есть только у раннера — из окружения; у разработчика строки никуда не уходят (#1238).
       const sink = BuffRunnerMode.sink() ?? undefined
-      const onlyBuff = !BuffRunnerMode.active()
-      if (source && (sink || onlyBuff)) {
+      if (source && sink) {
         yield* Effect.addFinalizer(() =>
-          BuffOutboxSender.drain(db, { source, sink, onlyBuff }).pipe(Effect.timeout("5 seconds"), Effect.ignore),
+          BuffOutboxSender.drain(db, { source, sink }).pipe(Effect.timeout("5 seconds"), Effect.ignore),
         )
-        yield* Effect.forkScoped(BuffOutboxSender.loop(db, { source, sink, onlyBuff }))
+        yield* Effect.forkScoped(BuffOutboxSender.loop(db, { source, sink }))
         // Финализаторы идут в обратном порядке: последний перенос журнала — раньше досылки
         // хвоста очереди, чтобы и он успел уехать.
-        if (BuffRunnerMode.active()) {
-          yield* Effect.addFinalizer(() => BuffJournal.flush(db, runID()).pipe(Effect.ignore))
-          yield* Effect.forkScoped(
-            BuffJournal.flush(db, runID()).pipe(Effect.ignore, Effect.repeat(Schedule.spaced(BuffJournal.INTERVAL))),
-          )
-        }
+        yield* Effect.addFinalizer(() => BuffJournal.flush(db, runID()).pipe(Effect.ignore))
+        yield* Effect.forkScoped(
+          BuffJournal.flush(db, runID()).pipe(Effect.ignore, Effect.repeat(Schedule.spaced(BuffJournal.INTERVAL))),
+        )
       }
 
       return { db }

@@ -3,7 +3,6 @@
 // window (a phone shows the title in its tab sheet).
 
 import { replaceable } from "../simple/chat"
-import { turnFailure } from "@opencode/schema/buff-turn-failure"
 import { offerUnsent } from "../composer/unsent"
 import { PhoneSessionBanner } from "@buff/ui/react"
 import { BuffMobile } from "@opencode/schema/buff-mobile"
@@ -222,7 +221,6 @@ function TimelineView(props: { server: Server; sessionID: string; active: boolea
           ? {}
           : {
               retry: turns.again,
-              retryHelps: turns.retryHelps,
               rewind: (messageID: string) => void turns.revert?.({ sessionID: props.sessionID, messageID }),
               failureCard: turns.failureCard,
               ...(turns.turnSummary ? { summary: turns.turnSummary } : {}),
@@ -261,7 +259,6 @@ function useTurnActions(
   retry: (userMessageID: string) => void
   /** The request asked again in place of what followed it: the answer is replaced, files stay. */
   again: (userMessageID: string) => void
-  retryHelps: (failure: SessionTurnFailure) => boolean
   failureCard: (failure: SessionTurnFailure) => ReactNode
 } {
   const core = useCore()
@@ -377,9 +374,6 @@ function useTurnActions(
     return {
       retry: (userMessageID: string) => void retry(userMessageID),
       again: (userMessageID: string) => void again(userMessageID),
-      // With the limit used up a retry only fails again — the way out is the top-up on the card.
-      retryHelps: (failure: SessionTurnFailure) =>
-        turnFailure(failure, failure.providerID, i18n.buff.t, failure.providerID).action !== "top-up",
       revert: ({ messageID }) => revert.to(messageID),
       // Buff (#817): a public link to one message — the share dialog opens with it picked.
       share: (messageID) =>

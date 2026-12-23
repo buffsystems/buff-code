@@ -19,7 +19,9 @@ import {
 } from "./shared"
 
 // OpenCode Go / Zen are upstream clouds — listed, last, not promoted (#596).
+// The Buff account comes first (#1238).
 const integrationPriority = new Map([
+  ["buff-account", 1],
   ["openai", 2],
   ["github-copilot", 3],
   ["google", 4],
@@ -50,7 +52,7 @@ export default Runtime.handler(
 
 /**
  * Вход в интеграцию: командой `auth login` и из настройки при запуске (`../buff/setup.ts`),
- * когда разовая команда запущена без входа в Buff и без своей модели.
+ * когда у разовой команды нет ни одной модели.
  */
 export const connectIntegration = Effect.fn("cli.auth.connect")(function* (
   client: OpenCodeClient,
@@ -63,7 +65,7 @@ export const connectIntegration = Effect.fn("cli.auth.connect")(function* (
     yield* Effect.fail(new Error(t("{name} has no interactive login methods", { name: integration.name })))
   const method = yield* chooseMethod(methods, given.method)
   const form = method.type === "command" ? undefined : method.form
-  // Buff (#458): начало входа отклонено (адрес с опечаткой, коннектор недоступен) — причина
+  // Buff (#458): начало входа отклонено (адрес с опечаткой, сервер недоступен) — причина
   // показана, и вопрос задаётся снова, пока есть кого спросить.
   const attempt: Effect.Effect<void, unknown, Scope.Scope> = Effect.gen(function* () {
     const answer = yield* answerForm(form, given.answer ?? [])
@@ -227,12 +229,7 @@ const oauthLogin = Effect.fn("cli.auth.login.oauth")(function* (
   }
 
   const waiting = spinner()
-  // #966: the Buff account is allowed on its own page, not in the company's cabinet.
-  waiting.start(
-    integration.id === "buff-account"
-      ? t("Waiting for you to allow the sign-in on the page…")
-      : t("Waiting for confirmation in the cabinet…"),
-  )
+  waiting.start(t("Waiting for you to allow the sign-in on the page…"))
   const status = yield* waitForOAuth(client, integration.id, attempt.attemptID).pipe(
     Effect.tapCause(() => Effect.sync(() => waiting.stop(t("Sign-in failed"), 1))),
   )

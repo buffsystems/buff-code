@@ -79,9 +79,9 @@ it.live(
       yield* Deferred.succeed(release, undefined)
       const discovered = yield* Fiber.join(integrations)
       expect(discovered.status).toBe(200)
-      // Buff Code's own sign-in is the integration it offers (#377: no OpenCode Zen).
+      // GitHub Copilot's sign-in comes from a built-in plugin, so the list answered after the plugins started.
       expect(yield* Effect.promise(() => discovered.json())).toMatchObject({
-        data: expect.arrayContaining([expect.objectContaining({ id: "buff" })]),
+        data: expect.arrayContaining([expect.objectContaining({ id: "github-copilot" })]),
       })
     }),
   15_000,

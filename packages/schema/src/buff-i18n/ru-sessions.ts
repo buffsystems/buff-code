@@ -58,6 +58,8 @@ export const sessions = {
   // отметки
   "Name the group.": "Назовите группу.",
   "No such group.": "Такой группы нет.",
+  "Choose one emoji.": "Выберите один эмодзи.",
+  "No such icon.": "Такой иконки нет.",
   // цвета групп
   Blue: "Синий",
   Green: "Зелёный",
@@ -78,6 +80,9 @@ export const sessions = {
   "Restore from archive": "Вернуть из архива",
   Unpin: "Открепить",
   Pin: "Закрепить",
+  "Change icon": "Сменить иконку",
+  "Icon of the chat «{title}»": "Иконка чата «{title}»",
+  "Chats with the icon · {count}": "Чаты с иконкой · {count}",
   "Rename chat": "Переименовать чат",
   Rename: "Переименовать",
   "To group «{name}»": "В группу «{name}»",

@@ -22,14 +22,15 @@ import { machineOf } from "./mobile/api-machine.js"
 import { filesDoorOf } from "./mobile/files-door.js"
 import { parcelIo } from "./mobile/parcel-io.js"
 import { liveText } from "./mobile/live-text.js"
-import { lookupHome, type SignedIn } from "./mobile/home.js"
 import { CHATS_STREAM } from "./mobile/chat-row.js"
 import { chatsPusher } from "./mobile/chats-push.js"
 import { goalNoticeOf, machineNotice, noticeKindOf, noticeTarget, type NoticeKind } from "./mobile/notify.js"
+import { fileMutes } from "./mobile/mutes.js"
 import { fileStore } from "./mobile/store.js"
 import { prefsFile, readPrefs } from "./model-prefs.js"
 import { BuffLocale } from "./locale.js"
 import { BuffServerAuth } from "@opencode/schema/buff-server-auth"
+import { Project } from "@opencode/schema/project"
 
 /**
  * Телефон для Buff Code (#639) — одна служба на машину: машина становится пиром ретранслятора
@@ -45,7 +46,7 @@ const basic = (password: string) =>
   `Basic ${Buffer.from(`${BuffServerAuth.USERNAME}:${password}`).toString("base64")}`
 
 /** Запрос к своему серверу по петле — тот же API, что у окна и консоли. */
-function loopback(url: string, password: string): Call {
+export function loopback(url: string, password: string): Call {
   const auth = basic(password)
   return async (method, route, options) => {
     const target = new URL(route, url)
@@ -163,8 +164,8 @@ function watchers(sent: ReturnType<typeof sentMessages>) {
   }
 }
 
-/** Как часто машина сверяет свой дом и его политику (#639): запрет доходит за минуту. */
-const HOME_MS = 60_000
+/** Сопряжённые телефоны и что на них выключено. */
+const phonesDir = () => path.join(Global.secretDir(), "mobile")
 
 /** Кто отдаёт ждавшее сообщение (#1092): служба облачных машин, не сопряжённое устройство. */
 const DELIVERED: Omit<DeviceRecord, "display"> = {
@@ -175,16 +176,6 @@ const DELIVERED: Omit<DeviceRecord, "display"> = {
   created: 0,
   login: "",
   org: null,
-}
-
-const postJson = async (url: string, body: object) => {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
-  })
-  return { status: res.status, json: (await res.json().catch(() => null)) as unknown }
 }
 
 // События сессии частые (дельты текста, шаги инструментов): телефону — снимок не чаще раза в 300 мс.
@@ -198,6 +189,9 @@ export interface ShareBridge {
   serve(op: string, args: unknown): Promise<Reply>
   phone(op: string, args: unknown): Promise<Reply>
 }
+
+/** Чаты для улучшения модели (#1237) в службе телефона: команды телефона и веба `improve.*`. */
+export type ImproveBridge = (op: string, args: unknown) => Promise<Reply>
 
 const noShares = (): ShareBridge => ({
   serve: async () => {
@@ -215,6 +209,7 @@ const make = Effect.gen(function* () {
   const log = yield* peerLog
   let agent: MobileAgent | null = null
   let shares: ShareBridge | null = null
+  let improve: ImproveBridge | null = null
   const sent = sentMessages()
   const watches = watchers(sent)
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -223,6 +218,7 @@ const make = Effect.gen(function* () {
   // Уведомления телефонам (#636): по сессии и виду — не чаще раза в минуту; смотрящему — нет.
   // Когда (#1005): нужен человек или работа кончилась — не конец помощника и не итерация цели.
   const told = new Map<string, number>()
+  const mutes = fileMutes(phonesDir(), () => Math.floor(Date.now() / 1000))
   // Цель каждой сессии, как о ней сказала шина: её ход — итерация, пока цель в работе.
   const goals = new Map<string, string>()
   // A goal reached or stopped is told once, as it stops working (#1005).
@@ -256,23 +252,11 @@ const make = Effect.gen(function* () {
         if (target === null) return
         const shown = target === session ? data : await read(target)
         const message = machineNotice(kind, { id: target, title: text(shown?.title), project: text(shown?.projectID) }, { id: a.id!, name: os.hostname() }, now)
-        return a.notify(message, (device) => watches.of(target).includes(device))
+        // #1243: телефону, где чат, его проект или эта машина выключены, не шлётся ничего.
+        const silent = await mutes.silent({ chat: target, project: text(shown?.projectID) })
+        return a.notify(message, (device) => silent.has(device) || watches.of(target).includes(device))
       })
       .catch((err: unknown) => log.warn("mobile: notice not sent", { session, kind, err: String(err) }))
-  }
-  // Вход в Buff виден каталогам (плагин): каждый открытый каталог даёт, как его прочитать.
-  const signIns = new Set<() => Promise<SignedIn | undefined>>()
-  const checkHome = async () => {
-    if (!agent) return
-    let me: SignedIn | undefined
-    for (const read of signIns) {
-      me = await read().catch(() => undefined)
-      if (me) break
-    }
-    if (!me) return agent.setHome(null)
-    // Коннектор молчит — дом прежний: связь вернётся, политика не меняется от обрыва.
-    const home = await lookupHome(me, postJson)
-    if (home) await agent.setHome(home)
   }
   // Что модель пишет прямо сейчас (#969): в снимок сессии подставляется написанное к этому моменту.
   const live = liveText()
@@ -320,16 +304,14 @@ const make = Effect.gen(function* () {
     return typeof id === "string" ? id : undefined
   }
   // Списки чатов на телефонах (#1144): строка изменившегося чата — всем сопряжённым, данными.
+  const phoneOnline = async () => !!agent && (await agent.phones()).some((phone) => phone.online)
   const chats = chatsPusher({
-    build: async (session, withProject) => {
-      const a = agent
-      if (!a || !api || !(await a.phones()).some((phone) => phone.online)) return null
-      return api.chat(session, withProject)
-    },
+    build: async (session, withProject) => ((await phoneOnline()) && api ? api.chat(session, withProject) : null),
+    project: async (id) => ((await phoneOnline()) && api ? api.project(id) : null),
     send: (push) =>
       void agent?.broadcast(CHATS_STREAM, push).catch((err: unknown) => log.warn("mobile: chat row not told", { err: String(err) })),
     delayMs: SETTLE_MS,
-    onError: (session, err) => log.warn("mobile: chat row not built", { session, err: String(err) }),
+    onError: (row, err) => log.warn("mobile: chat row not built", { row, err: String(err) }),
   })
   const need = () => {
     if (!agent) throw phoneRefusal("The Buff Code service is not running — the phone works through it.")
@@ -337,7 +319,7 @@ const make = Effect.gen(function* () {
   }
   return {
     status: async (): Promise<AgentStatus & { running: boolean }> => {
-      if (!agent) return { gateway: gatewayHost(), connected: false, problem: null, phones: 0, home: null, running: false }
+      if (!agent) return { gateway: gatewayHost(), connected: false, problem: null, phones: 0, running: false }
       return { ...agent.status((await agent.phones()).length), running: true }
     },
     phones: (): Promise<Phone[]> => need().phones(),
@@ -346,7 +328,10 @@ const make = Effect.gen(function* () {
     offers: (): PairingView[] => (agent ? agent.offers() : []),
     confirm: (offerId: string): Promise<PairingView> => need().confirm(offerId),
     cancel: (offerId: string): void => need().cancel(offerId),
-    revoke: (device: string): Promise<void> => need().revoke(device),
+    revoke: async (device: string): Promise<void> => {
+      await need().revoke(device)
+      await mutes.forget(device)
+    },
     rename: (device: string, display: string): Promise<void> => need().rename(device, display),
     /**
      * Сообщение, ждавшее облачную машину (#1092): служба облачных машин отдаёт его сюда, когда машина
@@ -359,6 +344,11 @@ const make = Effect.gen(function* () {
     },
     /** Служба ссылок (#816) подключается сюда: зритель и телефон достают её через агента машины. */
     shares: (bridge: ShareBridge | null): void => void (shares = bridge),
+    /** Служба переданных чатов (#1237) подключается сюда. */
+    improve: (bridge: ImproveBridge | null): void => void (improve = bridge),
+    /** Новость для всех телефонов на связи — самой записью. */
+    tell: (stream: string, record: unknown): Promise<void> =>
+      agent ? agent.broadcast(stream, record) : Promise.resolve(),
     /** Шлюз для службы ссылок: команда в имени машины (связь поднимается сама) и её состояние. */
     gateway: {
       host: gatewayHost,
@@ -368,14 +358,12 @@ const make = Effect.gen(function* () {
           : Promise.resolve({ ok: false, error: BuffLocale.t("The Buff Code service is not running") }),
       connect: (): Promise<void> => (agent ? agent.connect() : Promise.resolve()),
       connected: (): boolean => agent?.connected ?? false,
+      /** Имя машины на шлюзе и её токен (#1237): с ним она кладёт файлы в файловый шлюз. */
+      id: (): string | null => agent?.id ?? null,
+      token: (): string | null => agent?.token() ?? null,
+      release: (): Promise<void> => agent?.release() ?? Promise.resolve(),
       problem: (): string | null => agent?.status(0).problem ?? null,
       running: (): boolean => agent !== null,
-    },
-    /** Каталог с входом в Buff: служба узнаёт по нему дом машины, пока каталог открыт. */
-    signIn: (read: () => Promise<SignedIn | undefined>): (() => void) => {
-      signIns.add(read)
-      void checkHome().catch((err: unknown) => log.warn("mobile: home not checked", { err: String(err) }))
-      return () => void signIns.delete(read)
     },
     boot: (server: { url: string; password: string }) =>
       Effect.acquireRelease(
@@ -399,6 +387,7 @@ const make = Effect.gen(function* () {
                     now: () => Date.now(),
                   }),
                 }),
+            mutes,
             writing: (messages) => live.apply(messages),
             // #1198: chats that follow a Claude Code dialog — watched here, continued there.
             claudeChats: { follows: claudeChats.follows, working: claudeChats.working },
@@ -411,7 +400,7 @@ const make = Effect.gen(function* () {
           })
           const run = api
           agent = new MobileAgent({
-            store: fileStore(path.join(Global.secretDir(), "mobile")),
+            store: fileStore(phonesDir()),
             connect: connect(host),
             gatewayHost: host,
             display: () => os.hostname(),
@@ -423,6 +412,8 @@ const make = Effect.gen(function* () {
                 ? (shares ?? noShares()).serve(op, args)
                 : op.startsWith("shares.")
                   ? (shares ?? noShares()).phone(op, args).catch((err: unknown) => Promise.reject(inLanguage(err, args)))
+                  : op.startsWith("improve.") && improve
+                    ? improve(op, args).catch((err: unknown) => Promise.reject(inLanguage(err, args)))
                   : run.run(record, op, args)
               ).catch((err: unknown) => {
                 if (!(err instanceof RefusalError)) log.error("mobile: command failed", { op, err: String(err) })
@@ -432,8 +423,6 @@ const make = Effect.gen(function* () {
             log,
           })
           await agent.start().catch((err: unknown) => log.warn("mobile: start failed", { err: String(err) }))
-          const check = () => void checkHome().catch((err: unknown) => log.warn("mobile: home not checked", { err: String(err) }))
-          check()
           // #1138: the chats' progress and answers given anywhere — pushed with the record itself.
           const pushing = agent
           const unwatch = harness.watch(
@@ -448,11 +437,10 @@ const make = Effect.gen(function* () {
             changed(change.sessionID)
             chats.event("session.updated", change.sessionID)
           })
-          return { agent, timer: setInterval(check, HOME_MS), unwatch, unfollow }
+          return { agent, unwatch, unfollow }
         }),
-        ({ agent: a, timer, unwatch, unfollow }) =>
+        ({ agent: a, unwatch, unfollow }) =>
           Effect.sync(() => {
-            clearInterval(timer)
             unwatch()
             unfollow()
           }).pipe(
@@ -469,6 +457,8 @@ const make = Effect.gen(function* () {
                 Effect.sync(() => {
                   live.event(event.type, event.data)
                   if (event.type === GOAL_CHANGED) return goalChanged(event.data)
+                  if (event.type === Project.Event.Updated.type)
+                    return chats.projectChanged((event.data as Project.Info).id)
                   const session = sessionOf(event.data) ?? sessionOf((event.data as { form?: unknown } | null)?.form)
                   if (!session) return
                   changed(session)

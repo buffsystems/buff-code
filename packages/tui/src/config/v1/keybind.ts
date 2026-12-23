@@ -230,9 +230,12 @@ export const Definitions = {
   "prompt.autocomplete.select": keybind("return", "Select autocomplete item"),
   "prompt.autocomplete.complete": keybind("tab", "Complete autocomplete item"),
   "permission.prompt.fullscreen": keybind("ctrl+f", "Toggle permission prompt fullscreen"),
+  "form.fold": keybind("ctrl+n", "Fold or unfold the agent's question"),
   "plugins.toggle": keybind("return", "Toggle plugin"),
   "dialog.mcp.toggle": keybind("space", "Toggle MCP server"),
   "session.archive.toggle": keybind("alt+a", "Archive or restore chat in the chat list"),
+  "session.icon.change": keybind("alt+i", "Change the chat's icon in the chat list"),
+  "session.icon.filter": keybind("alt+o", "Find chats by icon in the chat list"),
   "dialog.skill.toggle": keybind("ctrl+s", "Toggle skill"),
 
   terminal_suspend: keybind("ctrl+z", "Suspend terminal"),

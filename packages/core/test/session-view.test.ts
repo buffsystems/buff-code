@@ -142,6 +142,39 @@ describe("Session.view", () => {
     }),
   )
 
+  it.effect("counts finished answers until the session is viewed (#1233)", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const bus = yield* Bus.Service
+      const created = yield* session.create({ location })
+      const sessionID = created.id
+      const unread = Effect.map(session.get(sessionID), (info) => info.unread)
+      const idle = Effect.map(session.get(sessionID), (info) => DateTime.toEpochMillis(info.time.idle!))
+      expect(yield* unread).toBeUndefined()
+
+      yield* bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      const first = yield* idle
+      yield* bus.publish(SessionEvent.Execution.Failed, { sessionID, error: { type: "unknown", message: "failed" } })
+      expect(yield* unread).toBe(2)
+      // Seen up to the first answer only: the newer one keeps the chat unread.
+      yield* session.view({ sessionID, idle: first })
+      expect(yield* unread).toBe(2)
+      yield* session.view({ sessionID, idle: yield* idle })
+      expect(yield* unread).toBeUndefined()
+
+      // Stopped by the person: no answer waits for them.
+      yield* bus.publish(SessionEvent.Execution.Interrupted, { sessionID, reason: "user" })
+      expect(yield* unread).toBeUndefined()
+
+      // An answer in the Claude Code dialog the chat follows.
+      const before = yield* idle
+      yield* bus.publish(SessionEvent.Answered, { sessionID })
+      expect(yield* unread).toBe(1)
+      expect(yield* idle).toBeGreaterThan(before)
+      expect((yield* session.get(sessionID)).time.updated).toEqual(created.time.updated)
+    }),
+  )
+
   it.effect("rejects an unknown session", () =>
     Effect.gen(function* () {
       const session = yield* Session.Service

@@ -229,32 +229,12 @@ function Commands(props: { context: Context }) {
           "The Buff Code service is not running: the phone reaches this machine through it. Start it: buff service start",
         ),
       })
-    // Signed into an install that forbids phones: nothing to pair, the pairs are already cut.
-    if (status.home?.forbidden)
-      return context.ui.dialog.alert({
-        title: t("Phone"),
-        message: t(
-          "Pairing phones is forbidden by the policy of «{name}»: Buff Code is signed in there, and its rules apply to this machine.",
-          {
-            name: status.home.name,
-          },
-        ),
-      })
     // The machine itself does not reach the gateway: no phone reaches it either — said at once.
     if (status.problem) say(status.problem, "error")
     const phones = await rpc.phones(undefined, at())
     const choice = context.ui.dialog.select({
       title: t("Phone — Buff on the phone, through {gateway}", { gateway: status.gateway }),
       options: [
-        ...(status.home
-          ? [
-              {
-                title: t("Signed in to «{name}»: its phone policy applies", { name: status.home.name }),
-                value: "home",
-                disabled: true,
-              },
-            ]
-          : []),
         { title: `＋ ${t("Pair by QR code")}`, value: QR },
         { title: `＋ ${t("Pair by link and code")}`, value: CODE },
         ...phones.map((phone) => ({

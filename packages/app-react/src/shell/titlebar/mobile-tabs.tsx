@@ -11,7 +11,8 @@ import { useStore } from "../../react/use-store"
 import { useNavigate } from "../../router/router"
 import { useShellActions } from "../actions"
 import { Drawer } from "../drawer"
-import { useServerDataByKey } from "../server-data"
+import { useServerByKey, useServerDataByKey } from "../server-data"
+import { OwnChatIcon } from "../sessions/chat-icon"
 import { SessionProgress } from "../project-avatar"
 import { sessionActivity } from "../tabs/activity"
 import { useTabList, useTabs } from "../tabs/provider"
@@ -81,7 +82,9 @@ export function MobileTabs() {
               </DrawerButton>
               <DrawerButton
                 action="mobile-tabs-help"
-                onClick={() => close(() => platform.openExternal(BuffLinks.localized(BuffLinks.docs, i18n.buff.locale)))}
+                onClick={() =>
+                  close(() => platform.openExternal(BuffLinks.localized(BuffLinks.docs, i18n.buff.locale)))
+                }
               >
                 <CircleHelp aria-hidden className="size-4" />
                 {i18n.t("sidebar.help")}
@@ -123,9 +126,16 @@ function CurrentIcon(props: { tab: Tab | undefined }) {
   const working = useServerDataByKey(tab?.type === "session" ? tab.server : undefined, (state) =>
     tab?.type === "session" ? sessionActivity(state, tab.sessionId).working : false,
   )
+  const server = useServerByKey(tab?.type === "session" ? tab.server : undefined)
   if (!tab) return <House aria-hidden className="size-4" />
   if (pending || working) return <SessionProgress />
-  return <SquarePen aria-hidden className="size-4" />
+  const stock = <SquarePen aria-hidden className="size-4" />
+  if (tab.type !== "session" || !server) return stock
+  return (
+    <OwnChatIcon server={server} sessionID={tab.sessionId}>
+      {stock}
+    </OwnChatIcon>
+  )
 }
 
 function CurrentTitle(props: { tab: Tab | undefined }) {

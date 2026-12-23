@@ -31,11 +31,22 @@ export type Row = {
   run?: BuffAutomation.RunMark
 }
 
-export function sessionRows(sessions: readonly SessionInfo[], label: (session: SessionInfo) => string): Row[] {
+/** #1231: when the chat's last message came; the one being written now counts as just come. */
+export const lastMoment = (session: SessionInfo, working: ReadonlySet<string>, now: number): number => {
+  const updated = session.time.updated ?? session.time.created
+  return working.has(session.id) ? Math.max(updated, now) : updated
+}
+
+export function sessionRows(
+  sessions: readonly SessionInfo[],
+  label: (session: SessionInfo) => string,
+  working: ReadonlySet<string> = new Set(),
+  now = Date.now(),
+): Row[] {
   return sessions.map((session) => ({
     id: session.id,
     title: label(session),
-    updated: session.time.updated ?? session.time.created,
+    updated: lastMoment(session, working, now),
     setup: BuffSetup.isSetup(session),
     session,
     ...runOf(session),
@@ -59,6 +70,11 @@ export function finished(session: SessionInfo, current: boolean, since: number) 
 export function unviewed(session: SessionInfo): number | undefined {
   const idle = session.time.idle
   return idle !== undefined && (session.time.viewed ?? 0) < idle ? idle : undefined
+}
+
+/** Its last turn was viewed, here or on another device (#1233). An engine without `idle` cannot tell. */
+export function seen(session: SessionInfo): boolean {
+  return session.time.idle !== undefined && unviewed(session) === undefined
 }
 
 /** When the last message came: the time today, the day this year, the full date before. */

@@ -111,6 +111,18 @@ describe("chat operations", () => {
     })
   })
 
+  test("a chat's own icon is a mark too; without one the stock icon is back (#1241)", async () => {
+    const { calls, call } = server()
+    const api = mobileApi(call, undefined, { machine })
+    const icon = { type: "lucide", name: "Bug", color: "red" }
+    await api.run(record, "session.icon", { session: "s1", icon })
+    expect(last(calls, "/api/rpc/buff.session-marks/change")?.body).toEqual({
+      input: { type: "icon", sessionID: "s1", icon },
+    })
+    await api.run(record, "session.icon", { session: "s1", icon: null })
+    expect(last(calls, "/api/rpc/buff.session-marks/change")?.body).toEqual({ input: { type: "icon", sessionID: "s1" } })
+  })
+
   test("a branch copies the history before a message and is titled after its chat, in the person's language", async () => {
     const { calls, call } = server()
     const api = mobileApi(call, undefined, { machine })

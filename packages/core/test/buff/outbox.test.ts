@@ -137,3 +137,21 @@ test("составной первичный ключ — массив из вс�
     }),
   )
 })
+
+// #1238: у разработчика приёмника нет — очередь не должна расти, а накопленное не пропадает.
+test("снятые триггеры больше не пополняют очередь; раннер ставит их заново", async () => {
+  await run(
+    Effect.gen(function* () {
+      const db = yield* makeDb
+      yield* BuffOutbox.install(db, { skip: new Set() })
+      yield* db.run(sql`insert into kv (key, value) values ('before', '1')`)
+      yield* BuffOutbox.uninstall(db)
+      yield* BuffOutbox.uninstall(db)
+      yield* db.run(sql`insert into kv (key, value) values ('between', '1')`)
+      yield* BuffOutbox.install(db, { skip: new Set() })
+      yield* db.run(sql`insert into kv (key, value) values ('after', '1')`)
+      const keys = (yield* BuffOutbox.take(db, 10)).map((row) => row.key)
+      expect(keys).toEqual(['["before"]', '["after"]'])
+    }),
+  )
+})

@@ -8,6 +8,7 @@ import { BuffWorkflowService } from "@opencode/core/buff/workflow-service"
 import { BuffGoalService } from "@opencode/core/buff/goal-service"
 import { BuffMobileService } from "@opencode/core/buff/mobile-service"
 import { BuffShareService } from "@opencode/core/buff/share-service"
+import { BuffImproveService } from "@opencode/core/buff/improve-service"
 import { InstallationEvent } from "@opencode/schema/installation-event"
 import { BuffServerAuth } from "@opencode/schema/buff-server-auth"
 import { hasPtyConnectTicketURL } from "@opencode/protocol/groups/pty"
@@ -136,6 +137,10 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
           .pipe(Effect.provideService(Scope.Scope, applicationScope))
         // Buff (#816): публичные ссылки — через агента машины и тот же сервер по петле.
         yield* Context.get(context, BuffShareService.Service)
+          .start(server)
+          .pipe(Effect.provideService(Scope.Scope, applicationScope))
+        // Buff (#1237): чаты для улучшения модели — очередь отправки и повтор живут в службе.
+        yield* Context.get(context, BuffImproveService.Service)
           .start(server)
           .pipe(Effect.provideService(Scope.Scope, applicationScope))
       }

@@ -43,17 +43,6 @@ describe("model selection", () => {
     expect(resolveSelection(input({ prefs: prefs([{ providerID: "opencode-go", modelID: "go" }]) })).model?.id).toBe("go")
   })
 
-  // #562: without a recent pick, Buff comes first among the connected providers; a recent own one wins.
-  test("without a recent pick Buff is the default, a recent own model wins over it", () => {
-    const catalog = normalizeProviderList(
-      [provider("anthropic"), provider("buff")],
-      [model("anthropic", "claude"), model("buff", "tier-1")],
-    )
-    expect(resolveSelection(input({ catalog })).model?.id).toBe("tier-1")
-    const recent = prefs([{ providerID: "anthropic", modelID: "claude" }])
-    expect(resolveSelection(input({ catalog, prefs: recent })).model?.id).toBe("claude")
-  })
-
   // #562: no recent pick in this window — the model of the last session (the console's too) wins over
   // the first model of a provider; a recent pick still wins over it.
   test("without a recent pick the last session's model is the default", () => {

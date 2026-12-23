@@ -59,7 +59,7 @@ export function BuffNetworkSettings() {
             <div class="buff-network">
               <p class="buff-network-note">
                 {t(
-                  "For the window, the service (company connector, models, MCP) and updates. Empty — the proxy from the system settings. Applies after a restart.",
+                  "For the window, the service (models, MCP) and updates. Empty — the proxy from the system settings. Applies after a restart.",
                 )}
               </p>
               <TextField

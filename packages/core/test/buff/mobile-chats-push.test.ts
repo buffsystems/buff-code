@@ -5,11 +5,11 @@ import { chatsPusher } from "../../src/buff/mobile/chats-push"
 
 const row = (id: string, title = id): ChatPush => ({
   type: "chat",
-  chat: { id, title, project: "p1", projectID: "p1", created: 1, updated: 2, origin: "window", running: false },
+  chat: { id, title, project: "p1", projectID: "p1", created: 1, updated: 2, origin: "window", running: false, pinned: false },
 })
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
-function rig(answer: (session: string) => ChatPush | null) {
+function rig(answer: (session: string) => ChatPush | null, project: (id: string) => ChatPush | null = () => null) {
   const built: Array<[string, boolean]> = []
   const sent: ChatPush[] = []
   const pusher = chatsPusher({
@@ -17,6 +17,7 @@ function rig(answer: (session: string) => ChatPush | null) {
       built.push([session, withProject])
       return answer(session)
     },
+    project: async (id) => project(id),
     send: (push) => sent.push(push),
     delayMs: 5,
   })
@@ -81,12 +82,37 @@ describe("chats pushed to phones (#1144)", () => {
     expect(sent).toEqual([{ type: "gone", id: "s1" }, row("s1")])
   })
 
+  test("a pinned chat or one with another icon is told (#1241)", async () => {
+    const { sent, pusher } = rig(() => row("s1"))
+    pusher.event("rpc.buff.session-marks.marked", "s1")
+    await settle()
+    expect(sent).toEqual([row("s1")])
+  })
+
   test("a helper's event and its chat's own event fold into the chat's one row", async () => {
     const { sent, pusher } = rig(() => row("s1"))
     pusher.event("permission.asked", "helper")
     pusher.event("session.execution.started", "s1")
     await settle()
     expect(sent).toEqual([row("s1")])
+  })
+
+  test("a renamed project is told once per change, apart from its chats' rows (#1235)", async () => {
+    const line = (name: string, updated: number): ChatPush => ({
+      type: "project",
+      project: { id: "p1", name, directory: "/w/shop", updated, sessions: 1 },
+    })
+    const answers = [line("Shop", 1), line("Shop", 1), line("Store", 2)]
+    const { sent, pusher } = rig(row, () => answers.shift()!)
+    pusher.projectChanged("p1")
+    pusher.projectChanged("p1")
+    pusher.event("session.renamed", "s1")
+    await settle()
+    pusher.projectChanged("p1")
+    await settle()
+    pusher.projectChanged("p1")
+    await settle()
+    expect(sent).toEqual([line("Shop", 1), row("s1"), line("Store", 2)])
   })
 
   test("nobody to tell — nothing sent and nothing remembered", async () => {

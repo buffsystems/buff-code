@@ -613,6 +613,16 @@ export type SessionViewed = {
   data: { sessionID: string; idle: number }
 }
 
+export type SessionAnswered = {
+  id: string
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.answered"
+  durable: { aggregateID: string; seq: number; version: 1 }
+  location?: LocationRef
+  data: { sessionID: string }
+}
+
 export type SessionDeleted = {
   id: string
   created: number
@@ -2015,6 +2025,7 @@ export type SessionInfo = {
   cost: MoneyUSD
   tokens: TokenUsageInfo
   outcome?: "succeeded" | "failed" | "interrupted"
+  unread?: number
   time: { created: number; updated: number; idle?: number; viewed?: number; archived?: number }
   title?: string
   subpath?: string
@@ -2429,6 +2440,7 @@ export type SessionEventDurable =
   | SessionRenamed
   | SessionPermissions
   | SessionViewed
+  | SessionAnswered
   | SessionDeleted
   | SessionForked
   | SessionInboxDelivered
@@ -2493,6 +2505,7 @@ export type V2Event =
   | SessionRenamed
   | SessionPermissions
   | SessionViewed
+  | SessionAnswered
   | SessionUsageUpdated
   | SessionDeleted
   | SessionForked
@@ -3111,6 +3124,7 @@ export type SessionImportInput = {
         readonly cache: { readonly read: number; readonly write: number }
       }
       readonly outcome?: "succeeded" | "failed" | "interrupted"
+      readonly unread?: number
       readonly time: {
         readonly created: number
         readonly updated: number
@@ -3458,6 +3472,7 @@ export type SessionImportInput = {
         readonly cache: { readonly read: number; readonly write: number }
       }
       readonly outcome?: "succeeded" | "failed" | "interrupted"
+      readonly unread?: number
       readonly time: {
         readonly created: number
         readonly updated: number
@@ -3805,6 +3820,7 @@ export type SessionImportInput = {
         readonly cache: { readonly read: number; readonly write: number }
       }
       readonly outcome?: "succeeded" | "failed" | "interrupted"
+      readonly unread?: number
       readonly time: {
         readonly created: number
         readonly updated: number

@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { useI18n } from "../../i18n/provider"
 import { showToast } from "../../shell/notifications/toast"
 import { useSession } from "../context"
-import { DockPrompt } from "./dock"
+import { AnswerSending, DockPrompt } from "./dock"
 import {
   answered,
   emptyQuestionState,
@@ -77,9 +77,14 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
         replied.current = true
         drafts.delete(key)
       })
-      .catch((error: unknown) =>
-        showToast({ title: i18n.t("common.requestFailed"), description: error instanceof Error ? error.message : String(error) }),
-      )
+      .catch((error: unknown) => {
+        showToast({
+          title: i18n.t("common.requestFailed"),
+          description: error instanceof Error ? error.message : String(error),
+        })
+        // The question is back with the answers as they were, and so is the keyboard.
+        focusOption(pickFocus(state.tab))
+      })
       .finally(() => setSending(false))
   }
   const target = { sessionID: props.request.sessionID, formID: props.request.id }
@@ -104,26 +109,22 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
     send(() => server.data.session.form.reply({ ...target, answer: { [BuffPlan.FIELD]: BuffPlan.APPROVE } }))
 
   const go = (tab: number) => {
-    if (sending) return
     setState((current) => ({ ...current, tab }))
     setEditing(false)
     if (!minimized) focusOption(pickFocus(tab))
   }
   const next = () => {
-    if (sending) return
     setEditing(false)
     if (last) return submit()
     go(state.tab + 1)
   }
   const select = (index: number) => {
-    if (sending) return
     const option = question?.options[index]
     if (!option) return openCustom()
     setEditing(false)
     setState((current) => (multi ? toggle(current, option.value) : pick(current, option.value)))
   }
   const openCustom = () => {
-    if (sending) return
     setEditing(true)
     setState((current) => setCustom(setCustomOn(current, true), current.custom[current.tab] ?? "", multi, true))
   }
@@ -171,6 +172,20 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
     }
   }
 
+  const title = (
+    <div data-slot="question-header-title" className="dock-prompt__title">
+      {i18n.t("session.question.progress", { current: Math.min(state.tab + 1, total), total })}
+    </div>
+  )
+  if (sending)
+    return (
+      <div data-component="session-question-dock">
+        <DockPrompt kind="question" header={title}>
+          <AnswerSending />
+        </DockPrompt>
+      </div>
+    )
+
   return (
     <div data-component="session-question-dock">
       <DockPrompt
@@ -178,9 +193,7 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
         onKeyDown={onKeyDown}
         header={
           <>
-            <div data-slot="question-header-title" className="dock-prompt__title">
-              {i18n.t("session.question.progress", { current: Math.min(state.tab + 1, total), total })}
-            </div>
+            {title}
             <div data-slot="question-header-actions" className="dock-prompt__actions">
               {total > 1 && (
                 <div data-slot="question-progress" className="question-progress">
@@ -192,7 +205,6 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
                       data-active={index === state.tab}
                       data-answered={answered(state, index)}
                       className="question-progress__segment"
-                      disabled={sending}
                       onClick={() => go(index)}
                       aria-label={i18n.t("ui.tool.questions.numbered", { number: index + 1 })}
                     />
@@ -202,7 +214,6 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
               <IconButton
                 icon={ChevronDown}
                 size="xs"
-                disabled={sending}
                 className={cx("question-minimize", minimized && "question-minimize--restore")}
                 onClick={() => {
                   setEditing(false)
@@ -216,19 +227,18 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
         }
         footer={
           <>
-            <Button variant="ghost" disabled={sending} onClick={reject} aria-keyshortcuts="Escape">
+            <Button variant="ghost" onClick={reject} aria-keyshortcuts="Escape">
               {i18n.t("ui.common.dismiss")}
             </Button>
             <div data-slot="question-footer-actions" className="dock-prompt__actions">
               {state.tab > 0 && (
-                <Button variant="outline" disabled={sending} onClick={() => go(state.tab - 1)}>
+                <Button variant="outline" onClick={() => go(state.tab - 1)}>
                   {i18n.t("ui.common.back")}
                 </Button>
               )}
               {plan ? (
                 <Button
                   variant="primary"
-                  disabled={sending}
                   data-action="plan-approve"
                   onClick={remark ? submit : approve}
                   aria-keyshortcuts="Meta+Enter Control+Enter"
@@ -236,7 +246,11 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
                   {remark ? i18n.buff.t("Send the remark") : i18n.buff.t("Approve and start")}
                 </Button>
               ) : (
-                <Button variant={last ? "primary" : "outline"} disabled={sending} onClick={next} aria-keyshortcuts="Meta+Enter Control+Enter">
+                <Button
+                  variant={last ? "primary" : "outline"}
+                  onClick={next}
+                  aria-keyshortcuts="Meta+Enter Control+Enter"
+                >
                   {last ? i18n.t("ui.common.submit") : i18n.t("ui.common.next")}
                 </Button>
               )}
@@ -266,7 +280,6 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
                 data-picked={picked}
                 role={multi ? "checkbox" : "radio"}
                 aria-checked={picked}
-                disabled={sending}
                 className="question-option"
                 onClick={() => select(index)}
               >
@@ -311,7 +324,6 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
                   className="question-option__input"
                   placeholder={i18n.t("ui.question.custom.placeholder")}
                   value={custom}
-                  disabled={sending}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") {
                       event.preventDefault()
@@ -344,7 +356,6 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
               data-picked={customOn}
               role={multi ? "checkbox" : "radio"}
               aria-checked={customOn}
-              disabled={sending}
               className="question-option"
               onClick={openCustom}
             >
@@ -365,13 +376,11 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
             <Remember
               label={i18n.buff.t("Don’t ask again in this chat")}
               on={remember === "chat"}
-              disabled={sending}
               onToggle={() => flip("chat")}
             />
             <Remember
               label={i18n.buff.t("Don’t ask again")}
               on={remember === "always"}
-              disabled={sending}
               onToggle={() => flip("always")}
             />
             {remember === "always" && (
@@ -387,13 +396,12 @@ export function QuestionDock(props: { request: FormInfo; onSubmit(): void }) {
 }
 
 /** A quiet «don't ask again» check under the answers (#1157): smaller than an answer, never read as one. */
-function Remember(props: { label: string; on: boolean; disabled: boolean; onToggle(): void }) {
+function Remember(props: { label: string; on: boolean; onToggle(): void }) {
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={props.on}
-      disabled={props.disabled}
       className="question-remember__check"
       onClick={props.onToggle}
     >

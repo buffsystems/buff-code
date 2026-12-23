@@ -1,7 +1,8 @@
 // Buff (autonomous-dev/cloud-front#1198): над какими диалогами Claude Code работает прямо сейчас.
 //
 // Claude Code сам ведёт запись о каждом своём запущенном процессе — `<его дом>/sessions/<pid>.json`:
-// номер диалога (`sessionId`) и состояние (`status`: `busy`, пока идёт ход). Это то же, что он
+// номер диалога (`sessionId`) и состояние (`status`: `busy`, пока идёт ход; `waiting`, когда ход встал
+// на запросе разрешения или вопросе человеку, #1232). Это то же, что он
 // отвечает на `claude agents --json`, только без запуска процесса на каждый вопрос. Запись
 // процесса, которого уже нет (упал, не убрав её), не считается. Прочие файлы каталога не читаются.
 export * as ClaudeMirrorBusy from "./busy.js"
@@ -22,9 +23,13 @@ export function alive(pid: number): boolean {
   }
 }
 
-/** Диалоги в работе — из содержимого записей. */
-export function of(files: readonly string[], isAlive: (pid: number) => boolean = alive): Set<string> {
-  const busy = new Set<string>()
+/** Ход идёт сам — или стоит, пока человек не ответит в Claude Code (#1232). */
+export type State = "busy" | "waiting"
+export type Dialogs = ReadonlyMap<string, State>
+
+/** Диалоги, чей ход не закончен, — из содержимого записей. */
+export function of(files: readonly string[], isAlive: (pid: number) => boolean = alive): Dialogs {
+  const dialogs = new Map<string, State>()
   for (const text of files) {
     let record: unknown
     try {
@@ -34,13 +39,15 @@ export function of(files: readonly string[], isAlive: (pid: number) => boolean =
     }
     if (typeof record !== "object" || record === null) continue
     const { pid, sessionId, status } = record as { pid?: unknown; sessionId?: unknown; status?: unknown }
-    if (typeof pid !== "number" || typeof sessionId !== "string" || status !== "busy") continue
-    if (isAlive(pid)) busy.add(sessionId)
+    if (typeof pid !== "number" || typeof sessionId !== "string") continue
+    if (status !== "busy" && status !== "waiting") continue
+    // Диалог открыт в двух процессах — важнее тот, что ждёт человека.
+    if (isAlive(pid) && dialogs.get(sessionId) !== "waiting") dialogs.set(sessionId, status)
   }
-  return busy
+  return dialogs
 }
 
-export async function read(claudeHome: string, isAlive: (pid: number) => boolean = alive): Promise<Set<string>> {
+export async function read(claudeHome: string, isAlive: (pid: number) => boolean = alive): Promise<Dialogs> {
   const dir = directory(claudeHome)
   const names = (await readdir(dir).catch(() => [] as string[])).filter((name) => /^\d+\.json$/.test(name))
   const files = await Promise.all(names.map((name) => readFile(path.join(dir, name), "utf8").catch(() => "")))

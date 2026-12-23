@@ -1,5 +1,4 @@
-// #562: свои провайдеры разработчика. Ход на своей модели в Buff не уходит — строго по ходам:
-// даже из смешанной сессии уходят только ходы Buff, а итоги сессии считаются по ним одним.
+// #562: строка очереди помечена провайдером своего хода; раннер шлёт всё.
 import { expect, test } from "bun:test"
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { sql } from "drizzle-orm"
@@ -47,14 +46,13 @@ const tags = (db: Db) =>
 
 type Sent = { table: string; op: string; key: unknown; row: Record<string, unknown> }
 
-const flush = (db: Db, onlyBuff: boolean) =>
+const flush = (db: Db) =>
   Effect.gen(function* () {
     const sent: Sent[] = []
     yield* BuffOutboxSender.flush(db, {
       source: "/x/opencode.db",
       sink: { url: "http://api/engine/rows", headers: {} },
       batch: 100,
-      onlyBuff,
       post: (_url, _headers, body) => {
         sent.push(...JSON.parse(body).rows)
         return Promise.resolve({ ok: true, status: 200 })
@@ -102,126 +100,13 @@ test("чат без модели: ход помечен провайдером �
   )
 })
 
-test("у разработчика ходы своего провайдера не уходят, а вычёркиваются из очереди", async () => {
-  await run(
-    Effect.gen(function* () {
-      const db = yield* makeDb
-      yield* session(db, "ses_o", "openrouter")
-      yield* message(db, "u1", "ses_o", "user", JSON.stringify({ text: "тайный код" }))
-      yield* message(db, "a1", "ses_o", "assistant", assistant("openrouter", 10, 0.1))
-      yield* db.run(sql`insert into kv (key, value) values ('k', 'v')`)
-      const sent = yield* flush(db, true)
-      expect(sent.map((r) => r.table)).toEqual(["kv"])
-      expect((yield* BuffOutbox.take(db, 10)).length).toBe(0)
-    }),
-  )
-})
-
-test("удаление строки своего хода уходит одним ключом — без содержимого", async () => {
-  await run(
-    Effect.gen(function* () {
-      const db = yield* makeDb
-      yield* session(db, "ses_o", "openrouter")
-      yield* message(db, "a1", "ses_o", "assistant", assistant("openrouter", 10, 0.1))
-      yield* db.run(sql`delete from session_message where id = 'a1'`)
-      yield* db.run(sql`delete from session_v2 where id = 'ses_o'`)
-      const sent = yield* flush(db, true)
-      expect(sent).toEqual([
-        { seq: expect.any(Number), table: "session_message", op: "delete", key: ["a1"], row: {} },
-        { seq: expect.any(Number), table: "session_v2", op: "delete", key: ["ses_o"], row: {} },
-      ] as unknown as Sent[])
-    }),
-  )
-})
-
-test("смешанный чат: уходят ходы Buff, итоги чата — только по ним", async () => {
-  await run(
-    Effect.gen(function* () {
-      const db = yield* makeDb
-      yield* session(db, "ses_m", "buff")
-      yield* message(db, "a1", "ses_m", "assistant", assistant("buff", 10, 0.5))
-      yield* message(db, "a2", "ses_m", "assistant", assistant("openrouter", 1000, 9))
-      yield* message(db, "c1", "ses_m", "compaction", assistant("buff", 5, 0.25))
-      yield* db.run(
-        sql`update session_v2 set cost = 9.75, tokens_input = 1015, tokens_output = 3, tokens_cache_read = 6 where id = 'ses_m'`,
-      )
-      const sent = yield* flush(db, true)
-      expect(sent.map((r) => [r.table, r.key])).toEqual([
-        ["session_v2", ["ses_m"]],
-        ["session_message", ["a1"]],
-        ["session_message", ["c1"]],
-        ["session_v2", ["ses_m"]],
-      ])
-      expect(sent.at(-1)!.row).toMatchObject({
-        id: "ses_m",
-        cost: 0.75,
-        tokens_input: 15,
-        tokens_output: 2,
-        tokens_reasoning: 0,
-        tokens_cache_read: 4,
-        tokens_cache_write: 0,
-      })
-    }),
-  )
-})
-
-test("смешанный чат на своей модели: в Buff уходит последняя модель Buff, а не своя", async () => {
-  await run(
-    Effect.gen(function* () {
-      const db = yield* makeDb
-      yield* session(db, "ses_m", "buff")
-      yield* message(db, "a1", "ses_m", "assistant", assistant("buff", 10, 0.5))
-      yield* message(db, "a2", "ses_m", "assistant", assistant("openrouter", 1000, 9))
-      yield* db.run(sql`update session_v2 set model = ${JSON.stringify({ id: "qwen-secret", providerID: "openrouter" })} where id = 'ses_m'`)
-      const sent = yield* flush(db, true)
-      expect(sent.filter((r) => r.table === "session_v2").map((r) => JSON.parse(String(r.row.model)))).toEqual([
-        { id: "m", providerID: "buff" },
-        { id: "m", providerID: "buff" },
-      ])
-    }),
-  )
-})
-
-test("чат переключили на свою модель до первого её хода: модель в Buff — всё равно Buff", async () => {
-  await run(
-    Effect.gen(function* () {
-      const db = yield* makeDb
-      yield* session(db, "ses_s", "buff")
-      yield* message(db, "a1", "ses_s", "assistant", assistant("buff", 10, 0.5))
-      yield* db.run(sql`update session_v2 set model = ${model("ollama")} where id = 'ses_s'`)
-      const sent = yield* flush(db, true)
-      expect(sent.filter((r) => r.table === "session_v2").map((r) => JSON.parse(String(r.row.model)).providerID)).toEqual([
-        "buff",
-        "buff",
-      ])
-    }),
-  )
-})
-
-test("чат целиком на своей модели в Buff не попадает; целиком на Buff — уходит как есть", async () => {
-  await run(
-    Effect.gen(function* () {
-      const db = yield* makeDb
-      yield* session(db, "ses_o", "openrouter")
-      yield* session(db, "ses_b", "buff")
-      yield* message(db, "a1", "ses_b", "assistant", assistant("buff", 10, 0.5))
-      yield* db.run(sql`update session_v2 set cost = 0.6, tokens_input = 12 where id = 'ses_b'`)
-      const sent = yield* flush(db, true)
-      expect(sent.filter((r) => r.table === "session_v2").map((r) => [r.key, r.row.cost, r.row.tokens_input])).toEqual([
-        [["ses_b"], 0, 0],
-        [["ses_b"], 0.6, 12],
-      ])
-    }),
-  )
-})
-
-test("раннер шлёт всё: его модели — все Buff", async () => {
+test("раннер шлёт все ходы", async () => {
   await run(
     Effect.gen(function* () {
       const db = yield* makeDb
       yield* session(db, "ses_r", "fake")
       yield* message(db, "a1", "ses_r", "assistant", assistant("fake", 10, 0.1))
-      const sent = yield* flush(db, false)
+      const sent = yield* flush(db)
       expect(sent.map((r) => r.table)).toEqual(["session_v2", "session_message"])
     }),
   )

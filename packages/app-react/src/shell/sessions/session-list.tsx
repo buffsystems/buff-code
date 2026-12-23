@@ -1,12 +1,14 @@
 // Every session of the server beside the work (#584, Buff #452), Recents (#922, #1031 — like Claude
 // Code): every chat of the machine, whoever started it (the window, the console, the phone, outside
-// projects), pinned and groups first, then one list by the last change; each row with its state as a
+// projects), the pinned over everything (#1241) and groups first, then one list by the last change;
+// one icon can leave its chats alone; each row with its state as a
 // mark before the title and its time. A row's menu pins, renames, files into a group and archives;
 // the archive restores. Marks are the core's. The field-shaped button on top opens the chat search
 // (#1032): titles, projects and what was said — it used to be a small box filtering this column.
 
 import {
   Button,
+  ChatIconFilter,
   ChatRow,
   Dialog,
   DialogBody,
@@ -39,20 +41,25 @@ import { BuffMobile } from "@opencode/schema/buff-mobile"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import type { SessionInfo } from "@opencode/client/promise"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useChangeChatIcon } from "./chat-icon"
 import { followDeletions } from "./deletions"
+import { useMarkChange } from "./mark-change"
+import { pinnedRows, rowsWithIcon, usedIcons } from "./marked"
 import { sessionRows, unviewed, type Row } from "./rows"
 import { useBackgroundChats, useBackgroundChatsSync } from "./background-chats"
 import { rowState } from "./row-state"
 import { sessionStatus } from "./status"
+import { useWorkingChats } from "./working"
 import { followUnknown } from "./live"
 import { ScheduledSection } from "./scheduled"
 import { foldRunSections, isRuns, type Entry } from "./runs"
 import { RunsRow, useRunsView, type RunsView } from "./runs-row"
 import { followSetupOpened } from "./setup"
 import { Ellipsis, Folder, FolderOpen, Info, Plus, Trash2 } from "lucide-react"
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { serverKey, type Server } from "../../core/servers"
 import { useDialog } from "../../dialog/dialogs"
+import { ImproveMenuItem } from "../../buff/improve/menu-item"
 import { ExportDialog } from "../../session/export/export-dialog"
 import { useSessionMarks } from "../../home/marks"
 import { useI18n } from "../../i18n/provider"
@@ -109,12 +116,15 @@ function ServerSessionList(props: { server: Server; current?: string }) {
   // #1031: a chat known only from the index joins the live data on its first event, so its state follows.
   useEffect(() => followUnknown(props.server.event, props.server.data), [props.server])
   const live = useServerData(props.server, (state) => state.session.info)
+  const working = useWorkingChats(props.server)
   const rows = useMemo(
     () =>
-      sessionRows(mergeHomeSessionIndex(index.data ?? [], Object.values(live)), (session) =>
-        sessionLabel(session, i18n.buff.t),
+      sessionRows(
+        mergeHomeSessionIndex(index.data ?? [], Object.values(live)),
+        (session) => sessionLabel(session, i18n.buff.t),
+        working,
       ),
-    [index.data, live, i18n],
+    [index.data, live, i18n, working],
   )
   useMarkViewed(props.server, props.current ? live[props.current] : undefined)
   // #1066: how the chats are shown — the projects over the chats outside them, or every chat in
@@ -123,12 +133,22 @@ function ServerSessionList(props: { server: Server; current?: string }) {
   const machine = useMachineProjects(props.server)
   const owner = useMemo(() => ownerOf(machine.list, machine.home), [machine.list, machine.home])
   // A self-setup chat is a chat like any other now: it stands in its project or among the recents.
+  // #1241: the pinned of every project stand over all the lists, and only there.
+  const pinned = useMemo(() => pinnedRows(rows, marks), [rows, marks])
+  const rest = useMemo(() => {
+    const over = new Set(pinned.map((row) => row.id))
+    return rows.filter((row) => !over.has(row.id))
+  }, [rows, pinned])
+  // #1241: the chats of one icon alone, while it is looked for.
+  const [iconKey, setIconKey] = useState<string | null>(null)
+  const used = useMemo(() => usedIcons(rows, marks), [rows, marks])
+  const looked = used.find((icon) => icon.key === iconKey)
   const listed = useMemo(
     () =>
-      rows
+      rest
         .filter((row) => view === "recents" || owner(row.session) === "home" || owner(row.session) === undefined)
         .map((row) => (row.setup ? { ...row, setup: false } : row)),
-    [rows, view, owner],
+    [rest, view, owner],
   )
   // #1100: an automation's runs are one row, in the day of the newest.
   const sections = foldRunSections(
@@ -137,8 +157,6 @@ function ServerSessionList(props: { server: Server; current?: string }) {
     ),
   )
   const runs = useRunsView(props.server)
-  // Scheduled sits under the pinned, above the groups and the days.
-  const scheduledAt = sections.filter((section) => section.kind === "pinned").length
   const archived = BuffSessionMarks.archive(rows, marks)
   const openSession = useOpenSession(props.server)
   const latest = useRef({ refresh: index.refetch, show: openSession })
@@ -158,61 +176,83 @@ function ServerSessionList(props: { server: Server; current?: string }) {
   return (
     <div data-component="buff-sessions" className="flex flex-col gap-2">
       <SidebarSection inset>
-        <Segmented
-          className="ui-segmented--track"
-          label={i18n.buff.t("How the chats are shown")}
-          value={view}
-          onChange={setView}
-          options={[
-            { id: "projects", label: i18n.buff.t("Projects") },
-            { id: "recents", label: i18n.buff.t("Recents") },
-          ]}
-        />
+        <div className="ui-side-view">
+          <Segmented
+            className="ui-segmented--track"
+            label={i18n.buff.t("How the chats are shown")}
+            value={view}
+            onChange={setView}
+            options={[
+              { id: "projects", label: i18n.buff.t("Projects") },
+              { id: "recents", label: i18n.buff.t("Recents") },
+            ]}
+          />
+          <ChatIconFilter used={used} value={looked?.key ?? null} onChange={setIconKey} />
+        </div>
       </SidebarSection>
-      {sidebarLists(view).includes("projects") && (
-        <ProjectsTree
-          server={props.server}
-          projects={machine.list}
-          rows={rows}
-          owner={owner}
-          marks={marks}
-          current={props.current}
-          runs={runs}
-        />
-      )}
-      <SidebarGroup title={i18n.buff.t("Chats")}>
-        {sections.map((section, at) => (
-          <Fragment key={section.key}>
-            {at === scheduledAt && <ScheduledSection server={props.server} />}
-            <div data-section={section.key} role="group" className="ui-side-group__body">
-              <SectionTitle section={section} server={props.server} />
-              {section.items.length === 0 ? (
-                <span className="ui-note px-2.5 text-xs">{i18n.buff.t("Empty — add a chat from its menu.")}</span>
-              ) : (
-                <Entries
-                  entries={section.items}
-                  server={props.server}
-                  marks={marks}
-                  current={props.current}
-                  runs={runs}
-                />
-              )}
-            </div>
-          </Fragment>
-        ))}
-        {scheduledAt === sections.length && <ScheduledSection server={props.server} />}
-        {sections.length === 0 && <span className="ui-note px-2.5 text-xs">{i18n.buff.t("No chats yet.")}</span>}
-      </SidebarGroup>
-      {archived.length > 0 && (
-        <SidebarGroup
-          title={i18n.buff.t("Archive · {count}", { count: archived.length })}
-          open={archiveOpen}
-          onOpenChange={setArchiveOpen}
-        >
-          {archived.map((row) => (
-            <SessionRow key={row.id} row={row} server={props.server} marks={marks} current={false} archived />
-          ))}
+      {looked ? (
+        <SidebarGroup title={i18n.buff.t("Chats with the icon · {count}", { count: looked.count })}>
+          <Entries
+            entries={rowsWithIcon(rows, marks, looked.key)}
+            server={props.server}
+            marks={marks}
+            current={props.current}
+            runs={runs}
+          />
         </SidebarGroup>
+      ) : (
+        <>
+          {pinned.length > 0 && (
+            <div data-section="pinned">
+              <SidebarGroup title={i18n.buff.t("Pinned")}>
+                <Entries entries={pinned} server={props.server} marks={marks} current={props.current} runs={runs} />
+              </SidebarGroup>
+            </div>
+          )}
+          {sidebarLists(view).includes("projects") && (
+            <ProjectsTree
+              server={props.server}
+              projects={machine.list}
+              rows={rows}
+              pinned={pinned}
+              owner={owner}
+              marks={marks}
+              current={props.current}
+              runs={runs}
+            />
+          )}
+          <SidebarGroup title={i18n.buff.t("Chats")}>
+            <ScheduledSection server={props.server} />
+            {sections.map((section) => (
+              <div key={section.key} data-section={section.key} role="group" className="ui-side-group__body">
+                <SectionTitle section={section} server={props.server} />
+                {section.items.length === 0 ? (
+                  <span className="ui-note px-2.5 text-xs">{i18n.buff.t("Empty — add a chat from its menu.")}</span>
+                ) : (
+                  <Entries
+                    entries={section.items}
+                    server={props.server}
+                    marks={marks}
+                    current={props.current}
+                    runs={runs}
+                  />
+                )}
+              </div>
+            ))}
+            {sections.length === 0 && <span className="ui-note px-2.5 text-xs">{i18n.buff.t("No chats yet.")}</span>}
+          </SidebarGroup>
+          {archived.length > 0 && (
+            <SidebarGroup
+              title={i18n.buff.t("Archive · {count}", { count: archived.length })}
+              open={archiveOpen}
+              onOpenChange={setArchiveOpen}
+            >
+              {archived.map((row) => (
+                <SessionRow key={row.id} row={row} server={props.server} marks={marks} current={false} archived />
+              ))}
+            </SidebarGroup>
+          )}
+        </>
       )}
     </div>
   )
@@ -259,6 +299,8 @@ function ProjectsTree(props: {
   server: Server
   projects: readonly HomeProject[]
   rows: readonly Row[]
+  /** They stand over the projects (#1241), so not under their own. */
+  pinned: readonly Row[]
   owner: (session: SessionInfo) => string | undefined
   marks: BuffSessionMarks.State
   current?: string
@@ -271,7 +313,8 @@ function ProjectsTree(props: {
   const tabs = useTabs()
   const pickDirectory = useDirectoryPicker()
   const conn = useServers().find((item) => serverKey(item) === props.server.key)
-  const mine = props.rows.find((row) => row.id === props.current)
+  const over = new Set(props.pinned.map((row) => row.id))
+  const mine = props.rows.find((row) => row.id === props.current && !over.has(row.id))
   const home = mine ? props.owner(mine.session) : undefined
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   // The project of the chat on screen is open, so the chat is in sight.
@@ -306,9 +349,8 @@ function ProjectsTree(props: {
       {props.projects.map((project) => {
         const name = displayName(project)
         const open = opened.has(project.worktree)
-        const chats = props.rows
-          .filter((row) => !gone.has(row.id) && props.owner(row.session) === project.worktree)
-          .toSorted((a, b) => b.updated - a.updated)
+        const own = props.rows.filter((row) => !gone.has(row.id) && props.owner(row.session) === project.worktree)
+        const chats = own.filter((row) => !over.has(row.id)).toSorted((a, b) => b.updated - a.updated)
         // #1100: the project's runs of one automation are one row, as among the chats.
         const entries = foldRunSections([{ key: "recent", title: "", kind: "recent", items: chats }])[0]?.items ?? []
         return (
@@ -374,7 +416,7 @@ function ProjectsTree(props: {
               </>
             }
           >
-            {chats.length === 0 ? (
+            {own.length === 0 ? (
               <span className="ui-note px-2.5 text-xs">{t("No chats yet.")}</span>
             ) : (
               <Entries
@@ -438,24 +480,6 @@ function useMarkViewed(server: Server, session: SessionInfo | undefined) {
   }, [server, id, idle])
 }
 
-function useMarkChange(server: Server) {
-  const i18n = useI18n()
-  const client = useQueryClient()
-  return (change: BuffSessionMarks.Change) =>
-    server
-      .api()
-      .rpc(BuffSessionMarks.Rpc)
-      .change(change)
-      .then(
-        (next) => client.setQueryData(["session-marks", server.key], next),
-        (error: unknown) =>
-          showToast({
-            title: i18n.buff.t("Chats"),
-            description: i18n.buff.t(error instanceof Error ? error.message : "Could not save."),
-          }),
-      )
-}
-
 /** Show a session as a tab of its server. */
 function useOpenSession(server: Server) {
   const tabs = useTabs()
@@ -476,6 +500,7 @@ function SessionRow(props: {
   const dialog = useDialog()
   const openSession = useOpenSession(props.server)
   const change = useMarkChange(props.server)
+  const changeIcon = useChangeChatIcon(props.server)
   const autoApprove = useShellSettings((settings) => settings.autoApprove)
   const id = props.row.id
   const held = useBackgroundChats(props.server)
@@ -492,6 +517,7 @@ function SessionRow(props: {
   // Buff (#640): a session started on a phone is marked with it.
   const phone = BuffMobile.phoneOrigin(props.row.session.metadata)
   const pinned = props.marks.pinned.includes(id)
+  const icon = props.marks.icons?.[id]
   const group = props.marks.membership[id]
   const open = () => openSession(props.row.session)
   const rename = (title: string) =>
@@ -536,6 +562,9 @@ function SessionRow(props: {
             >
               {i18n.buff.t("Rename")}
             </DropdownMenuItem>
+            <DropdownMenuItem data-action="buff-sessions-icon" onSelect={() => changeIcon(id, props.row.title)}>
+              {i18n.buff.t("Change icon")}
+            </DropdownMenuItem>
             <DropdownMenuItem
               data-action="buff-sessions-export"
               onSelect={() =>
@@ -544,6 +573,7 @@ function SessionRow(props: {
             >
               {i18n.buff.t("Export…")}
             </DropdownMenuItem>
+            <ImproveMenuItem server={props.server} sessionID={id} title={props.row.title} />
             <DropdownMenuSeparator />
             {props.marks.groups
               .filter((item) => item.id !== group)
@@ -596,6 +626,7 @@ function SessionRow(props: {
           title={props.row.title}
           current={props.current}
           {...rowState(status, i18n.buff.t)}
+          {...(icon ? { icon } : {})}
           // Buff (#640): a chat started on a phone says so under its name.
           {...(phone ? { hint: i18n.buff.t("Started on the phone") + (phone.device ? ` · ${phone.device}` : "") } : {})}
           backgroundTasks={tasks}

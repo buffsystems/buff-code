@@ -105,12 +105,12 @@ for (const expiry of [3600, null, undefined]) {
       expect(url.origin + url.pathname).toBe("https://poe.com/oauth/authorize")
       expect(Object.fromEntries(url.searchParams)).toMatchObject({
         response_type: "code",
-        client_id: "client_728290227fc048cc9262091a1ea197ea",
+        client_id: "client_17540d765e06436aab2399770dab48ed",
         scope: "apikey:create",
         code_challenge_method: "S256",
       })
       const callback = login.callback
-      expect(callback.hostname).toBe("127.0.0.1")
+      expect(callback.hostname).toBe("localhost")
       expect(callback.pathname).toBe("/callback")
       expect(url.searchParams.get("state")).toBeTruthy()
       // Both issuer-bearing and documented issuer-less callbacks must work.
@@ -125,7 +125,7 @@ for (const expiry of [3600, null, undefined]) {
       const form = new URLSearchParams(yield* Effect.promise(() => exchange.text()))
       expect(Object.fromEntries(form)).toMatchObject({
         grant_type: "authorization_code",
-        client_id: "client_728290227fc048cc9262091a1ea197ea",
+        client_id: "client_17540d765e06436aab2399770dab48ed",
         code: "auth-code",
         redirect_uri: url.searchParams.get("redirect_uri"),
       })

@@ -17,6 +17,19 @@ export type Color = typeof Color.Type
 export const Group = Schema.Struct({ id: Schema.String, name: Schema.String, color: Color })
 export type Group = typeof Group.Type
 
+/** Цвета своего значка чата (#1241) — палитра `@buff/ui`. */
+export const ICON_COLORS = ["orange", "yellow", "cyan", "green", "red", "pink", "blue", "purple", "gray"] as const
+export const IconColor = Schema.Literals(ICON_COLORS)
+export type IconColor = typeof IconColor.Type
+
+/** Свой значок чата (#1241): эмодзи, цветной значок Lucide (имя — как в `lucide-react`) или совсем без значка. */
+export const Icon = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("emoji"), emoji: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("lucide"), name: Schema.String, color: IconColor }),
+  Schema.Struct({ type: Schema.Literal("none") }),
+])
+export type Icon = typeof Icon.Type
+
 export const State = Schema.Struct({
   pinned: Schema.Array(Schema.String),
   /** Архив — вместо удаления: сессия уходит из списков и возвращается одним действием. */
@@ -24,6 +37,8 @@ export const State = Schema.Struct({
   groups: Schema.Array(Group),
   /** В какой группе сессия. */
   membership: Schema.Record(Schema.String, Schema.String),
+  /** Свои значки чатов (#1241); чата здесь нет — у него обычный значок состояния. */
+  icons: Schema.optional(Schema.Record(Schema.String, Icon)),
   /**
    * Побочные диалоги (#470, как в ZCode): живут во вкладке своей основной сессии, в списках их
    * нет. Это не выбор человека — ядро добавляет их при выдаче отметок, само не хранит.
@@ -45,6 +60,8 @@ export const Change = Schema.Union([
     sessionID: Schema.String,
     groupID: Schema.optional(Schema.String),
   }),
+  /** Без `icon` — вернуть обычный значок (#1241). */
+  Schema.Struct({ type: Schema.Literal("icon"), sessionID: Schema.String, icon: Schema.optional(Icon) }),
 ])
 export type Change = typeof Change.Type
 
@@ -60,6 +77,8 @@ export const Rpc = define({
     changed: { schema: portable(Schema.Struct({})) },
     /** Чат убран в архив или возвращён из него (#1219). */
     archived: { schema: portable(Schema.Struct({ sessionID: Schema.String })) },
+    /** У чата сменилось закрепление, место среди закреплённых или значок (#1241). */
+    marked: { schema: portable(Schema.Struct({ sessionID: Schema.String })) },
   },
 })
 
@@ -68,10 +87,18 @@ export const Rpc = define({
 const without = (list: readonly string[], id: string) => list.filter((item) => item !== id)
 const withID = (list: readonly string[], id: string) => (list.includes(id) ? [...list] : [...list, id])
 
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+/** Ровно один эмодзи: картинка, флаг или клавиша с цифрой. */
+const isEmoji = (text: string) =>
+  [...GRAPHEMES.segment(text)].length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|\u20E3/u.test(text)
+
 export function problem(change: Change, state: State): string | undefined {
   if (change.type === "group.save" && !change.group.name.trim()) return "Name the group."
   if (change.type === "group.assign" && change.groupID && !state.groups.some((group) => group.id === change.groupID))
     return "No such group."
+  if (change.type === "icon" && change.icon?.type === "emoji" && !isEmoji(change.icon.emoji)) return "Choose one emoji."
+  if (change.type === "icon" && change.icon?.type === "lucide" && !/^[A-Z][A-Za-z0-9]*$/.test(change.icon.name))
+    return "No such icon."
   return undefined
 }
 
@@ -110,7 +137,29 @@ export function apply(state: State, change: Change): State {
       const rest = Object.fromEntries(Object.entries(state.membership).filter(([id]) => id !== change.sessionID))
       return { ...state, membership: change.groupID ? { ...rest, [change.sessionID]: change.groupID } : rest }
     }
+    case "icon": {
+      const rest = Object.fromEntries(Object.entries(state.icons ?? {}).filter(([id]) => id !== change.sessionID))
+      return { ...state, icons: change.icon ? { ...rest, [change.sessionID]: change.icon } : rest }
+    }
   }
+}
+
+/** Отметки чата, с которыми он стоит в списке (#1241): место среди закреплённых и свой значок. */
+export function markOf(state: State | undefined, id: string): { pinned?: true; pinOrder?: number; icon?: Icon } {
+  const at = state?.pinned?.indexOf(id) ?? -1
+  const icon = state?.icons?.[id]
+  return { ...(at < 0 ? {} : { pinned: true, pinOrder: at }), ...(icon ? { icon } : {}) }
+}
+
+/** Чаты, чьё место среди закреплённых или значок стали другими. */
+export function remarked(before: State, after: State): string[] {
+  const ids = new Set([
+    ...before.pinned,
+    ...after.pinned,
+    ...Object.keys(before.icons ?? {}),
+    ...Object.keys(after.icons ?? {}),
+  ])
+  return [...ids].filter((id) => JSON.stringify(markOf(before, id)) !== JSON.stringify(markOf(after, id)))
 }
 
 // --- список ---------------------------------------------------------------------------------
@@ -145,7 +194,7 @@ const startOfDay = (time: number) => {
 const newestFirst = <Item extends Listed>(items: readonly Item[]) => items.toSorted((a, b) => b.updated - a.updated)
 
 /**
- * Список сессий по разделам: закреплённые (в порядке закрепления), группы, затем по времени.
+ * Список сессий по разделам: закреплённые — самые первые (#1241), в порядке закрепления, — группы, затем по времени.
  * `recents` (окно, #1031 — как «Недавние» Claude Code): вместо дней один плоский список, свежее изменение
  * выше; работающие и ждущие стоят на своём месте по времени, их видно по значку состояния.
  * Архивные и побочные диалоги не показываются. Группа видна и пустой — в неё можно класть. При поиске пустые
@@ -176,8 +225,8 @@ export function sections<Item extends Listed>(
   })
   const rest = newestFirst(listed.filter((item) => !taken.has(item.id)))
   const head = [
-    ...(!needle || setup.length ? [{ key: "setup", title: "Self-setup", kind: "setup" as const, items: setup }] : []),
     ...(pinned.length ? [{ key: "pinned", title: "Pinned", kind: "pinned" as const, items: pinned }] : []),
+    ...(!needle || setup.length ? [{ key: "setup", title: "Self-setup", kind: "setup" as const, items: setup }] : []),
     ...groups.filter((section) => !needle || section.items.length),
   ]
   if (recents)

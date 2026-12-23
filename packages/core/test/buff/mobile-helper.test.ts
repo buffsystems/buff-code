@@ -66,6 +66,7 @@ describe("a helper's chat is read-only (R13-04)", () => {
     ["session.move", { project: null }],
     ["session.archive", { on: true }],
     ["session.pin", { on: true }],
+    ["session.icon", { icon: { type: "none" } }],
     ["session.remove", {}],
   ]
   for (const [op, args] of changing)

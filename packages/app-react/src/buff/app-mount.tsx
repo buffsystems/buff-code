@@ -13,6 +13,7 @@ import { useConnection } from "../react/core"
 import type { AppMount } from "../shell/mounts"
 import { DiffsText } from "./diffs/diffs-text"
 import { HarnessOnStart } from "./harness-import/use-harness"
+import { ImproveOnQuiet } from "./improve/offer"
 import { OnboardingDialog } from "./onboarding/dialog"
 import { ONBOARDING_COMMAND } from "./onboarding/settings-row"
 import { useSettingsModel } from "../shell/settings-context"
@@ -98,6 +99,10 @@ export default [
   {
     id: "buff-harness-import",
     component: () => <WithFirstServer>{(server) => <HarnessOnStart server={server} />}</WithFirstServer>,
+  },
+  {
+    id: "buff-improve",
+    component: () => <WithFirstServer>{(server) => <ImproveOnQuiet server={server} />}</WithFirstServer>,
   },
   // The diff viewer's own words in the window's language (#470).
   { id: "buff-diffs-text", component: DiffsText },

@@ -5,7 +5,7 @@
 
 import "../providers.css"
 import { Button, Switch } from "@buff/ui/react"
-import { BUFF_ACCOUNT, BUFF_PROVIDER } from "@opencode/app/react-reuse/buff-providers"
+import { BUFF_ACCOUNT } from "@opencode/app/react-reuse/buff-providers"
 import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 import { BuffContextWindow } from "@opencode/schema/buff-context-window"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
@@ -152,7 +152,6 @@ export function ModelVisibilityGroups(props: {
                 ) : (
                   // Buff's own models come with the sign-in, not from a list a person refreshes;
                   // Claude Code names its models itself (#1174).
-                  group.provider !== BUFF_PROVIDER &&
                   group.provider !== BUFF_ACCOUNT &&
                   group.provider !== BuffClaudeCode.PROVIDER && (
                     <RefreshModels actions={lists} providerID={group.provider} />

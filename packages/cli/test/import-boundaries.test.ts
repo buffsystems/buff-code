@@ -37,7 +37,7 @@ describe("CLI frontend import boundaries", () => {
     expect(run).toContain("packages/cli/src/run/run.ts")
     expect(run).toContain("packages/cli/src/util/error.ts")
     expect(run).toContain("packages/tui/src/mini/tool.ts")
-    // Buff (#401): run без входа или рабочего контекста спрашивает их на месте — вопросы
+    // Buff (#401): run без единой модели спрашивает на месте, как подключиться, — вопросы
     // консоли в графе run намеренно (packages/cli/src/commands/handlers/buff/setup.ts).
     expect(run).toContain("packages/cli/src/commands/handlers/buff/setup.ts")
     expect(run).not.toContain("packages/tui/src/mini/runtime.ts")

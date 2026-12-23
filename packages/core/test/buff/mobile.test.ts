@@ -1074,65 +1074,6 @@ describe("agent", () => {
     await agent.stop()
   })
 
-  test("signed into an install, the machine names it as home; a home that forbids phones refuses offers and ends the pairs", async () => {
-    const gw = fakeGateway()
-    const store = fileStore(path.join(await mkdtemp(path.join(os.tmpdir(), "mobile-")), "m"))
-    const agent = new MobileAgent({
-      store,
-      connect: async () => gw.conn,
-      gatewayHost: "dev.buff.systems",
-      display: () => "laptop",
-      exec: async () => ({ ok: true }),
-      now: () => 1_000,
-    })
-    const home = "H".repeat(43)
-    await agent.setHome({ peer: home, name: "acme", kind: "install", forbidden: false })
-    await agent.offer("code")
-    expect(gw.sent.find((s) => s.subject.startsWith("relay.cmd.register."))!.body.home).toBe(home)
-    expect(agent.status(0).home).toEqual({ name: "acme", kind: "install", forbidden: false })
-
-    await store.saveDevice({ ...record, peer: (await store.identity()).id })
-    await agent.setHome({ peer: home, name: "acme", kind: "install", forbidden: true })
-    expect(await agent.phones()).toEqual([])
-    expect(gw.sent.some((s) => s.subject.startsWith("relay.cmd.revoke.") && s.body.pairId === "P1")).toBe(true)
-    await expect(agent.offer("qr")).rejects.toThrow(/«acme»/)
-    expect(agent.offers()).toEqual([])
-
-    await agent.setHome(null)
-    expect(agent.status(0).home).toBeNull()
-    await agent.stop()
-  })
-
-  test("the phone learns where the machine is signed in: asked on connect, told when it changes (#684)", async () => {
-    const gw = fakeGateway()
-    const store = fileStore(path.join(await mkdtemp(path.join(os.tmpdir(), "mobile-")), "m"))
-    const agent = new MobileAgent({
-      store,
-      connect: async () => gw.conn,
-      gatewayHost: "dev.buff.systems",
-      display: () => "laptop",
-      exec: async () => ({ ok: true }),
-      now: () => 1_000,
-    })
-    await store.saveDevice({ ...record, peer: (await store.identity()).id })
-    const told: Array<[string, unknown]> = []
-    agent.push = (device, payload) => void told.push([device, payload])
-    // Not checked yet since the start: nothing said — the phone keeps what it knew.
-    expect(agent.homeAnswer()).toEqual({})
-    const home = { peer: "H".repeat(43), name: "acme", kind: "install" as const, forbidden: false }
-    await agent.setHome(home)
-    expect(agent.homeAnswer()).toEqual({ home: { name: "acme", kind: "install" } })
-    expect(told).toEqual([
-      ["phone", { kind: "event", stream: "machine.home", record: { home: { name: "acme", kind: "install" } } }],
-    ])
-    await agent.setHome(home)
-    expect(told.length).toBe(1) // the same home again: nothing new to tell
-    await agent.setHome(null)
-    expect(agent.homeAnswer()).toEqual({ home: null })
-    expect(told.at(-1)).toEqual(["phone", { kind: "event", stream: "machine.home", record: { home: null } }])
-    await agent.stop()
-  })
-
   test("a record broadcast goes to every paired phone, not to a revoked one (#1138)", async () => {
     const gw = fakeGateway()
     const store = fileStore(path.join(await mkdtemp(path.join(os.tmpdir(), "mobile-")), "m"))

@@ -1,43 +1,47 @@
-// Настройка при запуске (#401) и ожидание моделей Buff (#399) в разовых командах.
+// Настройка при запуске (#401, #1238) и ожидание моделей аккаунта (#399) в разовых командах.
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
 import { OPENCODE_VERSION } from "../src/version"
-import { buffModelsHint } from "../src/commands/handlers/buff/models-hint"
 
-type Choice = { org: string; project: string | null; spaces: string[] }
-
-/** A service whose model list fills in only after the buff.context rpc was answered —
- *  as the real one does: rpc waits for the plugins, the model list does not. */
-function service(opts: { choice: Choice | null; models: string[]; optionsError?: { type: string; message: string } }) {
-  const calls: string[] = []
+/** A service whose model list fills in only after an rpc was answered — as the real one does: rpc
+ *  waits for the plugins, the model list does not. */
+function service(opts: { models: string[]; signedIn?: boolean; foreign?: boolean }) {
   let pluginsUp = false
+  const located = (data: unknown) => Response.json({ location: { directory: process.cwd() }, data })
   const server = Bun.serve({
     port: 0,
-    async fetch(request) {
+    fetch(request) {
       const url = new URL(request.url)
       if (url.pathname === "/api/info")
         return Response.json({ version: OPENCODE_VERSION, pid: process.pid, urls: [], paths: { tmp: "/tmp/opencode" } })
-      const call = url.pathname.match(/^\/api\/rpc\/buff\.context\/(\w+)$/)
-      if (call) {
-        calls.push(`rpc.${call[1]}`)
+      if (url.pathname.startsWith("/api/rpc/buff.locale/")) {
         pluginsUp = true
-        if (call[1] === "get") return Response.json({ output: opts.choice })
-        if (call[1] === "options" && opts.optionsError)
-          return Response.json({ _tag: "RpcError", ...opts.optionsError }, { status: 400 })
-        if (call[1] === "options") return Response.json({ output: { orgs: ["acme"], projects: [], spaces: [] } })
+        return Response.json({ output: "ru" })
       }
-      if (url.pathname === "/api/model") {
-        calls.push("model.list")
-        const data = (pluginsUp ? opts.models : []).map((id) => {
-          const [providerID, ...rest] = id.split("/")
-          return { providerID, id: rest.join("/") }
-        })
-        return Response.json({ location: { directory: process.cwd() }, data })
-      }
+      if (url.pathname === "/api/integration")
+        return located(
+          opts.foreign
+            ? []
+            : [
+                {
+                  id: "buff-account",
+                  name: "Buff",
+                  methods: [],
+                  connections: opts.signedIn ? [{ type: "credential", id: "crd_1", label: "ivan" }] : [],
+                },
+              ],
+        )
+      if (url.pathname === "/api/model")
+        return located(
+          (pluginsUp ? opts.models : []).map((id) => {
+            const [providerID, ...rest] = id.split("/")
+            return { providerID, id: rest.join("/"), cost: [] }
+          }),
+        )
       return new Response("not found", { status: 404 })
     },
   })
-  return { server, calls, [Symbol.dispose]: () => server.stop(true) }
+  return { server, [Symbol.dispose]: () => server.stop(true) }
 }
 
 async function cli(args: string[], env: Record<string, string> = {}) {
@@ -56,8 +60,6 @@ async function cli(args: string[], env: Record<string, string> = {}) {
   return { stdout, stderr, exitCode, all: stdout + stderr }
 }
 
-const acme = { org: "acme", project: null, spaces: [] }
-
 describe("no separate setup commands (#401)", () => {
   test("org, project and space are gone from the console; auth login is back (#562)", async () => {
     const help = await cli(["--help"])
@@ -69,63 +71,43 @@ describe("no separate setup commands (#401)", () => {
   })
 })
 
-describe("buff models (#399, #401)", () => {
-  test("waits for the plugins, then lists Buff's models — stdout stays a clean list", async () => {
-    using s = service({ choice: acme, models: ["buff/z-ai/glm-5.3-flash"] })
-    const r = await cli(["models", "--server", s.server.url.origin])
+describe("a one-off command and its model (#399, #401, #1238)", () => {
+  const models = (s: ReturnType<typeof service>) =>
+    cli(["models", "--server", s.server.url.origin], { LANGUAGE: "ru" })
+
+  test("waits for the plugins, then lists the account's models — stdout stays a clean list", async () => {
+    using s = service({ models: ["buff-account/balanced"], signedIn: true })
+    const r = await models(s)
     expect(r.exitCode).toBe(0)
-    expect(r.stdout).toBe("buff/z-ai/glm-5.3-flash\n")
-    expect(s.calls.indexOf("rpc.get")).toBeLessThan(s.calls.indexOf("model.list"))
+    expect(r.stdout).toBe("buff-account/balanced\n")
   })
 
-  test("not set up and no terminal to ask in: a short error that points to buff itself", async () => {
-    using s = service({ choice: null, models: [] })
-    const r = await cli(["models", "--server", s.server.url.origin], { LANGUAGE: "ru" })
-    expect(r.exitCode).not.toBe(0)
-    expect(r.all).toContain("запустите buff")
-    expect(r.all).not.toContain("buff org")
-  })
-
-  test("signed out, no own provider and no terminal: a short error naming both ways in", async () => {
-    using s = service({
-      choice: acme,
-      models: [],
-      optionsError: { type: "signed_out", message: "Вход в Buff не выполнен." },
-    })
-    const r = await cli(["models", "--server", s.server.url.origin], { LANGUAGE: "ru" })
-    expect(r.exitCode).not.toBe(0)
-    expect(r.all).toContain("запустите buff")
-    expect(r.all).toContain("buff auth login")
-  })
-
-  test("signed out with an own provider connected: no sign-in asked, its models listed (#562)", async () => {
-    using s = service({
-      choice: acme,
-      models: ["openrouter/qwen/qwen3-coder"],
-      optionsError: { type: "signed_out", message: "Вход в Buff не выполнен." },
-    })
-    const r = await cli(["models", "--server", s.server.url.origin])
+  test("an own provider is enough: no sign-in is asked for (#562)", async () => {
+    using s = service({ models: ["openrouter/qwen/qwen3-coder"] })
+    const r = await models(s)
     expect(r.exitCode).toBe(0)
     expect(r.stdout).toBe("openrouter/qwen/qwen3-coder\n")
   })
 
-  test("a connector that does not answer is said in its own words", async () => {
-    using s = service({
-      choice: acme,
-      models: [],
-      optionsError: { type: "unreachable", message: "Коннектор компании не ответил: таймаут" },
-    })
-    const r = await cli(["models", "--server", s.server.url.origin])
+  test("nothing connected and no terminal: a short error naming both ways", async () => {
+    using s = service({ models: [] })
+    const r = await models(s)
     expect(r.exitCode).not.toBe(0)
-    expect(r.all).toContain("Коннектор компании не ответил")
+    expect(r.all).toContain("buff auth login buff-account")
+    expect(r.all).toContain("свой провайдер")
   })
-})
 
-describe("the hint when Buff has no models", () => {
-  test("nothing to say when Buff's models are there", () => {
-    expect(buffModelsHint({ hasBuffModels: true, org: "acme" })).toBeUndefined()
+  test("signed in without a subscription: that is what the error says", async () => {
+    using s = service({ models: [], signedIn: true })
+    const r = await models(s)
+    expect(r.exitCode).not.toBe(0)
+    expect(r.all).toContain("нет действующей подписки")
   })
-  test("a chosen organisation with no models says so by name", () => {
-    expect(buffModelsHint({ hasBuffModels: false, org: "acme" })).toContain("acme")
+
+  test("someone else's server: nothing to set up, the list is just empty", async () => {
+    using s = service({ models: [], foreign: true })
+    const r = await models(s)
+    expect(r.exitCode).toBe(0)
+    expect(r.stdout).toBe("")
   })
 })

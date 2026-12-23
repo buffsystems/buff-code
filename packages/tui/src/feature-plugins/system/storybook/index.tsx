@@ -7,6 +7,7 @@ import { sessionTabsStory } from "./session-tabs"
 import { sessionLocationMissingStory } from "./session-location-missing"
 import { oneCellSpinnerStory } from "./one-cell-spinner"
 import { contextLimitDialogStory } from "./context-limit-dialog"
+import { signInLineStory } from "./sign-in-line"
 import {
   harnessOfferPartialStory,
   harnessOfferStory,
@@ -31,6 +32,7 @@ const stories: Story[] = [
   sessionLocationMissingStory,
   oneCellSpinnerStory,
   contextLimitDialogStory,
+  signInLineStory,
   harnessOfferStory,
   harnessOfferPartialStory,
   harnessProjectOfferStory,

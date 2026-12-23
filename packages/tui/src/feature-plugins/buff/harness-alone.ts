@@ -2,7 +2,7 @@ import type { Dialog } from "@opencode/plugin/tui/context"
 import type { JSX } from "solid-js"
 
 /**
- * Один диалог на экране для предложения Claude Code и Codex (#1138): наше открывается, только когда
+ * Один диалог на экране для предложений (#1138, #1237): наше открывается, только когда
  * других нет; если его сменил другой (вход в Buff открывается сам), оно ждёт, пока тот закроется, и
  * открывается снова. Закрытое человеком, когда на экране ничего нет, — без ответа.
  * `answered` — ответ из диалога или undefined после `close()`.
@@ -17,6 +17,8 @@ export function showAlone<A>(
   dialog: Port,
   render: (answer: (value: A) => void) => JSX.Element,
   every = FREE_MS,
+  /** Ещё не время, хотя экран свободен: проверяется только перед показом. */
+  busy: () => boolean = () => false,
 ): { answered: Promise<A | undefined>; close: () => void } {
   const state: { settled: boolean; shown: boolean; timer?: ReturnType<typeof setTimeout> } = {
     settled: false,
@@ -38,7 +40,7 @@ export function showAlone<A>(
   const later = (step: () => void, ms: number) => (state.timer = setTimeout(step, ms))
   const tryShow = (): void => {
     if (state.settled || state.shown) return
-    if (dialog.open()) return void later(tryShow, every)
+    if (dialog.open() || busy()) return void later(tryShow, every)
     state.shown = true
     dialog.show(() => render(finish), closed)
   }

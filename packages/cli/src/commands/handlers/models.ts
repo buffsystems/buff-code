@@ -5,7 +5,7 @@ import { EOL } from "node:os"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { ServerConnection } from "../../services/server-connection"
-import { buffModelsHint } from "./buff/models-hint"
+import { UI } from "../../run/ui"
 import { setupBuff } from "./buff/setup"
 
 export default Runtime.handler(
@@ -19,15 +19,23 @@ export default Runtime.handler(
       baseUrl: server.endpoint.url,
       headers: Service.headers(server.endpoint),
     })
-    // Buff: вход и рабочий контекст спрашиваются здесь же, если их нет (#401); rpc ждёт
-    // загрузки плагинов, а с ней — моделей организации (#399).
-    const choice = yield* setupBuff(client)
+    // Buff: моделей нет — вход предлагается здесь же (#401, #1238); настройка ждёт загрузки плагинов,
+    // а с ней — моделей аккаунта (#399).
+    const setUp = yield* setupBuff(client).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          UI.error(error instanceof Error ? error.message : String(error))
+          process.exitCode = 1
+          return false
+        }),
+      ),
+    )
+    if (!setUp) return
     const response = yield* Effect.promise(() => client.model.list({ location: { directory: process.cwd() } }))
     const models = response.data
       .map((model) => `${model.providerID}/${model.id}`)
       .toSorted((a, b) => a.localeCompare(b))
     if (models.length > 0) process.stdout.write(models.join(EOL) + EOL)
-    const hint = choice && buffModelsHint({ hasBuffModels: models.some((model) => model.startsWith("buff/")), org: choice.org })
-    if (hint) process.stderr.write(hint + EOL)
   }),
 )

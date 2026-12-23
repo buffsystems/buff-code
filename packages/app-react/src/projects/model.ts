@@ -5,6 +5,7 @@ import type { SessionInfo } from "@opencode/client/promise"
 import { pathKey } from "@opencode/app/react-reuse/path-key"
 import { displayName, homeProjectForSession, type HomeProject } from "../home/model"
 import type { MachineHome } from "../home/machine-projects"
+import { lastMoment } from "../shell/sessions/rows"
 
 export type ProjectCard = {
   /** The project's folder, or `home` for the chats outside projects. */
@@ -21,9 +22,13 @@ export function projectCards(input: {
   home?: MachineHome
   sessions: readonly SessionInfo[]
   running: ReadonlySet<string>
+  /** The chats the AI answers in now (#1231): their last message is the one being written. */
+  working?: ReadonlySet<string>
+  now?: number
   order: "activity" | "name"
 }): ProjectCard[] {
   const home = input.home
+  const now = input.now ?? Date.now()
   const owner = (session: SessionInfo) =>
     home && (session.projectID === home.id || pathKey(session.location.directory) === pathKey(home.directory))
       ? "home"
@@ -31,7 +36,9 @@ export function projectCards(input: {
   const byOwner = Map.groupBy(input.sessions, owner)
   const card = (key: string, name: string, project?: HomeProject): ProjectCard => {
     const chats = byOwner.get(key) ?? []
-    const updated = chats.length ? Math.max(...chats.map((item) => item.time.updated ?? item.time.created)) : undefined
+    const updated = chats.length
+      ? Math.max(...chats.map((item) => lastMoment(item, input.working ?? new Set(), now)))
+      : undefined
     return {
       key,
       project,

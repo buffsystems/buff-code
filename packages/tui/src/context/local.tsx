@@ -237,19 +237,17 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         const last = lastSessionModel(data.session.list(), isModelValid)
         if (last) return last
 
-        // Без недавнего выбора — модель Buff (#562), иначе модель известного разработчика, а не
-        // первая запись каталога агрегатора (BuffModelDefault).
-        const model =
-          models()?.find((item) => item.providerID === "buff") ??
-          BuffModelDefault.pick(
-            (models() ?? []).map((item) => ({
-              ...item,
-              released: Number.isFinite(item.time?.released)
-                ? new Date(item.time.released).toISOString().slice(0, 10)
-                : "",
-              tools: item.capabilities?.tools,
-            })),
-          )
+        // Без недавнего выбора — модель известного разработчика, а не первая запись каталога
+        // агрегатора (BuffModelDefault).
+        const model = BuffModelDefault.pick(
+          (models() ?? []).map((item) => ({
+            ...item,
+            released: Number.isFinite(item.time?.released)
+              ? new Date(item.time.released).toISOString().slice(0, 10)
+              : "",
+            tools: item.capabilities?.tools,
+          })),
+        )
         if (!model) return undefined
         return {
           providerID: model.providerID,
@@ -705,7 +703,11 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           void client.api.session
             .switchContextLimit({ sessionID, limit: value ? { context: value } : null })
             .catch((error: unknown) =>
-              toast.show({ title: buffText("Failed to change the context window"), message: errorMessage(error), variant: "error" }),
+              toast.show({
+                title: buffText("Failed to change the context window"),
+                message: errorMessage(error),
+                variant: "error",
+              }),
             )
         },
       }

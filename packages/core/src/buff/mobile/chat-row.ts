@@ -1,8 +1,8 @@
 // Строка чата для списков телефона (#1144): тот же вид, что у `sessions.list` и `chats.list`, но
 // одного чата — служба шлёт её телефонам событием, когда чат появился или изменился, и телефон
 // вливает её в свои списки, не переспрашивая.
-import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
-import { data, heldOf, isChatFolder, rpc, sessionOrigin, type Kit, type ProjectRow } from "./api-kit.js"
+import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import { data, heldOf, isChatFolder, projectName, rpc, sessionOrigin, unreadOf, type Kit, type ProjectRow } from "./api-kit.js"
 import { importedOf, runOf } from "./api-machine.js"
 
 export const CHATS_STREAM = "bc.chats"
@@ -35,6 +35,14 @@ export interface ChatLine {
   background?: boolean
   /** Сколько фоновых задач у чата (#1226) — и пока ход идёт. */
   backgroundTasks?: number
+  /** Сколько ответов пришло с последнего просмотра (#1233) — на любом клиенте человека. */
+  unread?: number
+  /** Закреплён ли (#1241) — сказано всегда: строка старше этого поля о закреплении не знает. */
+  pinned: boolean
+  /** Место среди закреплённых. */
+  pinOrder?: number
+  /** Свой значок чата (#1241); нет — обычный. */
+  icon?: BuffSessionMarks.Icon
   agent?: string
   branchOf?: string
   imported?: string
@@ -44,8 +52,13 @@ export interface ChatLine {
 /**
  * Что сказать телефонам о чате. `project` — у нового чата или перенесённого: телефон мог ещё не
  * знать его проекта. `gone` — чата в списках больше нет: удалён, в архиве или побочный диалог.
+ * `project` сам по себе (#1235) — проект переименовали или перекрасили; телефон старше такой записи не знает
+ * и пропускает её.
  */
-export type ChatPush = { type: "chat"; chat: ChatLine; project?: ProjectLine } | { type: "gone"; id: string }
+export type ChatPush =
+  | { type: "chat"; chat: ChatLine; project?: ProjectLine }
+  | { type: "gone"; id: string }
+  | { type: "project"; project: ProjectLine }
 
 interface SessionRow {
   id: string
@@ -55,6 +68,7 @@ interface SessionRow {
   agent?: string
   fork?: { sessionID?: string }
   metadata?: Record<string, unknown>
+  unread?: number
   location?: { directory?: string }
   time: { created: number; updated: number; archived?: number }
 }
@@ -75,6 +89,10 @@ export async function chatPush(kit: Kit, session: string, withProject: boolean):
   ])
   if (root.time.archived || putAway(marks).has(root.id)) return { type: "gone", id: root.id }
   const running = active.has(root.id)
+  // Ход чата закончен, а его фоновый помощник может ждать ответа (#1232) — спрашивается и тогда.
+  const atWork = running || background.has(root.id)
+  const waiting =
+    atWork && (await waitingChats(kit, [root.location?.directory ?? (await kit.directoryOf(root.id))])).has(root.id)
   const place = projects.find((p) => p.id === root.projectID)
   // Список проектов не прочитался — чат остаётся в своём проекте, а не уходит из него.
   const outside = root.projectID === home.project || (!!place && isChatFolder(kit.machine, place.canonical))
@@ -87,8 +105,11 @@ export async function chatPush(kit: Kit, session: string, withProject: boolean):
     updated: root.time.updated,
     origin: sessionOrigin(root.metadata?.origin),
     running,
-    ...(running && (await waits(kit, root)) ? { waiting: true } : {}),
+    ...(waiting ? { waiting: true } : {}),
     ...heldOf(background, root.id, running),
+    ...unreadOf(root),
+    pinned: false,
+    ...BuffSessionMarks.markOf(marks, root.id),
     ...(root.agent ? { agent: root.agent } : {}),
     ...(root.fork?.sessionID ? { branchOf: root.fork.sessionID } : {}),
     ...importedOf(root.metadata),
@@ -97,6 +118,17 @@ export async function chatPush(kit: Kit, session: string, withProject: boolean):
   // Проект — как его перечисляет `projects.list`: дом машины там есть, папки чатов облачной — нет.
   if (!withProject || !place || isChatFolder(kit.machine, place.canonical)) return { type: "chat", chat }
   return { type: "chat", chat, project: await projectLine(kit, place, putAway(marks)) }
+}
+
+/** Изменившийся проект (#1235); null — в списке проектов его нет: удалён или папка чата. */
+export async function projectPush(kit: Kit, id: string): Promise<ChatPush | null> {
+  const [home, projects] = await Promise.all([kit.home(), kit.projects()])
+  const place = projects.find((p) => p.id === id)
+  if (!place || isChatFolder(kit.machine, place.canonical)) return null
+  const marks = await rpc<BuffSessionMarks.State | undefined>(kit, home.directory, "buff.session-marks", "get").catch(
+    () => undefined,
+  )
+  return { type: "project", project: await projectLine(kit, place, putAway(marks)) }
 }
 
 /** Чаты, которых нет в списках (#1219): архив и побочные диалоги — отметки, а не поле сессии. */
@@ -110,7 +142,7 @@ export async function projectLine(kit: Kit, p: ProjectRow, away: ReadonlySet<str
   })) as { data: SessionRow[] }
   return {
     id: p.id,
-    name: p.name ?? p.canonical.split("/").pop() ?? p.canonical,
+    name: projectName(p),
     directory: p.canonical,
     updated: p.time.updated,
     sessions: page.data.filter((x) => !x.parentID && !x.time.archived && !away.has(x.id)).length,
@@ -132,10 +164,27 @@ async function rootOf(kit: Kit, session: string): Promise<SessionRow | undefined
   return climb(await read(session), NESTED_MAX)
 }
 
-/** Ждёт ли чат человека — разрешения или ответа, своего или помощника (как в списках). */
-async function waits(kit: Kit, chat: SessionRow): Promise<boolean> {
-  const directory = chat.location?.directory ?? (await kit.directoryOf(chat.id))
-  const asked = (route: string) =>
+interface Placed {
+  id: string
+  parentID?: string
+  location?: { directory?: string }
+}
+
+/** Папки сессий, чей ход идёт: движок держит их открытыми, спросить их ничего не стоит (#1080). */
+export const foldersAtWork = (rows: readonly Placed[], active: ReadonlySet<string>): string[] =>
+  rows.flatMap((x) => (active.has(x.id) && x.location?.directory ? [x.location.directory] : []))
+
+/**
+ * Чаты, которые ждут человека (#1232), — одно правило для списков и для строки, уходящей телефонам:
+ * запрос разрешения или вопрос в одной из папок — самого чата или его помощника на любой глубине —
+ * и диалог, ждущий ответа в самом Claude Code. `known` — уже прочитанные сессии.
+ */
+export async function waitingChats(
+  kit: Kit,
+  directories: readonly string[],
+  known: readonly Placed[] = [],
+): Promise<ReadonlySet<string>> {
+  const asked = (route: string, directory: string) =>
     kit.call("GET", route, { query: { "location[directory]": directory } }).then(
       (r) => {
         const got = data<unknown>(r)
@@ -145,15 +194,21 @@ async function waits(kit: Kit, chat: SessionRow): Promise<boolean> {
       },
       () => [] as string[],
     )
-  const ids = (await Promise.all([asked("/api/permission/request"), asked("/api/form")])).flat()
-  if (ids.includes(chat.id)) return true
-  const parents = await Promise.all(
-    ids.map((id) =>
-      kit.call("GET", `/api/session/${id}`).then(
-        (r) => data<SessionRow | undefined>(r)?.parentID,
-        () => undefined,
-      ),
-    ),
-  )
-  return parents.includes(chat.id)
+  const [claude, ...asks] = await Promise.all([
+    kit.waitingInClaude(),
+    ...[...new Set(directories)].flatMap((d) => [asked("/api/permission/request", d), asked("/api/form", d)]),
+  ])
+  const parents = new Map(known.map((x) => [x.id, x.parentID]))
+  const parentOf = async (id: string) =>
+    parents.has(id)
+      ? parents.get(id)
+      : kit.call("GET", `/api/session/${id}`).then(
+          (r) => data<SessionRow | undefined>(r)?.parentID,
+          () => undefined,
+        )
+  const top = async (id: string, left: number): Promise<string> => {
+    const parent = left > 0 ? await parentOf(id) : undefined
+    return parent ? top(parent, left - 1) : id
+  }
+  return new Set([...claude, ...(await Promise.all([...new Set(asks.flat())].map((id) => top(id, NESTED_MAX))))])
 }

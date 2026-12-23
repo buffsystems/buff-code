@@ -7,7 +7,6 @@ import { IconButton, ProgressCircle, Tooltip } from "@buff/ui/react"
 import { BuffContextWindow } from "@opencode/schema/buff-context-window"
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { useMemo, type ReactNode } from "react"
-import { useBuffSessionCost } from "../buff/billing/billing"
 import { locationKey } from "../core/data/state"
 import { useI18n } from "../i18n/provider"
 import { useServerData } from "../react/core"
@@ -36,7 +35,6 @@ function ContextUsage() {
   const location = useServerData(server, (state) =>
     directory ? state.location[locationKey({ directory })] : undefined,
   )
-  const buffCost = useBuffSessionCost(server, sessionID, directory)
   const simple = useSettings((settings) => settings.appearance.layout) === "simple"
   const usd = useMemo(() => new Intl.NumberFormat(i18n.intl, { style: "currency", currency: "USD" }), [i18n.intl])
   const last = messages.findLast((item) => item.type === "assistant" && !!item.tokens)
@@ -50,10 +48,10 @@ function ContextUsage() {
     const limit = BuffContextWindow.effective(model?.limit.context, info?.limit?.context)
     return { total, percent: limit ? Math.round((total / limit) * 100) : undefined }
   })()
-  const cost = buffCost ? buffCost.text || "—" : usd.format(info?.cost ?? 0)
+  const cost = usd.format(info?.cost ?? 0)
   // #972 (CH-12): the simple layout says how full the chat is; the money is shown only where
   // there is a sum to show (a subscription has none per chat), the token count — to a developer.
-  const priced = buffCost ? !!buffCost.text : (info?.cost ?? 0) > 0
+  const priced = (info?.cost ?? 0) > 0
   const rows: [string, string][] = simple
     ? [
         ...(priced ? [[i18n.t("context.usage.cost"), cost] as [string, string]] : []),

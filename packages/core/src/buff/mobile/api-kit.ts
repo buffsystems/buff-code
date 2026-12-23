@@ -1,7 +1,9 @@
 // Buff (#969): общее для групп команд мобильного API — файл `api.ts` вырос, новые команды лежат
 // по группам (`api-*.ts`), а то, что им нужно от соседей, приходит одним набором.
 import type { DeviceRecord, Parcels } from "@buff/mobile-protocol"
+import type { Mutes } from "./mutes.js"
 import type { BuffBackground } from "@opencode/schema/buff-background"
+import { BuffFolder } from "@opencode/schema/buff-folder"
 import type { Call } from "./api.js"
 import path from "node:path"
 import type { FilesDoor } from "./files-door.js"
@@ -18,6 +20,10 @@ export interface ProjectRow {
   icon?: { color?: string }
   time: { updated: number }
 }
+
+/** Название проекта (#1235): имя, данное человеком; пустое или не заданное — имя папки. */
+export const projectName = (p: Pick<ProjectRow, "name" | "canonical">): string =>
+  p.name || BuffFolder.nameOf(p.canonical)
 
 /** Пределы машины для клиента: на облачной их задаёт оператор (BUFF_CLOUD_LIMITS). */
 export interface MachineLimits {
@@ -64,6 +70,15 @@ export interface Machine {
 /** Чат → его фоновые задачи (#1226); чат ждёт, а задачи не названы — список пуст. */
 export type BackgroundWork = ReadonlyMap<string, readonly BuffBackground.Task[]>
 
+/** Строка чата: сколько ответов пришло с последнего просмотра (#1233); нет новых — поля нет. */
+export const unreadOf = (chat: { unread?: number }): { unread?: number } => (chat.unread ? { unread: chat.unread } : {})
+
+/** Чат на экране: конец последнего хода, который ещё не видели (#1233), — до него и отмечают просмотр. */
+export const unviewedOf = (chat: { time?: { idle?: number; viewed?: number } } | undefined): { unviewed?: number } => {
+  const idle = chat?.time?.idle
+  return idle !== undefined && idle > (chat?.time?.viewed ?? 0) ? { unviewed: idle } : {}
+}
+
 /** Поля строки чата о фоновой работе: ждёт ли её (ход закончен) и сколько задач идёт. */
 export function heldOf(
   work: BackgroundWork,
@@ -86,12 +101,16 @@ export interface Kit {
   directoryOf(session: string): Promise<string>
   /** Чаты в работе: ход ведёт движок или Claude Code ведёт диалог, за которым чат идёт (#1198). */
   working(): Promise<Set<string>>
+  /** Чаты, чей диалог ждёт ответа человека в самом Claude Code (#1232). */
+  waitingInClaude(): Promise<string[]>
   /** Чаты, чья фоновая работа ещё идёт (#1215): ход может быть закончен, а чат продолжит сам. */
   background(): Promise<BackgroundWork>
   /** Дверь файлов облачной машины (#1080): файлы мимо канала. Нет — файлы идут частями по каналу. */
   door?: FilesDoor
   /** Посылки через файловый шлюз (#1212). Нет — файлы идут частями по каналу. */
   parcels?: Parcels
+  /** Уведомления, выключенные на телефонах (#1243). */
+  mutes?: Mutes
   /** Загруженный частями файл (`attachment_upload`) — целиком и один раз; не догрузился — отказ. */
   takeUpload(id: string): { name: string; mime: string; bytes: Buffer }
   /**

@@ -1,5 +1,5 @@
 // Buff (#969): что человек делает с чатом из списка — удалить, перенести в проект и из него,
-// закрепить, убрать в архив, ответвить, выгрузить файлом — и поиск по сказанному.
+// закрепить, сменить значок, убрать в архив, ответвить, выгрузить файлом — и поиск по сказанному.
 import { BuffExport } from "@opencode/schema/buff-export"
 import { BuffI18n } from "@opencode/schema/buff-i18n"
 import { BuffSearch } from "@opencode/schema/buff-search"
@@ -65,6 +65,17 @@ export function chatOps(kit: Kit): Ops {
     },
     "session.pin": (args) => mark("pin", args),
     "session.archive": (args) => mark("archive", args),
+    // Свой значок чата (#1241): без `icon` — вернуть обычный. Что за значок, проверяет ядро.
+    "session.icon": async (args) => {
+      const icon = args.icon === undefined || args.icon === null ? undefined : args.icon
+      const home = await kit.home()
+      await rpc(kit, home.directory, "buff.session-marks", "change", {
+        type: "icon",
+        sessionID: str(args, "session"),
+        ...(icon ? { icon } : {}),
+      })
+      return {}
+    },
     // Ветка: история до сообщения (вся, если оно не названо) — новым чатом с именем по исходному.
     "session.fork": async (args) => {
       const session = str(args, "session")

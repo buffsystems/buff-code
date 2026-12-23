@@ -119,6 +119,29 @@ describe("лимиты плана Claude Code словами", () => {
     expect(BuffClaudeCode.shortLabel({ state: "signed-in", windows: [] }, t)).toBeUndefined()
     expect(BuffClaudeCode.shortLabel({ state: "signed-out", windows: [window("week", 30)] }, t)).toBeUndefined()
   })
+  // #1239: платный расход сверх плана назывался внутренним именем — «extra_usage».
+  test("дополнительное использование названо словами", () => {
+    const ru: BuffI18n.T = (text, params) => BuffI18n.t("ru", text, params)
+    const status = { state: "signed-in" as const, windows: [window("extra_usage", 99)] }
+    expect(BuffClaudeCode.windowLabel("extra_usage", t)).toBe("Extra usage")
+    expect(BuffClaudeCode.windowLabel("extra_usage", ru)).toBe("Дополнительное использование")
+    expect(BuffClaudeCode.shortLabel(status, t)).toBe("extra usage · 99%")
+    expect(BuffClaudeCode.shortLabel(status, ru)).toBe("доп. использование · 99 %")
+    expect(BuffClaudeCode.phoneView({ ...status, apiKey: false }, 0, ru, "ru").chat).toEqual({
+      text: "Claude Code — Дополнительное использование: израсходовано 99 %",
+    })
+  })
+  test("лимиты плана первичнее дополнительного использования", () => {
+    const status = (week: number) => ({
+      state: "signed-in" as const,
+      windows: [window("extra_usage", 99), window("5h", 10), window("week", week)],
+      apiKey: false,
+    })
+    expect(BuffClaudeCode.shortLabel(status(30), t)).toBe("week · 30%")
+    expect(BuffClaudeCode.phoneView(status(93), 0, t, "en").chat?.text).toBe("Claude Code — Weekly limit: 93% used")
+    // О плане сказать нечего — тогда о расходе сверх него.
+    expect(BuffClaudeCode.phoneView(status(30), 0, t, "en").chat?.text).toBe("Claude Code — Extra usage: 99% used")
+  })
   test("папка сессии — её именем", () => {
     expect(BuffClaudeCode.folder("/home/dev/shop")).toBe("shop")
     expect(BuffClaudeCode.folder("C:\\work\\shop\\")).toBe("shop")

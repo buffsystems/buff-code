@@ -20,7 +20,9 @@ import { useServerData } from "../../react/core"
 import { sessionHref } from "../../router/routes"
 import { useNavigate } from "../../router/router"
 import { showToast } from "../../shell/notifications/toast"
+import { OwnChatIcon, useChangeChatIcon } from "../../shell/sessions/chat-icon"
 import { useDialog } from "../../dialog/dialogs"
+import { ImproveMenuItem } from "../../buff/improve/menu-item"
 import { ExportDialog } from "../export/export-dialog"
 
 const noMessages: SessionMessageInfo[] = []
@@ -54,6 +56,7 @@ export function TimelineHeader(props: {
   const [title, setTitle] = useState({ editing: false, draft: "", pending: false })
   const more = useRef<HTMLButtonElement>(null)
   const dialog = useDialog()
+  const changeIcon = useChangeChatIcon(props.server)
   const [menu, setMenu] = useState({ open: false, rename: false, remove: false })
   const fallback = i18n.t("session.tab.session")
   const label = sessionTitle(info?.title) ?? fallback
@@ -141,6 +144,7 @@ export function TimelineHeader(props: {
               </span>
             </>
           )}
+          {!parentID && <OwnChatIcon server={props.server} sessionID={props.sessionID} />}
           {title.editing ? (
             <InlineInput
               data-slot="session-title-child"
@@ -186,6 +190,9 @@ export function TimelineHeader(props: {
                 <DropdownMenuItem onSelect={() => setMenu((current) => ({ ...current, rename: true }))}>
                   <span data-slot="menu-v2-item-content">{i18n.t("common.rename")}</span>
                 </DropdownMenuItem>
+                <DropdownMenuItem data-action="session-icon" onSelect={() => changeIcon(props.sessionID, label)}>
+                  <span data-slot="menu-v2-item-content">{i18n.buff.t("Change icon")}</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   data-action="session-export"
                   onSelect={() =>
@@ -196,6 +203,9 @@ export function TimelineHeader(props: {
                 >
                   <span data-slot="menu-v2-item-content">{i18n.buff.t("Export…")}</span>
                 </DropdownMenuItem>
+                <ImproveMenuItem server={props.server} sessionID={props.sessionID} title={label}>
+                  {(text) => <span data-slot="menu-v2-item-content">{text}</span>}
+                </ImproveMenuItem>
                 <DropdownMenuSeparator data-slot="menu-v2-separator" />
                 <DropdownMenuItem destructive onSelect={() => setMenu((current) => ({ ...current, remove: true }))}>
                   <span data-slot="menu-v2-item-content">{i18n.t("common.delete")}…</span>

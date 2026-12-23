@@ -6,6 +6,8 @@ export const subscription = {
   "no subscription": "подписки нет",
   "5-hour limit": "Лимит на 5 часов",
   "Weekly limit": "Лимит на неделю",
+  "Extra usage": "Дополнительное использование",
+  "extra usage": "доп. использование",
   "{pct}% used": "израсходовано {pct} %",
   "{pct}%": "{pct} %",
   "resets any moment": "обновится с минуты на минуту",
@@ -66,13 +68,7 @@ export const subscription = {
   // Первый вход (#966): аккаунт, компания или свой провайдер.
   "No model — your Buff account has no active subscription. Get one on the site or connect another provider.":
     "Нет модели — у аккаунта Buff нет действующей подписки. Оформите её на сайте или подключите другой провайдер.",
-  "How do you sign in?": "Как вы входите?",
-  "Your subscription — sign in on buff.systems": "Ваша подписка на buff.systems",
-  "Company connector": "Коннектор компании",
-  "Another provider": "Другой провайдер",
   "Your own key or your own server": "Свой ключ или свой сервер",
-  "No company connector? Sign in with your own Buff account: its subscription is shared with the site and the phone.":
-    "Нет коннектора компании? Войдите своим аккаунтом Buff: его подписка общая с сайтом и телефоном.",
   "Open the sign-in page": "Открыть страницу входа",
   "Waiting for you to allow the sign-in on the page…": "Ждём, когда вы разрешите вход на странице…",
   "The model could not answer this time. Repeat the request.": "Модель не смогла ответить. Повторите запрос.",

@@ -61,6 +61,8 @@ export const SessionTable = sqliteTable(
     ...Timestamps,
     time_idle: integer(),
     time_viewed: integer(),
+    /** Finished answers since the session was last viewed (#1233). */
+    unread: integer().notNull().default(0),
     idle_outcome: text().$type<NonNullable<Session.Info["outcome"]>>(),
     time_compacting: integer(),
     time_archived: integer(),

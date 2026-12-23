@@ -12,9 +12,7 @@ import { BuffTrust } from "@opencode/schema/buff-trust"
 import { ChartColumn, Plug, Sparkles } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { Server } from "../../core/servers"
-import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
-import { useServerData } from "../../react/core"
 import { useStore } from "../../react/use-store"
 import { SettingsList, SwitchRow } from "../../settings/kit"
 import { preferForNewSessions } from "../permission-preference"
@@ -44,7 +42,6 @@ export function OnboardingDialog(props: {
 }) {
   const i18n = useI18n()
   const t = i18n.buff.t
-  const dialog = useDialog()
   const theme = useTheme()
   const size = useStore(textSize, (value) => value.ui)
   const [step, setStep] = useState(0)
@@ -54,7 +51,6 @@ export function OnboardingDialog(props: {
   const [layout, setLayout] = useState<BuffFirstRun.Layout["value"]>(props.layout)
   const [memory, setMemory] = useState(true)
   const [askFirst, setAskFirst] = useState(true)
-  const signedIn = useBuffSignedIn(props.server)
 
   useEffect(() => {
     const api = props.server.api()
@@ -91,12 +87,6 @@ export function OnboardingDialog(props: {
     ])
     markOnboardingDone()
     props.onClose()
-    // Sign-in follows the introduction at once, so the window does not flash an empty screen.
-    // The sign-in replaces the introduction in place: the providers' connect dialog, on Buff.
-    if (!signedIn)
-      void import("../../providers/connect/open").then((module) =>
-        module.openBuffSignIn(dialog, { server: props.server, directory: "" }),
-      )
   }
   const skip = () => {
     // #972: a layout the person saw and went on from is their choice, even if the rest is skipped.
@@ -227,7 +217,7 @@ export function OnboardingDialog(props: {
         )}
         {last ? (
           <Button variant="primary" data-action="buff-onboarding-finish" onClick={() => void finish()}>
-            {signedIn ? t("Done") : t("Sign in to Buff")}
+            {t("Done")}
           </Button>
         ) : (
           <Button variant="primary" data-action="buff-onboarding-next" onClick={() => setStep(step + 1)}>
@@ -243,17 +233,3 @@ const SETUP_ICONS = [Plug, ChartColumn, Sparkles] as const
 
 const pickRole = (value: string): Role => BuffFirstRun.ROLES.find((item) => item.value === value)?.value ?? "develop"
 const pickTheme = (value: string): Theme => BuffFirstRun.THEMES.find((item) => item.value === value)?.value ?? "system"
-
-/** Signed in to Buff: the buff integration has a credential (the Solid window's buffSignedIn). */
-function useBuffSignedIn(server: Server) {
-  const integrations = useServerData(server, () => server.data.location.integration.list())
-  useEffect(() => {
-    void server.data.location.integration.sync().catch(() => undefined)
-  }, [server])
-  // #966: a personal Buff account is a sign-in as well as the company's.
-  return !!integrations?.some(
-    (integration) =>
-      (integration.id === "buff" || integration.id === "buff-account") &&
-      integration.connections.some((connection) => connection.type === "credential"),
-  )
-}

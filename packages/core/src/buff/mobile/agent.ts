@@ -20,21 +20,18 @@ import {
   type RelayConn,
   type Reply,
 } from "@buff/mobile-protocol"
-import type { Home } from "./home.js"
+import { onceOnly } from "./once.js"
 import type { MobileStore } from "./store.js"
 import { BuffLocale } from "../locale.js"
 
 /** Кто действует с телефона на машине: её владелец. */
 export const OWNER = "owner"
 
-/** Телефон спрашивает, куда вошла машина, при каждом подключении (#684); смена дома приходит событием. */
+/** Телефон спрашивает при подключении, в какую установку вошла машина (#684). Входа через компанию
+ *  больше нет (#1238): ответ — всегда «ни в какую», и телефон забывает прежнюю. */
 export const HOME_OP = "machine.home"
-export const HOME_STREAM = "machine.home"
 /** The gateway's answer to a push for a device that never named where push reaches it (a browser). */
 const NO_PUSH_ADDRESS = "relay: the device has no push address"
-
-/** Дом машины, как его видит телефон: имя и вид установки; null — без входа в Buff. */
-export type PhoneHome = { name: string; kind: Home["kind"] } | null
 
 export interface AgentPorts {
   store: MobileStore
@@ -63,16 +60,11 @@ export interface AgentStatus {
   connected: boolean
   problem: string | null
   phones: number
-  /** Установка, куда вошёл Buff Code, и запрещены ли там телефоны; без входа — null. */
-  home: { name: string; kind: "saas" | "install"; forbidden: boolean } | null
 }
 
 export class MobileAgent {
   private link: RelayLink | null = null
   private local: LocalPeer | null = null
-  private home: Home | null = null
-  /** Дом ещё не проверялся с запуска: телефону нечего сказать, он держит, что знал. */
-  private homeChecked = false
   private readonly host: RelayHost
   /** Devices the gateway answered «no push address» (#1151), with when each was last heard then:
    *  a browser never has one, so it is not asked again until it is heard from anew. */
@@ -82,11 +74,12 @@ export class MobileAgent {
 
   constructor(ports: AgentPorts) {
     this.p = ports
+    const exec = onceOnly(ports.exec, ports.now)
     this.host = new RelayHost({
       device: async (_peer, device) => ports.store.device(device),
       pairs: () => this.link?.pairs() ?? [],
       exec: (record, op, args) =>
-        op === HOME_OP ? Promise.resolve({ ok: true, ...this.homeAnswer() }) : ports.exec(record, op, args),
+        op === HOME_OP ? Promise.resolve({ ok: true, home: null }) : exec(record, op, args),
       publish: (subject, bytes) => this.link?.publish(subject, bytes),
       log: ports.log,
     })
@@ -120,6 +113,12 @@ export class MobileAgent {
     await this.ensure()
   }
 
+  /** Связь поднимали ради одного дела (#1237), и она больше не нужна: нет ни телефонов, ни сопряжения. */
+  async release(): Promise<void> {
+    const phones = (await this.p.store.devices()).some((d) => !d.revoked)
+    if (!phones && !this.engine.offers(OWNER).length) await this.stop()
+  }
+
   get connected(): boolean {
     return this.link?.connected ?? false
   }
@@ -141,36 +140,7 @@ export class MobileAgent {
       connected: this.link?.connected ?? false,
       problem: this.link?.problem ?? null,
       phones,
-      home: this.home && { name: this.home.name, kind: this.home.kind, forbidden: this.home.forbidden },
     }
-  }
-
-  /**
-   * Дом машины по входу в Buff (#639): шлюз узнаёт его при следующей регистрации — сразу, если
-   * связь уже есть. Дом запретил телефоны — начатые сопряжения отменяются, пары рвутся здесь и
-   * на шлюзе.
-   */
-  async setHome(home: Home | null): Promise<void> {
-    const moved = home?.peer !== this.home?.peer
-    const renamed = !this.homeChecked || home?.name !== this.home?.name || home?.kind !== this.home?.kind
-    this.home = home
-    this.homeChecked = true
-    if (moved && this.link) await this.link.refresh("home changed")
-    if (renamed) await this.tellHome()
-    if (!home?.forbidden) return
-    for (const offer of this.engine.offers(OWNER)) this.engine.cancel(offer.offerId, OWNER)
-    for (const device of (await this.p.store.devices()).filter((d) => !d.revoked)) await this.revoke(device.device)
-  }
-
-  /** Ответ на `machine.home`: до первой проверки — без поля, телефон держит, что знал. */
-  homeAnswer(): { home?: PhoneHome } {
-    if (!this.homeChecked) return {}
-    return { home: this.home && { name: this.home.name, kind: this.home.kind } }
-  }
-
-  // Смена дома — событием сопряжённым телефонам с живой сессией; остальные спросят при подключении.
-  private async tellHome(): Promise<void> {
-    await this.broadcast(HOME_STREAM, this.homeAnswer())
   }
 
   /** Событие с самой записью — каждому сопряжённому телефону (с живой сессией его получит). */
@@ -196,13 +166,6 @@ export class MobileAgent {
 
   /** Новое сопряжение по QR или коду; связь со шлюзом поднимается, если её ещё не было. */
   async offer(kind: "qr" | "code"): Promise<PairingView> {
-    if (this.home?.forbidden)
-      throw new RefusalError(
-        BuffLocale.t(
-          "Pairing phones is forbidden by the policy of «{name}»: Buff Code is signed in there, and its rules apply to this machine.",
-          { name: this.home.name },
-        ),
-      )
     const local = await this.ensure()
     if (!this.link?.connected)
       throw new RefusalError(
@@ -280,7 +243,7 @@ export class MobileAgent {
       token: () =>
         registerPeer(
           identity,
-          { kind: "machine", display: this.p.display(), ...(this.home ? { home: this.home.peer } : {}) },
+          { kind: "machine", display: this.p.display() },
           (t) => this.p.connect(t),
           this.p.now() * 1000,
         ),

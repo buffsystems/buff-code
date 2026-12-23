@@ -13,15 +13,32 @@ const state = (pid: number, sessionId: string, status: string) => JSON.stringify
 describe("какие диалоги Claude Code сейчас в работе (#1198)", () => {
   test("в работе — диалог живого процесса со статусом busy", () => {
     const files = [state(10, "a", "busy"), state(11, "b", "idle"), state(12, "c", "busy"), "not json", "{}"]
-    expect([...ClaudeMirrorBusy.of(files, (pid) => pid !== 12)]).toEqual(["a"])
+    expect([...ClaudeMirrorBusy.of(files, (pid) => pid !== 12)]).toEqual([["a", "busy"]])
+  })
+
+  // Claude Code 2.1: на запросе разрешения и на вопросе — `waiting` с причиной, после ответа снова `busy`.
+  test("ждёт ответа человека — тоже в работе, со своим состоянием (#1232)", () => {
+    const asks = (pid: number, sessionId: string, waitingFor: string) =>
+      JSON.stringify({ pid, sessionId, status: "waiting", waitingFor })
+    const files = [asks(10, "a", "permission prompt"), asks(11, "b", "input needed"), asks(12, "gone", "input needed")]
+    expect([...ClaudeMirrorBusy.of(files, (pid) => pid !== 12)]).toEqual([
+      ["a", "waiting"],
+      ["b", "waiting"],
+    ])
+  })
+
+  test("один диалог в двух процессах: важнее тот, что ждёт человека", () => {
+    const files = [state(10, "a", "waiting"), state(11, "a", "busy")]
+    for (const order of [files, files.toReversed()])
+      expect([...ClaudeMirrorBusy.of(order, () => true)]).toEqual([["a", "waiting"]])
   })
 
   test("читает каталог sessions; каталога нет — никто не работает", async () => {
-    expect(await ClaudeMirrorBusy.read(home, () => true)).toEqual(new Set())
+    expect(await ClaudeMirrorBusy.read(home, () => true)).toEqual(new Map())
     await mkdir(path.join(home, "sessions"))
     await writeFile(path.join(home, "sessions", "10.json"), state(10, "a", "busy"))
     await writeFile(path.join(home, "sessions", "11.json"), state(11, "b", "idle"))
     await writeFile(path.join(home, "sessions", "10.abc.key"), "not ours to read")
-    expect(await ClaudeMirrorBusy.read(home, () => true)).toEqual(new Set(["a"]))
+    expect(await ClaudeMirrorBusy.read(home, () => true)).toEqual(new Map([["a", "busy"]]))
   })
 })

@@ -22,6 +22,7 @@ import { useCommandRegistration, useCommands } from "../../commands/provider"
 import type { Server } from "../../core/servers"
 import { useDialog } from "../../dialog/dialogs"
 import { useMachineProjects } from "../../home/machine-projects"
+import { useSessionMarks } from "../../home/marks"
 import { setHomeSelection } from "../../home/selection"
 import { useI18n } from "../../i18n/provider"
 import { useConnection, useCore, useServerData } from "../../react/core"
@@ -110,7 +111,8 @@ function ChatSearchDialog(props: { server: Server; actions: ChatSearchActions; o
       ),
     [index.data, live, i18n],
   )
-  const chats = useMemo(() => searchChats(rows, machine.list), [rows, machine.list])
+  const { icons } = useSessionMarks(server)
+  const chats = useMemo(() => searchChats(rows, machine.list, icons), [rows, machine.list, icons])
   const projects = useMemo(() => searchProjects(machine.list), [machine.list])
   const search = useCallback(
     (query: string, after?: string) =>
@@ -174,4 +176,3 @@ export function useChatSearchShortcut(open: (() => void) | undefined) {
 export function useChatSearchCommand(server: Server | undefined) {
   useChatSearchShortcut(useOpenChatSearch(server))
 }
-

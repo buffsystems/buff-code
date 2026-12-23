@@ -3,7 +3,6 @@
 // that change it. A session's pick is kept per workspace ("workspace:model-selection") until the
 // server confirms it; a new-session draft keeps its pick in memory until the session exists.
 
-import { BUFF_PROVIDER } from "@opencode/app/react-reuse/buff-providers"
 import { BuffModelDefault } from "@opencode/schema/buff-model-default"
 import { BuffModelPrefs } from "@opencode/schema/buff-model-prefs"
 import { hasCustomAgent, resolveAgent } from "@opencode/app/react-reuse/model-agent"
@@ -101,11 +100,9 @@ export function resolveSelection(input: SelectionInput) {
   // A recent pick or the last chat's model the person has since switched off is no new chat's default (#1143).
   const recent = () => input.prefs.recent().find((key) => valid(key) && switchedOn(key))
   const lastSession = () => (input.lastSession && switchedOn(input.lastSession) ? input.lastSession : undefined)
-  // Buff first (#562): without a recent pick the organization's models are the default; otherwise
-  // a well-known vendor's model, not an aggregator's first catalog entry (BuffModelDefault).
+  // Without a recent pick — a well-known vendor's model, not an aggregator's first catalog entry
+  // (BuffModelDefault).
   const fallback = () => {
-    const buff = Object.values(input.catalog.all.get(BUFF_PROVIDER)?.models ?? {})[0]
-    if (buff && valid({ providerID: BUFF_PROVIDER, modelID: buff.id })) return { providerID: BUFF_PROVIDER, modelID: buff.id }
     const chosen = BuffModelDefault.pick(
       connectedProviders(input.catalog).flatMap((provider) =>
         Object.values(provider.models)

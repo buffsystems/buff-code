@@ -1,6 +1,7 @@
 export * as BuffClaudeCode from "./buff-claude-code.js"
 
 import { Schema } from "effect"
+import { BuffFolder } from "./buff-folder.js"
 import type { BuffI18n } from "./buff-i18n.js"
 import { BuffSubscription } from "./buff-subscription.js"
 import { define } from "./rpc.js"
@@ -155,15 +156,23 @@ export function modelHint(
   return `${provider.name} · ${t(refused ? NEW_CHAT_ONLY : signedOut ? NOT_SIGNED_IN : TAG)}`
 }
 
+/** Платный расход сверх лимитов плана — так его окно называет сам Claude Code (#1239). */
+const EXTRA = "extra_usage"
+
 /** Окно лимита словами: недельное окно отдельной модели названо вместе с ней. */
 export function windowLabel(id: string, t: BuffI18n.T): string {
+  if (id === EXTRA) return t("Extra usage")
   if (!id.startsWith("week:")) return BuffSubscription.windowLabel(id, t)
   return `${BuffSubscription.windowLabel("week", t)} · ${id.slice("week:".length)}`
 }
 
+/** Окна по важности (#1239): сначала лимиты плана, самое занятое первым; расход сверх плана — после них. */
+const ranked = (windows: readonly Window[]): readonly Window[] =>
+  windows.toSorted((a, b) => Number(a.id === EXTRA) - Number(b.id === EXTRA) || b.usedPct - a.usedPct)
+
 /**
  * Строка о Claude Code у поля ввода чата на его модели: его нет, входа нет или он скоро истечёт —
- * иначе самое занятое окно лимита; сказать нечего — `undefined`.
+ * иначе самое занятое окно лимита плана; сказать нечего — `undefined`.
  */
 export function chatLabel(status: Status, now: number, t: BuffI18n.T): string | undefined {
   if (status.state === "missing") return t("Claude Code: not installed")
@@ -173,13 +182,18 @@ export function chatLabel(status: Status, now: number, t: BuffI18n.T): string | 
   return shortLabel(status, t)
 }
 
-/** Самое занятое окно — коротко, для строки у поля ввода: «неделя · 30%»; окон нет — нечего сказать. */
+/** Самое занятое окно плана — коротко, для строки у поля ввода: «неделя · 30%»; окон нет — нечего сказать. */
 export function shortLabel(status: Pick<Status, "state" | "windows">, t: BuffI18n.T): string | undefined {
   if (status.state !== "signed-in") return undefined
-  const busiest = status.windows.toSorted((a, b) => b.usedPct - a.usedPct)[0]
+  const busiest = ranked(status.windows)[0]
   if (!busiest) return undefined
-  const name = busiest.id === "5h" ? t("5 h") : busiest.id.startsWith("week") ? t("week") : busiest.id
-  return `${name} · ${t("{pct}%", { pct: busiest.usedPct })}`
+  return `${windowShort(busiest.id, t)} · ${t("{pct}%", { pct: busiest.usedPct })}`
+}
+
+function windowShort(id: string, t: BuffI18n.T): string {
+  if (id === "5h") return t("5 h")
+  if (id === EXTRA) return t("extra usage")
+  return id.startsWith("week") ? t("week") : id
 }
 
 /**
@@ -222,7 +236,9 @@ export function phoneView(status: Status, now: number, t: BuffI18n.T, intl: stri
   const signedIn = status.state === "signed-in"
   const until = signedIn && status.expires ? new Date(status.expires) : undefined
   const soon = expiresSoon(status, now)
-  const busiest = signedIn ? status.windows.toSorted((a, b) => b.usedPct - a.usedPct)[0] : undefined
+  const pressing = signedIn
+    ? ranked(status.windows).find((window) => BuffSubscription.windowTone(window, {}) !== "ok")
+    : undefined
   const reset = (window: Window) => BuffSubscription.resetLabel(window, now, t)
   const chat = (): PhoneView["chat"] => {
     const text = chatLabel(status, now, t)
@@ -230,13 +246,13 @@ export function phoneView(status: Status, now: number, t: BuffI18n.T, intl: stri
     if (status.state === "off") return { text: text!, lead: t(CHAT_OFF) }
     if (!signedIn) return { text: text!, lead: t(CHAT_SIGN_IN) }
     if (soon) return { text: text!, lead: t(CHAT_SIGN_IN_AGAIN) }
-    if (!busiest || BuffSubscription.windowTone(busiest, {}) === "ok") return undefined
-    const label = windowLabel(busiest.id, t)
+    if (!pressing) return undefined
+    const label = windowLabel(pressing.id, t)
     const head =
-      busiest.usedPct >= 100
+      pressing.usedPct >= 100
         ? t("{window} is used up", { window: label })
-        : t("{window}: {used}", { window: label, used: BuffSubscription.usedLabel(busiest, t) })
-    const lead = reset(busiest)
+        : t("{window}: {used}", { window: label, used: BuffSubscription.usedLabel(pressing, t) })
+    const lead = reset(pressing)
     return { text: `Claude Code — ${head}`, ...(lead ? { lead } : {}) }
   }
   const said = chat()
@@ -269,7 +285,7 @@ export function phoneView(status: Status, now: number, t: BuffI18n.T, intl: stri
 }
 
 /** Папка сессии — её именем, когда своего имени у сессии нет. */
-export const folder = (directory: string): string => directory.split(/[\\/]/).findLast(Boolean) ?? directory
+export const folder = BuffFolder.nameOf
 
 /** Состояние одной строкой — для настроек провайдера. */
 export function describe(status: Status, t: BuffI18n.T): string {

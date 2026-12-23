@@ -34,7 +34,7 @@ import { addOwnProvider } from "./own-provider"
 // Buff — первым (#562): свои провайдеры ниже, как в окне. OpenCode Go / Zen — облака апстрима:
 // в списке есть, но последними (#596).
 const INTEGRATION_PRIORITY: Record<string, number> = {
-  buff: -1,
+  "buff-account": -1,
   openai: 2,
   "github-copilot": 3,
   anthropic: 4,

@@ -16,7 +16,7 @@ const record: DeviceRecord = {
   org: null,
 }
 
-function machine(follows: Record<string, { busy: boolean }>) {
+function machine(follows: Record<string, { busy: boolean; waiting?: true }>) {
   const sent: Array<{ method: string; path: string }> = []
   const call: Call = async (method, route) => {
     sent.push({ method, path: route })
@@ -40,7 +40,12 @@ function machine(follows: Record<string, { busy: boolean }>) {
   const api = mobileApi(call, undefined, {
     claudeChats: {
       follows: async (session) => follows[session],
-      working: async () => new Set(Object.entries(follows).flatMap(([id, chat]) => (chat.busy ? [id] : []))),
+      working: async () =>
+        new Map(
+          Object.entries(follows).flatMap(([id, chat]) =>
+            chat.busy ? [[id, chat.waiting ? ("waiting" as const) : ("busy" as const)] as const] : [],
+          ),
+        ),
     },
   })
   return { sent, api }
@@ -75,6 +80,21 @@ describe("a chat that follows a Claude Code dialog (#1198)", () => {
       ["ses_own", false],
     ])
     expect(await api.chat("ses_claude", false)).toMatchObject({ type: "chat", chat: { id: "ses_claude", running: true } })
+  })
+
+  test("the dialog waits for the person in Claude Code: the chat and every list say so (#1232)", async () => {
+    const { api } = machine({ ses_claude: { busy: true, waiting: true } })
+    expect(await api.state("ses_claude")).toMatchObject({ follows: "claude-code", running: true, waiting: true })
+    expect("waiting" in (await api.state("ses_own"))).toBe(false)
+    const waits = (rows: { id: string; waiting?: boolean }[]) => rows.map((s) => [s.id, s.waiting ?? false])
+    const listed = (await api.run(record, "sessions.list", { project: "p1" })) as any
+    const chats = (await api.run(record, "chats.list", {})) as any
+    for (const rows of [listed.sessions, chats.chats])
+      expect(waits(rows)).toEqual([
+        ["ses_claude", true],
+        ["ses_own", false],
+      ])
+    expect(await api.chat("ses_claude", false)).toMatchObject({ chat: { running: true, waiting: true } })
   })
 
   const writing: Array<[string, Record<string, unknown>]> = [

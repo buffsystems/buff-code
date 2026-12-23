@@ -283,9 +283,6 @@ function ServerRow(props: {
           <Show when={summary(props.entry)}>
             {(text) => <span class="buff-mcp-summary truncate font-mono">{text()}</span>}
           </Show>
-          <Show when={BuffMcp.builtinHint(props.entry.name, t)}>
-            {(hint) => <span class="buff-mcp-summary truncate">{hint()}</span>}
-          </Show>
           <span class="buff-mcp-status" data-tone={status().tone} title={status().details}>
             {status().label}
             <Show when={status().reason}>{(reason) => <> — {reason()}</>}</Show>

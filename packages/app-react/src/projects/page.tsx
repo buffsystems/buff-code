@@ -16,6 +16,7 @@ import { useConnection, useCore, useServerData, useServers } from "../react/core
 import { useNavigate } from "../router/router"
 import { useDirectoryPicker } from "../shell/directory-picker/picker"
 import { lastMessageLabel } from "../shell/sessions/rows"
+import { useWorkingChats } from "../shell/sessions/working"
 import { projectCards, type ProjectCard } from "./model"
 
 export function ProjectsScreen() {
@@ -43,11 +44,12 @@ function ProjectsPage(props: { server: Server }) {
   })
   const live = useServerData(props.server, (state) => state.session.info)
   const active = useServerData(props.server, (state) => state.session.active)
+  const working = useWorkingChats(props.server)
   const cards = useMemo(() => {
     const running = new Set(Object.keys(active).filter((id) => active[id] === "running"))
     const sessions = mergeHomeSessionIndex(index.data ?? [], Object.values(live))
-    return projectCards({ projects: machine.list, home: machine.home, sessions, running, order })
-  }, [index.data, live, active, machine.list, machine.home, order])
+    return projectCards({ projects: machine.list, home: machine.home, sessions, running, working, order })
+  }, [index.data, live, active, working, machine.list, machine.home, order])
   const needle = query.trim().toLowerCase()
   const shown = cards.filter((card) => !needle || nameOf(card, t).toLowerCase().includes(needle))
   const open = (card: ProjectCard) => {

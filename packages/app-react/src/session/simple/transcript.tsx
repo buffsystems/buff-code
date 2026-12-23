@@ -42,8 +42,6 @@ export type SimpleTranscriptProps = {
   header?: ReactNode
   /** Asks the last request again in place of its answer. Absent in a helper's chat: it is only read. */
   retry?: (userMessageID: string) => void
-  /** False where asking again is no use — the limit is used up and only a top-up helps. */
-  retryHelps?: (failure: SessionTurnFailure) => boolean
   /** Back to before the turn's request, with it in the box (the window asks first). */
   rewind?: (userMessageID: string) => void
   /** The window's card for a failed turn: the reason, and what mends it. */
@@ -339,12 +337,6 @@ export function SimpleTranscript(props: SimpleTranscriptProps) {
   // A rewind already staged («Вернуть») is settled first: asking again over it would move files.
   const staged = useRef(!!revert)
   staged.current = !!revert
-  const helps = useRef(props.retryHelps)
-  helps.current = props.retryHelps
-  const retryHelps = (turn: Turn) => {
-    const failure = helps.current ? failureOf(turn, messagesNow.current) : undefined
-    return failure && helps.current ? helps.current(failure) : true
-  }
   const actions = useMemo<TurnActions>(
     () => ({
       ...(retry ? { retry: (turn: Turn) => turn.user && retry(turn.user.id) } : {}),
@@ -353,7 +345,7 @@ export function SimpleTranscript(props: SimpleTranscriptProps) {
       // a command of the person's shell is neither asked again nor changed.
       canRetry: (turn: Turn) =>
         // Asking again takes what followed the request with it: the last request only.
-        !!turn.user && replaceable(messagesNow.current, staged.current, turn.user.id) && retryHelps(turn),
+        !!turn.user && replaceable(messagesNow.current, staged.current, turn.user.id),
       canEdit: (turn: Turn) => !!turn.user && isRequest(messagesNow.current, turn.user.id),
       ...(failureCard
         ? {

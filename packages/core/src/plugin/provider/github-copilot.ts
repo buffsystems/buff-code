@@ -14,7 +14,11 @@ import { define } from "@opencode/plugin/effect/plugin"
 import { Provider } from "../../provider.js"
 import type { PluginInternal } from "../internal.js"
 
-const clientID = "Ov23li8tweQw6odWQebz"
+// Buff (#1177): our own app on GitHub.com. A GitHub Enterprise server does not know it, so sign-in
+// there stays under opencode's app, as do the tokens issued before the switch.
+const clientID = "Ov23lifXgs7VVrgLm9w6"
+const legacyClientID = "Ov23li8tweQw6odWQebz"
+const ownClient = { client: "buff-code" }
 const apiVersion = "2026-08-01"
 const userApiVersion = "2025-04-01"
 const pollingSafetyMargin = 3000
@@ -80,19 +84,21 @@ const oauth = (app: App.Info) =>
         if (enterprise && !enterpriseUrl) return yield* Effect.fail(new Error("Enterprise URL is required"))
         const domain = enterprise ? normalizeDomain(enterpriseUrl ?? "") : "github.com"
         const urls = oauthURLs(domain)
+        const client = enterprise ? legacyClientID : clientID
+        const agent = copilotAgent(enterprise ? undefined : ownClient, app)
         const device = yield* request(urls.device, {
           method: "POST",
-          headers: headers(app),
-          body: JSON.stringify({ client_id: clientID, scope: "read:user" }),
+          headers: headers(agent),
+          body: JSON.stringify({ client_id: client, scope: "read:user" }),
         }).pipe(Effect.map(Schema.decodeUnknownSync(Device)))
         const interval = Math.max(device.interval, 1) * 1000
 
         const poll = (wait: number): Effect.Effect<Credential.OAuth, unknown> =>
           request(urls.token, {
             method: "POST",
-            headers: headers(app),
+            headers: headers(agent),
             body: JSON.stringify({
-              client_id: clientID,
+              client_id: client,
               device_code: device.device_code,
               grant_type: "urn:ietf:params:oauth:grant-type:device_code",
             }),
@@ -107,7 +113,7 @@ const oauth = (app: App.Info) =>
                     headers: {
                       Accept: "application/json",
                       Authorization: `Bearer ${access}`,
-                      "User-Agent": App.legacyUseragent(app),
+                      "User-Agent": agent,
                       "X-GitHub-Api-Version": userApiVersion,
                     },
                   },
@@ -127,12 +133,10 @@ const oauth = (app: App.Info) =>
                         refresh: access,
                         access,
                         expires: 0,
-                        ...((enterprise || apiEndpoint) && {
-                          metadata: {
-                            ...(enterprise ? { enterpriseUrl: domain } : {}),
-                            ...(apiEndpoint ? { apiEndpoint } : {}),
-                          },
-                        }),
+                        metadata: {
+                          ...(enterprise ? { enterpriseUrl: domain } : ownClient),
+                          ...(apiEndpoint ? { apiEndpoint } : {}),
+                        },
                       }),
                     )
                   }),
@@ -173,6 +177,10 @@ export const GithubCopilotPlugin = define({
       connection?: Effect.Success<ReturnType<typeof ctx.integration.connection.active>>
     } = { models: Array.isArray(stored) ? CopilotModels.parse(stored) : undefined }
 
+    // Tokens of our own app; every other one is opencode's and goes on under its name.
+    const own = new Set<string>()
+    const agentFor = (token?: string) => copilotAgent(token && own.has(token) ? ownClient : undefined, ctx.app)
+
     const load = Effect.fn("GithubCopilotPlugin.load")(function* () {
       const connection = yield* ctx.integration.connection.active("github-copilot")
       const credential = connection
@@ -186,6 +194,7 @@ export const GithubCopilotPlugin = define({
         return
       }
 
+      if (credential.metadata?.client === ownClient.client) own.add(credential.refresh)
       const url = copilotBaseURL(credential.metadata) ?? baseURL()
       const provider = yield* providers.get(Provider.ID.githubCopilot)
       const remote = yield* Effect.tryPromise({
@@ -193,7 +202,7 @@ export const GithubCopilotPlugin = define({
           CopilotModels.load(url, {
             ...provider?.headers,
             Authorization: `Bearer ${credential.refresh}`,
-            "User-Agent": App.legacyUseragent(ctx.app),
+            "User-Agent": agentFor(credential.refresh),
             "X-GitHub-Api-Version": apiVersion,
           }),
         catch: (cause) => cause,
@@ -268,11 +277,8 @@ export const GithubCopilotPlugin = define({
       Effect.fn(function* (evt) {
         if (evt.model.providerID !== Provider.ID.githubCopilot) return
         if (evt.package !== "@ai-sdk/github-copilot") return
-        evt.options.fetch = copilotFetch(
-          typeof evt.options.apiKey === "string" ? evt.options.apiKey : undefined,
-          evt.options.fetch,
-          ctx.app,
-        )
+        const token = typeof evt.options.apiKey === "string" ? evt.options.apiKey : undefined
+        evt.options.fetch = copilotFetch(token, evt.options.fetch, agentFor(token))
         const mod = yield* Effect.promise(() => import("../../github-copilot/copilot-provider.js"))
         evt.sdk = mod.createOpenaiCompatible(evt.options)
       }),
@@ -302,7 +308,7 @@ export const GithubCopilotPlugin = define({
           if (!token) return
           const text = yield* Effect.promise(() => evt.request.clone().text())
           const body = Option.getOrUndefined(decodeBody(text))
-          applyHeaders(evt.request.headers, token, ctx.app, requestMetadata(evt.request.url, body), true)
+          applyHeaders(evt.request.headers, token, agentFor(token), requestMetadata(evt.request.url, body), true)
         }),
       { providerID: Provider.ID.githubCopilot },
     )
@@ -362,11 +368,15 @@ export function copilotBaseURL(metadata?: Readonly<Record<string, unknown>>) {
   return baseURL(typeof enterprise === "string" ? enterprise : undefined)
 }
 
-function headers(app: App.Info) {
+export function copilotAgent(metadata: Readonly<Record<string, unknown>> | undefined, app: App.Info) {
+  return metadata?.client === ownClient.client ? App.useragent(app) : App.legacyUseragent(app)
+}
+
+function headers(agent: string) {
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
-    "User-Agent": App.legacyUseragent(app),
+    "User-Agent": agent,
   }
 }
 
@@ -383,13 +393,13 @@ function request(url: string, init: RequestInit) {
 
 type Fetch = (input: Parameters<typeof fetch>[0], init?: RequestInit) => Promise<Response>
 
-export function copilotFetch(token: string | undefined, upstream: Fetch | undefined, app: App.Info): Fetch {
+export function copilotFetch(token: string | undefined, upstream: Fetch | undefined, agent: string): Fetch {
   const send = upstream ?? fetch
   return async (input, init) => {
     const requestHeaders = new Headers(init?.headers)
     const url = input instanceof URL ? input.href : typeof input === "string" ? input : input.url
     const body = typeof init?.body === "string" ? Option.getOrUndefined(decodeBody(init.body)) : undefined
-    applyHeaders(requestHeaders, token, app, requestMetadata(url, body), false)
+    applyHeaders(requestHeaders, token, agent, requestMetadata(url, body), false)
     return send(input, { ...init, headers: requestHeaders })
   }
 }
@@ -397,7 +407,7 @@ export function copilotFetch(token: string | undefined, upstream: Fetch | undefi
 function applyHeaders(
   headers: Headers,
   token: string | undefined,
-  app: App.Info,
+  agent: string,
   metadata: RequestMetadata,
   anthropic: boolean,
 ) {
@@ -406,7 +416,7 @@ function applyHeaders(
     headers.delete("x-api-key")
     headers.set("Authorization", `Bearer ${token}`)
   }
-  headers.set("User-Agent", App.legacyUseragent(app))
+  headers.set("User-Agent", agent)
   headers.set("Openai-Intent", "conversation-edits")
   headers.set("X-GitHub-Api-Version", apiVersion)
   // The step may already have declared itself agent-initiated (subagent, title, compaction);

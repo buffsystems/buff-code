@@ -2,64 +2,38 @@
 import { describe, expect, test } from "bun:test"
 import { BuffFirstRun } from "../src/buff-first-run.js"
 import { BuffI18n } from "../src/buff-i18n.js"
-import { BuffLinks } from "../src/buff-links.js"
 
 // #472: строки схемы — английские исходные; ожидания — по-русски, через общий каталог.
 const ru: BuffI18n.T = (s, p) => BuffI18n.t("ru", s, p)
-const local = (state: BuffFirstRun.NoModel | undefined) => state && { ...state, text: ru(state.text) }
 
-describe("no model", () => {
-  test("not signed in — sign in", () => {
-    expect(local(BuffFirstRun.noModel({ signedIn: false, context: false, models: false, own: false }))).toEqual({
-      text: "Нет модели — войдите в Buff или подключите свой провайдер.",
-      action: "sign-in",
-    })
+describe("what is missing to start", () => {
+  test("nothing connected — the quiet offer to sign in (#1238)", () => {
+    expect(BuffFirstRun.missing({ own: false, account: false })).toBe("sign-in")
   })
-  test("signed in without a context — choose the organisation and project", () => {
-    expect(local(BuffFirstRun.noModel({ signedIn: true, context: false, models: false, own: false }))).toEqual({
-      text: "Нет модели — выберите организацию и проект Buff.",
-      action: "choose-context",
-    })
+  // #562: своя модель — тоже модель; вход в Buff не обязателен.
+  test("a model is there — nothing, signed in or not", () => {
+    expect(BuffFirstRun.missing({ own: true, account: false })).toBeUndefined()
+    expect(BuffFirstRun.missing({ own: true, account: true })).toBeUndefined()
   })
-  test("signed in with a context but no models yet — say what to check", () => {
-    expect(local(BuffFirstRun.noModel({ signedIn: true, context: true, models: false, own: false }))).toEqual({
-      text: "Модели организации не загрузились — проверьте связь с коннектором компании или выберите контекст заново.",
-      action: "choose-context",
-    })
+  // #966: без действующей подписки моделей у аккаунта нет.
+  test("signed in without a subscription — connect something else or subscribe", () => {
+    expect(BuffFirstRun.missing({ own: false, account: true })).toBe("connect")
+    expect(ru(BuffFirstRun.NO_SUBSCRIPTION)).toBe(
+      "Нет модели — у аккаунта Buff нет действующей подписки. Оформите её на сайте или подключите другой провайдер.",
+    )
   })
-  test("the console's status line says it short", () => {
-    expect(ru(BuffFirstRun.SIGNED_OUT_SHORT)).toBe("нет модели — войдите в Buff или подключите провайдер · /connect")
+  test("the offer names the service and the subscription", () => {
+    expect(ru(BuffFirstRun.OFFER.text)).toBe("Войдите в Buff — модели по подписке code.buff.systems")
   })
-  // #562: своя модель — тоже модель; Buff тогда не обязателен.
-  test("an own provider's model is there — nothing to say, signed in or not", () => {
-    expect(BuffFirstRun.noModel({ signedIn: false, context: false, models: false, own: true })).toBeUndefined()
-    expect(BuffFirstRun.noModel({ signedIn: true, context: false, models: false, own: true })).toBeUndefined()
-  })
-  // #966: личный аккаунт Buff — тоже вход; без действующей подписки моделей у него нет.
-  test("signed in with a Buff account that has no subscription — say that, and offer another provider", () => {
-    expect(
-      local(BuffFirstRun.noModel({ signedIn: false, context: false, models: false, own: false, account: true })),
-    ).toEqual({
-      text: "Нет модели — у аккаунта Buff нет действующей подписки. Оформите её на сайте или подключите другой провайдер.",
-      action: "connect",
-    })
-    // Подписка действует — её уровни и есть модели.
-    expect(BuffFirstRun.noModel({ signedIn: false, context: false, models: false, own: true, account: true })).toBeUndefined()
-  })
-  test("the first sign-in offers the Buff account, the company connector and another provider", () => {
-    expect(BuffFirstRun.WAYS.map((way) => [way.value, way.integration, ru(way.title), ru(way.note)])).toEqual([
-      ["account", "buff-account", "Аккаунт Buff", "Ваша подписка на buff.systems"],
-      ["company", "buff", "Коннектор компании", "Модели вашей организации"],
-      ["other", undefined, "Другой провайдер", "Свой ключ или свой сервер"],
-    ])
-    expect(ru(BuffFirstRun.SIGN_IN_QUESTION)).toBe("Как вы входите?")
-  })
-  test("the status line of a person working on the account's subscription names the account", () => {
-    expect(ru(BuffFirstRun.ACCOUNT_SHORT)).toBe("Аккаунт Buff")
-    expect(ru(BuffFirstRun.SIGNED_OUT_SHORT)).toBe("нет модели — войдите в Buff или подключите провайдер · /connect")
-  })
-  test("models are there — nothing to say", () => {
-    expect(BuffFirstRun.noModel({ signedIn: true, context: true, models: true, own: false })).toBeUndefined()
+  // #562: бесплатный уровень OpenCode виден и без всякого входа.
+  test("a model to work with is any but OpenCode's free tier", () => {
+    const free = [{ input: 0 }]
+    const paid = [{ input: 1 }]
+    expect(BuffFirstRun.ownModel({ providerID: "openrouter", cost: free })).toBe(true)
+    expect(BuffFirstRun.ownModel({ providerID: "ollama", cost: [] })).toBe(true)
+    expect(BuffFirstRun.ownModel({ providerID: "buff-account", cost: free })).toBe(true)
+    expect(BuffFirstRun.ownModel({ providerID: "opencode", cost: paid })).toBe(true)
+    expect(BuffFirstRun.ownModel({ providerID: "opencode", cost: free })).toBe(false)
   })
 })
 
@@ -71,10 +45,6 @@ describe("the sign-in code", () => {
   test("an expired code says so", () => {
     expect(BuffFirstRun.codeLeft(600_000, 600_000)).toBeUndefined()
     expect(BuffFirstRun.codeLeft(600_000, 700_000)).toBeUndefined()
-  })
-  test("where to get the connector address — the sign-in page of the docs", () => {
-    expect(ru(BuffFirstRun.CONNECTOR_HINT)).toContain("администратор")
-    expect(BuffLinks.signIn).toBe("https://buff.systems/docs/buff-code/sign-in")
   })
 })
 
@@ -101,9 +71,10 @@ describe("the introduction", () => {
 // #472: у каждой строки знакомства и входа есть русский перевод.
 test("every first-run string has a Russian translation", () => {
   const texts = [
-    BuffFirstRun.SIGNED_OUT_SHORT,
-    BuffFirstRun.SIGNED_OUT_OWN,
-    BuffFirstRun.CONNECTOR_HINT,
+    ...Object.values(BuffFirstRun.OFFER),
+    BuffFirstRun.NO_MODEL,
+    BuffFirstRun.NO_SUBSCRIPTION,
+    BuffFirstRun.ACCOUNT_SHORT,
     BuffFirstRun.CODE_EXPIRED,
     BuffFirstRun.LINK_EXPIRED,
     ...BuffFirstRun.STEPS.flatMap((step) => [step.title, step.note]),

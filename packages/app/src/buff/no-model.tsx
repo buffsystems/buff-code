@@ -1,66 +1,54 @@
-import { createSignal, onCleanup, onMount, Show } from "solid-js"
-import { BuffContext } from "@opencode/schema/buff-context"
+import { Show } from "solid-js"
 import { BuffFirstRun } from "@opencode/schema/buff-first-run"
 import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { useProviders } from "@/providers/catalog/providers"
-import { useBuffContextChoice } from "./context-chip"
-import { buffSignedIn } from "./providers"
+import { useWorkspaceLocation } from "@/workspaces/location"
+import { accountSignedIn } from "./providers"
+import { openBuffSignIn } from "./sign-in"
 import { useBuffText } from "./i18n"
 import "./no-model.css"
 
 /**
  * Плашка «нет модели» над полем ввода (#457): пока модели нет, отправка неактивна, а здесь
- * сказано почему и что сделать — войти в Buff или выбрать организацию и проект. Слова —
- * общие с консолью (`BuffFirstRun.noModel`).
+ * сказано почему и что сделать. Слова — общие с консолью (`BuffFirstRun`).
  */
 export function BuffNoModelStrip() {
-  const context = useBuffContextChoice()
   const { t } = useBuffText()
-  const directory = () => context.location().directory
+  const dialog = useDialog()
+  const location = useWorkspaceLocation()
+  const directory = () => location().directory
   const integrations = useIntegrations(directory)
   const providers = useProviders(directory)
-  // undefined — ещё не знаем: плашка не мигает при загрузке.
-  const [choice, setChoice] = createSignal<BuffContext.Choice | null | undefined>(undefined)
-
-  onMount(() => {
-    const stop = new AbortController()
-    onCleanup(() => stop.abort())
-    void context.rpc.get(undefined, context.at()).then(setChoice, () => setChoice(null))
-    void (async () => {
-      for await (const event of context.rpc.events.subscribe("changed", { signal: stop.signal })) {
-        if (event.location?.directory === directory()) setChoice(event.data as BuffContext.Choice)
-      }
-    })().catch(() => undefined)
-  })
-
-  const state = () => {
-    if (!providers.ready() || choice() === undefined) return undefined
-    return BuffFirstRun.noModel({
-      signedIn: buffSignedIn(integrations.list()),
-      context: !!choice(),
-      models: providers.paid().some(([id]) => id === "buff"),
-      own: providers.paid().some(([id]) => id !== "buff"),
-    })
-  }
-  const fix = async () => {
-    const current = state()
-    if (!current) return
-    if (current.action === "sign-in") return context.signIn()
-    const kept = await context.choose(choice() ?? null)
-    if (kept) setChoice(kept)
-  }
+  // Пока не знаем — плашка не мигает.
+  const missing = () =>
+    providers.ready()
+      ? BuffFirstRun.missing({
+          own: providers.paid().length > 0,
+          account: accountSignedIn(integrations.list()) !== undefined,
+        })
+      : undefined
 
   return (
-    <Show when={state()}>
-      {(current) => (
-        <div class="buff-no-model" data-component="buff-no-model" data-action-kind={current().action}>
+    <Show when={missing()}>
+      {(kind) => (
+        <div class="buff-no-model" data-component="buff-no-model" data-action-kind={kind()}>
           <Icon name="outline-hexagonal-warning" class="shrink-0" />
-          <span class="min-w-0 flex-1">{t(current().text)}</span>
-          <Button size="small" variant="contrast" data-action="buff-no-model-fix" onClick={() => void fix()}>
-            {current().action === "sign-in" ? t("Sign in to Buff") : t("Choose context")}
-          </Button>
+          <span class="min-w-0 flex-1">
+            {t(kind() === "connect" ? BuffFirstRun.NO_SUBSCRIPTION : BuffFirstRun.NO_MODEL)}
+          </span>
+          <Show when={kind() === "sign-in"}>
+            <Button
+              size="small"
+              variant="contrast"
+              data-action="buff-no-model-fix"
+              onClick={() => openBuffSignIn(dialog, directory())}
+            >
+              {t("Sign in to Buff")}
+            </Button>
+          </Show>
         </div>
       )}
     </Show>

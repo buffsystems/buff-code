@@ -17,9 +17,9 @@ describe("server name", () => {
       expect(BuffMcp.nameProblem(name, ru)).toBe("Имя — латинские буквы, цифры, дефис и подчёркивание, без пробелов.")
   })
 
-  test("the names of Buff's own servers are taken", () => {
-    for (const name of ["buff", "knowledge", "repos"])
-      expect(BuffMcp.nameProblem(name, ru)).toBe(`Имя «${name}» занято встроенным сервером Buff — выберите другое.`)
+  test("Buff's own name is taken", () => {
+    expect(BuffMcp.nameProblem("buff", ru)).toBe("Имя «buff» занято встроенным сервером Buff — выберите другое.")
+    expect(BuffMcp.nameProblem("knowledge", ru)).toBeUndefined()
   })
 })
 
@@ -153,23 +153,8 @@ describe("form lines", () => {
 })
 
 describe("серверы Buff Code в списке (#470)", () => {
-  test("у каждого встроенного — пояснение, что он даёт модели", () => {
-    for (const name of BuffMcp.BUILTIN) expect(BuffMcp.builtinHint(name)?.length ?? 0).toBeGreaterThan(10)
-    expect(BuffMcp.builtinHint("repos", (text) => (text.includes("read only") ? "только чтение" : text))).toBe(
-      "только чтение",
-    )
-    expect(BuffMcp.builtinHint("my-server")).toBeUndefined()
-  })
-
-  test("запрос сервера назван по-человечески: встроенный — словами, свой — своим именем", () => {
-    const ru = (text: string, params?: Record<string, string | number>) =>
-      ({ "Knowledge base": "База знаний", "Request from «{server}»": "Запрос от «{server}»" })[text]?.replace(
-        "{server}",
-        String(params?.server),
-      ) ?? text
-    expect(BuffMcp.requestTitle("knowledge", ru)).toBe("Запрос от «База знаний»")
-    expect(BuffMcp.requestTitle("jira-local", ru)).toBe("Запрос от «jira-local»")
-    for (const name of BuffMcp.BUILTIN) expect(BuffMcp.requestTitle(name)).not.toContain(`«${name}»`)
+  test("запрос сервера назван его именем", () => {
+    expect(BuffMcp.requestTitle("jira-local")).toBe("Request from «jira-local»")
   })
 
   test("строки сообщения сервера не слипаются: одиночный перенос остаётся переносом", () => {

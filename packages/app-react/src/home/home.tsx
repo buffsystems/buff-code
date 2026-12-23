@@ -29,6 +29,7 @@ import { useMachineProjects } from "./machine-projects"
 import { shallowEqual } from "../react/use-store"
 import { useShellSettings } from "../shell/settings-context"
 import { sessionStatus } from "../shell/sessions/status"
+import { useWorkingChats } from "../shell/sessions/working"
 import { displayName, groupSessions, homeRecords, toggleHomeSelection, type HomeProject } from "./model"
 import { ProjectHome } from "./project-home"
 import { HomeProjects, HomeUtilityNav, type HomeProjectsProps } from "./projects"
@@ -96,6 +97,7 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
   // The archive filter reads the archived too; everywhere else they stay hidden.
   const archived = useMemo(() => new Set(marks.archived), [marks])
   const hidden = useMemo(() => new Set([...(marks.sides ?? []), ...removed]), [marks, removed])
+  const working = useWorkingChats(server)
   const recordsInput = {
     fetched: index.data ?? [],
     known: Object.values(live),
@@ -103,11 +105,12 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
     directories: selection.directory ? [selection.directory, ...(selected?.sandboxes ?? [])] : undefined,
     projectID: selected?.id,
     hidden,
+    working,
     now: Date.now(),
   }
   const pool = useMemo(
     () => homeRecords({ ...recordsInput, limit: Infinity }),
-    [index.data, live, list, selection.directory, selected?.id, hidden],
+    [index.data, live, list, selection.directory, selected?.id, hidden, working],
   )
   const all = useMemo(() => pool.filter((record) => !archived.has(record.session.id)), [pool, archived])
   // #1031: a project's page narrows its chats to the running, those needing the person, the archived.
@@ -135,13 +138,13 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
   const records = useMemo(() => shown.slice(0, HOME_SESSION_LIMIT), [shown])
   const groups = useMemo(
     () =>
-      groupSessions(records, new Date(), {
+      groupSessions(records, working, new Date(), {
         today: i18n.t("home.sessions.group.today"),
         yesterday: i18n.t("home.sessions.group.yesterday"),
         older: i18n.t("home.sessions.group.older"),
         recent: i18n.t("sidebar.project.recentSessions"),
       }),
-    [all, i18n],
+    [records, working, i18n],
   )
 
   // The first rows are the likeliest to open next: their info loads ahead.
@@ -185,9 +188,6 @@ function ServerHome(props: { conn: ServerConnection; selection: ReturnType<typeo
         .session.update({ sessionID: session.id, title: next })
         .then(() => {
           server.data.session.remember({ ...(server.data.session.get(session.id) ?? session), title: next })
-          // A rename moves time.updated on the server; the canonical record keeps the day groups right.
-          server.data.session.invalidate(session.id)
-          void server.data.session.sync(session.id).catch(() => undefined)
           client.setQueryData<SessionInfo[]>(queryKey, (current) =>
             current?.map((item) => (item.id === session.id ? { ...item, title: next } : item)),
           )

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { BuffMobile } from "@opencode/schema/buff-mobile"
-import { blockOf, homeOf, offerFits, pairingSlot, phaseOf, phoneRows } from "./phone-model"
+import { blockOf, offerFits, pairingSlot, phaseOf, phoneRows } from "./phone-model"
 
 const offer = (over: Partial<BuffMobile.Offer>): BuffMobile.Offer => ({
   offerId: "o",
@@ -74,25 +74,16 @@ test("a paired phone carries its pair's traffic today for the table (#923)", () 
   })
 })
 
-test("a home install that forbids phones blocks pairing, named the way it applies", () => {
-  const status = (home: BuffMobile.Status["home"], running = true): BuffMobile.Status => ({
+test("only a service that is not running blocks pairing", () => {
+  const status = (running: boolean): BuffMobile.Status => ({
     gateway: "buff.systems",
     connected: true,
     problem: null,
     phones: 0,
     running,
-    home,
   })
-  expect(blockOf(status(null, false))).toBe("serviceDown")
-  expect(blockOf(status(null))).toBeNull()
-  expect(blockOf(status({ name: "acme", kind: "saas", forbidden: true }))).toBe("org")
-  expect(blockOf(status({ name: "buff.example.com", kind: "install", forbidden: true }))).toBe("ee")
-  expect(homeOf(status(null))).toEqual({ kind: "standalone" })
-  expect(homeOf(status({ name: "acme", kind: "saas", forbidden: false }))).toEqual({
-    kind: "signedIn",
-    install: "acme",
-    policyForbids: false,
-  })
+  expect(blockOf(status(false))).toBe("serviceDown")
+  expect(blockOf(status(true))).toBeNull()
 })
 
 // #670: the QR offer asked first can answer after the code offer asked on switching — a late

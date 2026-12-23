@@ -8,23 +8,17 @@ import {
   settleKeyFailure,
 } from "../../src/feature-plugins/buff/turn-failure"
 
-test("a request with no organisation says which command chooses the context", () => {
-  expect(consoleTurnFailure({ type: "provider.auth", message: "not a member of ", status: 403 }, "buff")).toEqual({
-    text: "Для этого каталога не выбраны организация и проект Buff. Выберите контекст и повторите.",
-    hint: "/org — выбрать организацию и проект · ↑ — вернуть сообщение в поле ввода",
+// #1238: чат на модели организации — входа через компанию больше нет, команды для него тоже.
+test("a chat on an organisation's model says to choose another model", () => {
+  expect(consoleTurnFailure({ type: "provider.no-route", message: "Model unavailable" }, "buff")).toEqual({
+    text: "Этот чат шёл на модели вашей организации, а входа через компанию в Buff Code больше нет. Выберите другую модель.",
+    hint: "↑ — вернуть сообщение в поле ввода",
   })
 })
 
-test("a sign-in that no longer holds says how to sign in again", () => {
-  expect(
-    consoleTurnFailure({ type: "provider.auth", message: "Устройство отозвано — войдите заново", status: 401 }, "buff")
-      .hint,
-  ).toBe("/connect — войти заново · ↑ — вернуть сообщение в поле ввода")
-})
-
 test("any other failure offers to send the message again", () => {
-  expect(consoleTurnFailure({ type: "provider.internal", message: "upstream timeout", status: 502 }, "buff")).toEqual({
-    text: "upstream timeout",
+  expect(consoleTurnFailure({ type: "provider.internal", message: "upstream timeout", status: 502 }, "openai", "OpenAI")).toEqual({
+    text: "Сбой на стороне OpenAI (ответ 502: upstream timeout). Повторите позже.",
     hint: "↑ — вернуть сообщение в поле ввода",
   })
 })
@@ -75,7 +69,7 @@ test("the provider whose key the last turn was refused on is found", () => {
   // Новый ключ уже добавлен в ответ на этот отказ — он больше не помечает запись.
   settleKeyFailure("msg_settled")
   expect(keyFailure([assistant("openrouter", refused, "msg_settled")])).toBeUndefined()
-  // Последний ход прошёл — чинить нечего; отказ Buff чинится входом, а не ключом.
+  // Последний ход прошёл — чинить нечего; у модели организации (#1238) ключа нет.
   expect(keyFailure([assistant("openrouter", refused), { id: "u", type: "user" }, assistant("openrouter")])).toBeUndefined()
   expect(keyFailure([assistant("buff", refused)])).toBeUndefined()
   expect(keyFailure([])).toBeUndefined()

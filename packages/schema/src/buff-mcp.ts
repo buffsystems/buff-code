@@ -58,31 +58,12 @@ export const Rpc = define({
   events: { changed: { schema: portable(Schema.Struct({})) } },
 })
 
-/** Серверы самого Buff Code: их имена пользовательскому серверу не достаются. */
-export const BUILTIN = ["buff", "knowledge", "repos"] as const
+/** Имена самого Buff Code: пользовательскому серверу не достаются. */
+export const BUILTIN = ["buff"] as const
 
-const BUILTIN_HINTS: Readonly<Record<(typeof BUILTIN)[number], string>> = {
-  buff: "Company integrations and the administrator's MCP servers — through the connector",
-  knowledge: "The organization's knowledge base: rules, decisions, how things are done",
-  repos: "The project's repositories in the organization — read only",
-}
-
-/** Что даёт модели встроенный сервер Buff Code (#470); у своих серверов — ничего. */
-export function builtinHint(name: string, t: BuffI18n.T = BuffI18n.english): string | undefined {
-  const hint = (BUILTIN_HINTS as Record<string, string | undefined>)[name]
-  return hint === undefined ? undefined : t(hint)
-}
-
-const BUILTIN_TITLES: Readonly<Record<(typeof BUILTIN)[number], string>> = {
-  buff: "Company integrations",
-  knowledge: "Knowledge base",
-  repos: "Project repositories",
-}
-
-/** Заголовок запроса MCP-сервера к человеку (#470): встроенный сервер — словами, свой — по имени. */
+/** Заголовок запроса MCP-сервера к человеку (#470) — по имени сервера. */
 export function requestTitle(server: string, t: BuffI18n.T = BuffI18n.english): string {
-  const title = (BUILTIN_TITLES as Record<string, string | undefined>)[server]
-  return t("Request from «{server}»", { server: title === undefined ? server : t(title) })
+  return t("Request from «{server}»", { server })
 }
 
 /** Сообщение сервера — простой текст с разметкой: одиночный перенос строки в нём — перенос, а не пробел. */

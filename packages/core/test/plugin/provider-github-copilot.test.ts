@@ -3,14 +3,15 @@ import { App } from "@opencode/core/app"
 import { Agent } from "@opencode/schema/agent"
 import { Session } from "@opencode/core/session"
 import { Location } from "@opencode/core/location"
-import { describe, expect, test } from "bun:test"
-import { Effect } from "effect"
+import { describe, expect, spyOn, test } from "bun:test"
+import { Effect, Schedule } from "effect"
 import { Model } from "@opencode/core/model"
 import { ModelResolver } from "@opencode/core/model-resolver"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import {
+  copilotAgent,
   copilotBaseURL,
   copilotEntitlementError,
   copilotFetch,
@@ -118,6 +119,66 @@ describe("GithubCopilotPlugin", () => {
     }),
   )
 
+  // #1177: GitHub.com signs in under our app; an Enterprise server and earlier sign-ins stay with opencode's.
+  const signIns: { answer: Record<string, string>; client: string; agent: RegExp }[] = [
+    { answer: { deploymentType: "github.com" }, client: "Ov23lifXgs7VVrgLm9w6", agent: /^buff\// },
+    {
+      answer: { deploymentType: "enterprise", enterpriseUrl: "company.ghe.com" },
+      client: "Ov23li8tweQw6odWQebz",
+      agent: /^opencode\//,
+    },
+  ]
+  for (const item of signIns)
+    it.live(`signs in and asks for models under one app (${item.answer.deploymentType})`, () =>
+      Effect.gen(function* () {
+        const seen: { url: string; agent: string; client?: string }[] = []
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            spyOn(globalThis, "fetch").mockImplementation((async (
+              input: Parameters<typeof fetch>[0],
+              init?: RequestInit,
+            ) => {
+              const url = String(input)
+              const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
+              seen.push({ url, agent: new Headers(init?.headers).get("user-agent") ?? "", client: body?.client_id })
+              if (url.endsWith("/login/device/code"))
+                return Response.json({ verification_uri: "https://x", user_code: "A", device_code: "d", interval: 1 })
+              if (url.endsWith("/access_token")) return Response.json({ access_token: "gho_test" })
+              if (url.endsWith("/copilot_internal/user")) return Response.json({ chat_enabled: true })
+              return Response.json({ data: [] })
+            }) as typeof fetch),
+          ),
+          (mock) => Effect.sync(() => mock.mockRestore()),
+        )
+        yield* addPlugin()
+        const integrations = yield* Integration.Service
+        const integrationID = Integration.ID.make("github-copilot")
+        const attempt = yield* integrations.oauth.connect({
+          integrationID,
+          methodID: Integration.MethodID.make("device"),
+          answer: item.answer,
+        })
+        const wait = Schedule.spaced("5 millis")
+        const status = yield* integrations.oauth
+          .status({ integrationID, attemptID: attempt.attemptID })
+          .pipe(Effect.repeat({ until: (value) => value.status !== "pending", schedule: wait, times: 400 }))
+        expect(status.status).toBe("complete")
+        yield* Effect.sync(() => seen.some((request) => request.url.endsWith("/models"))).pipe(
+          Effect.repeat({ until: (found) => found, schedule: wait, times: 400 }),
+        )
+        expect(seen.map((request) => request.client).filter(Boolean)).toEqual([item.client, item.client])
+        expect(seen.some((request) => request.url.endsWith("/models"))).toBe(true)
+        for (const request of seen) expect(request.agent).toMatch(item.agent)
+      }),
+    )
+
+  test("a sign-in made before our app keeps the name its service knows", () => {
+    const app = App.make({ name: "test", version: "1.2.3", channel: "beta" })
+    expect(copilotAgent(undefined, app)).toBe("opencode/beta/1.2.3/test")
+    expect(copilotAgent({ apiEndpoint: "https://api.githubcopilot.com" }, app)).toBe("opencode/beta/1.2.3/test")
+    expect(copilotAgent({ client: "buff-code" }, app)).toBe("buff/beta/1.2.3/test")
+  })
+
   it.live("adds Copilot authentication and request metadata headers", () =>
     Effect.gen(function* () {
       const requests: Headers[] = []
@@ -127,7 +188,7 @@ describe("GithubCopilotPlugin", () => {
           requests.push(new Headers(init?.headers))
           return Response.json({ ok: true })
         },
-        App.make({ name: "test", version: "1.2.3", channel: "beta" }),
+        "buff/beta/1.2.3/test",
       )
       yield* Effect.promise(() =>
         send("https://api.githubcopilot.com/chat/completions", {
@@ -143,7 +204,7 @@ describe("GithubCopilotPlugin", () => {
       expect(requests[0]?.get("x-initiator")).toBe("user")
       expect(requests[0]?.get("copilot-vision-request")).toBe("true")
       expect(requests[0]?.get("x-github-api-version")).toBe("2026-08-01")
-      expect(requests[0]?.get("user-agent")).toBe("opencode/beta/1.2.3/test")
+      expect(requests[0]?.get("user-agent")).toBe("buff/beta/1.2.3/test")
     }),
   )
 
@@ -246,7 +307,7 @@ describe("GithubCopilotPlugin", () => {
           requests.push(new Headers(init?.headers))
           return Response.json({ ok: true })
         },
-        App.make({ name: "test", version: "1.2.3", channel: "beta" }),
+        "buff/beta/1.2.3/test",
       )
       yield* Effect.promise(() =>
         send("https://api.githubcopilot.com/chat/completions", {

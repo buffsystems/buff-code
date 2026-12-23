@@ -54,7 +54,7 @@ test("groups by local day; with only older sessions the group is called recent",
     projects: [],
     now: at(now),
   })
-  expect(groupSessions(records, now, titles).map((group) => [group.title, group.sessions.length])).toEqual([
+  expect(groupSessions(records, new Set(), now, titles).map((group) => [group.title, group.sessions.length])).toEqual([
     ["Today", 1],
     ["Yesterday", 1],
   ])
@@ -64,7 +64,7 @@ test("groups by local day; with only older sessions the group is called recent",
     projects: [],
     now: at(now),
   })
-  expect(groupSessions(old, now, titles).map((group) => group.title)).toEqual(["Recent sessions"])
+  expect(groupSessions(old, new Set(), now, titles).map((group) => group.title)).toEqual(["Recent sessions"])
 })
 
 test("open projects take the server's name by directory", () => {
@@ -179,5 +179,21 @@ test("machine projects: the window's, then the engine's not yet open, minus the 
   expect(list.map((project) => [project.worktree, project.id, project.name])).toEqual([
     ["/w/link", "prj_real", undefined],
     ["/home/me/Projects/report", "prj_phone", "Отчёт"],
+  ])
+})
+
+// #1231: the chat the AI answers in now stands first, among today's, however old its last message is.
+test("a chat at work is today's and first", () => {
+  const working = new Set(["ses_works"])
+  const records = homeRecords({
+    fetched: [session("ses_done", at(now) - 1000), session("ses_works", at(new Date(2026, 9, 15, 9)))],
+    known: [],
+    projects: [],
+    working,
+    now: at(now),
+  })
+  const groups = groupSessions(records, working, now, titles)
+  expect(groups.map((group) => [group.title, group.sessions.map((record) => record.session.id)])).toEqual([
+    ["Today", ["ses_works", "ses_done"]],
   ])
 })

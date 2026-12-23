@@ -17,8 +17,6 @@ const UNLOCALIZED = /^\/((api|app|install|update|og|_next)(\/|$)|downloads\/[^/]
 export const BuffLinks = {
   site: SITE,
   docs: DOCS,
-  /** Вход и рабочий контекст: где взять адрес коннектора, код из кабинета (#457). */
-  signIn: `${DOCS}/sign-in`,
   /** Что делать, когда приложение не запускается, не входит или не отвечает. */
   troubleshooting: `${DOCS}/troubleshooting`,
   /** «Что нового» — файл выпуска в канале обновлений; до первого выпуска с ним адрес пуст. */

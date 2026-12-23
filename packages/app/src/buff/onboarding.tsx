@@ -12,10 +12,7 @@ import { useTheme } from "@opencode/ui/theme/context"
 import { useServerSDK } from "@/runtime/server/client"
 import { useCommand } from "@/shell/commands/command"
 import { SettingsRow } from "@/settings/row"
-import { useIntegrations } from "@/providers/catalog/integrations"
 import { preferForNewSessions } from "./permission-mode"
-import { buffSignedIn } from "./providers"
-import { openBuffSignIn } from "./sign-in"
 import { ServerScope } from "./server-scope"
 import { useBuffText } from "./i18n"
 import "./onboarding.css"
@@ -85,7 +82,6 @@ function OnboardingDialog() {
   const sdk = useServerSDK()
   const theme = useTheme()
   const { t } = useBuffText()
-  const integrations = useIntegrations(() => undefined)
   const [step, setStep] = createSignal(0)
   const [role, setRole] = createSignal<BuffFirstRun.Role["value"]>("develop")
   const [scheme, setScheme] = createSignal<(typeof BuffFirstRun.THEMES)[number]["value"]>(theme.colorScheme())
@@ -113,7 +109,7 @@ function OnboardingDialog() {
     setScheme(value)
     theme.setColorScheme(value)
   }
-  const finish = async (signIn: boolean) => {
+  const finish = async () => {
     const chosen = BuffFirstRun.ROLES.find((item) => item.value === role())!
     preferForNewSessions(chosen.mode, chosen.plan)
     await Promise.all([
@@ -127,8 +123,6 @@ function OnboardingDialog() {
         .catch(() => undefined),
     ])
     markDone()
-    // Вход заменяет знакомство на месте — окно не мигает пустым экраном между ними.
-    if (signIn) return openBuffSignIn(dialog, "", undefined, (content) => <ServerScope>{content()}</ServerScope>)
     dialog.close()
   }
   const skip = () => {
@@ -136,7 +130,6 @@ function OnboardingDialog() {
     dialog.close()
   }
   const last = () => step() === BuffFirstRun.STEPS.length - 1
-  const signedIn = () => buffSignedIn(integrations.list())
 
   return (
     <Dialog size="large" fit>
@@ -224,9 +217,9 @@ function OnboardingDialog() {
                 size="large"
                 variant="contrast"
                 data-action="buff-onboarding-finish"
-                onClick={() => void finish(!signedIn())}
+                onClick={() => void finish()}
               >
-                {signedIn() ? t("Done") : t("Sign in to Buff")}
+                {t("Done")}
               </Button>
             </Show>
           </div>

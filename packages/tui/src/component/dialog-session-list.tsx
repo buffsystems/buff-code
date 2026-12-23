@@ -32,8 +32,14 @@ import { BuffSetup } from "@opencode/schema/buff-setup"
 import { useBackgroundChats } from "../feature-plugins/buff/background-chats"
 import { useSessionMarks } from "../feature-plugins/buff/session-marks"
 import { BuffSearch } from "@opencode/schema/buff-search"
+import { chatIconKey, usedChatIcons } from "@buff/ui/sidebar"
+import { ChatIconSpan } from "../feature-plugins/buff/chat-icon"
+import { DialogChatIcon, DialogChatIconFilter } from "./dialog-chat-icon"
 
-export function DialogSessionList() {
+export function DialogSessionList(props: {
+  /** Only the chats of this icon (#1241). */
+  icon?: string
+}) {
   const dialog = useDialog()
   const route = useRoute()
   const data = useData()
@@ -144,6 +150,38 @@ export function DialogSessionList() {
     return { message: query ? t("No chats found") : t("No chats available"), error: false }
   })
 
+  // Buff (#1241): закреплённые и со значком — и те, до которых страница списка не дошла.
+  const [marked] = createResource(
+    () => marks.marked().join(" "),
+    (ids) =>
+      Promise.all(
+        ids
+          .split(" ")
+          .filter(Boolean)
+          .map(
+            (sessionID) => data.session.get(sessionID) ?? client.api.session.get({ sessionID }).catch(() => undefined),
+          ),
+      ).then((found) => found.filter((session) => session !== undefined)),
+    { initialValue: [] },
+  )
+  const markedHere = createMemo(() => {
+    const current = data.location.info(pickerLocation())
+    return marked.latest.filter(
+      (session) =>
+        !session.parentID &&
+        !marks.isSide(session.id) &&
+        !marks.isArchived(session.id) &&
+        (allProjects() || session.projectID === current?.project.id),
+    )
+  })
+  const usedIcons = createMemo(() => usedChatIcons(markedHere().map((session) => ({ icon: marks.icon(session.id) }))))
+  const looked = createMemo(() => usedIcons().find((used) => used.key === props.icon))
+  const iconKeyOf = (sessionID: string) => {
+    const icon = marks.icon(sessionID)
+    return icon && chatIconKey(icon)
+  }
+  const back = (icon?: string) => dialog.replace(() => <DialogSessionList icon={icon} />)
+
   const quickSwitchHint = createMemo(() => {
     if (sessionTabs.enabled()) return
     const first = shortcuts.get("session.quick_switch.1")
@@ -172,20 +210,31 @@ export function DialogSessionList() {
         month: "long",
         year: "numeric",
       })
+    const icon = looked()
+    const query = filter().trim().toLowerCase()
+    // Закреплённые и со значком видны, как бы давно их ни открывали (#1241); поиск ищет и по ним.
+    const extra = markedHere().filter(
+      (session) =>
+        (icon || marks.isPinned(session.id)) &&
+        (!query || sessionLabel(withTimestampedFallback(session)).toLowerCase().includes(query)),
+    )
+    const listing = icon
+      ? [...sessions(), ...extra].toSorted((a, b) => b.time.updated - a.time.updated)
+      : [...sessions(), ...extra]
     const sessionMap = new Map(
-      sessions()
+      listing
+        .filter((session) => !icon || iconKeyOf(session.id) === icon.key)
         .filter(
           (session) => !session.parentID && !marks.isSide(session.id) && marks.isArchived(session.id) === archive(),
         )
         .map((session) => [session.id, session]),
     )
-    // Режим «Настройка» (#765): свои сессии отдельной группой первыми, в остальные они не попадают.
-    const setup = archive() ? [] : [...sessionMap.values()].filter((session) => BuffSetup.isSetup(session))
-    const setupSet = new Set(setup.map((session) => session.id))
-    const pinned = archive()
+    // Закреплённые — самые первые (#1241), за ними своей группой чаты режима «Настройка» (#765).
+    const pinned = archive() ? [] : marks.pinned().filter((sessionID) => sessionMap.has(sessionID))
+    const setup = archive()
       ? []
-      : marks.pinned().filter((sessionID) => sessionMap.has(sessionID) && !setupSet.has(sessionID))
-    const pinnedSet = new Set([...pinned, ...setupSet])
+      : [...sessionMap.values()].filter((session) => BuffSetup.isSetup(session) && !marks.isPinned(session.id))
+    const pinnedSet = new Set([...pinned, ...setup.map((session) => session.id)])
     const slotByID = new Map(local.session.slots().map((sessionID, index) => [sessionID, index + 1]))
 
     const option = (session: SessionInfo, category: string) => {
@@ -204,10 +253,17 @@ export function DialogSessionList() {
         data.session.family(session.id).some((id) => data.session.status(id) === "running")
       const waits = !running && background.has(session.id)
       const held = background.count(session.id)
+      const icon = deleting ? undefined : marks.icon(session.id)
+      const title = sessionLabel(withTimestampedFallback(session))
       return {
-        title: deleting
-          ? t("Press {key} again to confirm", { key: shortcuts.get("session.delete") ?? "" })
-          : sessionLabel(withTimestampedFallback(session)),
+        title: deleting ? t("Press {key} again to confirm", { key: shortcuts.get("session.delete") ?? "" }) : title,
+        titleView:
+          icon && icon.type !== "none" ? (
+            <>
+              <ChatIconSpan icon={icon} />
+              {Locale.truncate(title, 58)}
+            </>
+          ) : undefined,
         value: session.id,
         category,
         // Buff (#640): a session started on a phone says from which.
@@ -237,7 +293,7 @@ export function DialogSessionList() {
       })
 
     const listed = new Set([...pinned, ...remaining.map((item) => item.value)])
-    const inContent = (BuffSearch.problem(filter()) || archive() ? [] : (contentResults.latest ?? []))
+    const inContent = (BuffSearch.problem(filter()) || archive() || icon ? [] : (contentResults.latest ?? []))
       .filter(
         (result) =>
           !listed.has(result.sessionID) && !marks.isArchived(result.sessionID) && !marks.isSide(result.sessionID),
@@ -253,8 +309,8 @@ export function DialogSessionList() {
         gutter: undefined,
       }))
     return [
-      ...setup.toSorted((a, b) => b.time.updated - a.time.updated).map((session) => option(session, t("Self-setup"))),
       ...pinned.map((sessionID) => option(sessionMap.get(sessionID)!, t("Pinned"))),
+      ...setup.toSorted((a, b) => b.time.updated - a.time.updated).map((session) => option(session, t("Self-setup"))),
       ...remaining,
       ...inContent,
     ]
@@ -270,6 +326,15 @@ export function DialogSessionList() {
           <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
             {archive() ? t("Chat archive") : t("Chats")}
           </text>
+          <Show when={looked()}>
+            {(used) => (
+              <text fg={theme.text.muted}>
+                {"  "}
+                <ChatIconSpan icon={used().icon} />
+                {used().count}
+              </text>
+            )}
+          </Show>
           <Show when={!allProjects() && currentProjectName()}>
             <text fg={theme.text.muted}> {t("for {project}", { project: currentProjectName() })}</text>
           </Show>
@@ -331,6 +396,23 @@ export function DialogSessionList() {
             if (!sessionTabs.enabled() && local.session.isPinned(option.value) !== on)
               local.session.togglePin(option.value)
           },
+        },
+        {
+          command: "session.icon.change",
+          title: t("icon"),
+          hidden: archive(),
+          onTrigger: (option) =>
+            dialog.replace(() => (
+              <DialogChatIcon sessionID={option.value} title={option.title} onDone={() => back(props.icon)} />
+            )),
+        },
+        {
+          command: "session.icon.filter",
+          title: t("find by icon"),
+          selection: "none",
+          hidden: archive() || usedIcons().length === 0,
+          onTrigger: () =>
+            dialog.replace(() => <DialogChatIconFilter used={usedIcons()} current={looked()?.key} onDone={back} />),
         },
         {
           command: "session.archive.toggle",

@@ -70,6 +70,8 @@ export function runEffects(context: DataContext, reads: EffectReads, event: Open
       )
       return
     case "session.renamed":
+      // #1231: a followed Claude Code dialog brings its new messages, and so its time, with this event.
+      if (state().session.info[event.data.sessionID]) reads.session.invalidate(event.data.sessionID)
       // Preserve the live title when it races the session's initial read.
       refresh(() => {
         const family = context.gate.pending(`session.family:${event.data.sessionID}`)
@@ -109,6 +111,7 @@ export function runEffects(context: DataContext, reads: EffectReads, event: Open
       return
     }
     case "session.viewed":
+    case "session.answered":
       revalidateSession(context, reads, event.data.sessionID)
       return
     case "credential.updated":

@@ -17,10 +17,6 @@ export const Status = Schema.Struct({
   phones: Schema.Number,
   /** Служба Buff Code запущена: без неё телефон до машины не дотянется. */
   running: Schema.Boolean,
-  /** Установка, куда вошёл Buff Code (#639): её политика действует на машину; без входа — null. */
-  home: Schema.NullOr(
-    Schema.Struct({ name: Schema.String, kind: Schema.Literals(["saas", "install"]), forbidden: Schema.Boolean }),
-  ),
 })
 export type Status = typeof Status.Type
 

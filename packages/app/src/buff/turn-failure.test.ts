@@ -7,53 +7,24 @@ import { EMPTY_ANSWER, fileFollowUp, isEmptyAnswer, isSizeRefusal, readsFormats,
 const ru: BuffI18n.T = (text, params) => BuffI18n.t("ru", text, params)
 const en: BuffI18n.T = (text, params) => BuffI18n.t("en", text, params)
 
-const buff = (error: { type: string; message: string; status?: number }) => turnFailure(error, "buff", ru)
+// #1238: входа через компанию больше нет, а чаты на моделях организации остались.
+const company = (error: { type: string; message: string; status?: number }) => turnFailure(error, "buff", ru)
 
-test("a request with no organisation says to choose the context", () => {
-  expect(buff({ type: "provider.auth", message: "not a member of ", status: 403 })).toMatchObject({
-    text: "Для этого каталога не выбраны организация и проект Buff. Выберите контекст и повторите.",
-    action: "choose-context",
-  })
-})
-
-test("an organisation one is not a member of is named", () => {
-  expect(buff({ type: "provider.auth", message: "not a member of acme", status: 403 })).toMatchObject({
-    text: "У вас нет доступа к организации acme. Выберите другую организацию или обратитесь к администратору.",
-    action: "choose-context",
-  })
-})
-
-test("a sign-in that no longer holds offers to sign in again", () => {
-  expect(buff({ type: "provider.auth", message: "Устройство отозвано — войдите заново", status: 401 })).toMatchObject({
-    text: "Вход в Buff больше не действует: Устройство отозвано — войдите заново",
-    action: "sign-in",
-  })
-})
-
-// #455: бэкенд отказывает кодом 402, когда баланс организации исчерпан.
-test("an organisation out of funds says so and offers the cabinet", () => {
-  const out = { type: "provider.quota", message: "Недостаточно средств: пополните баланс организации", status: 402 }
-  expect(buff(out)).toMatchObject({
-    text: "Средства организации закончились. Пополните баланс в кабинете Buff и повторите.",
-    action: "top-up",
-  })
-  expect(turnFailure(out, "openai").action).toBeUndefined()
-})
-
-test("a lost connection says what to check", () => {
-  expect(buff({ type: "provider.transport", message: "fetch failed" })).toMatchObject({
-    text: "Нет связи с коннектором компании. Проверьте сеть и повторите.",
-  })
-  expect(buff({ type: "provider.transport", message: "fetch failed" }).action).toBeUndefined()
+test("a chat on an organisation's model says to choose another one", () => {
+  for (const error of [
+    { type: "turn-failed", message: "" },
+    { type: "provider.no-route", message: "Model unavailable: buff/default" },
+  ]) {
+    expect(company(error).text).toBe(
+      "Этот чат шёл на модели вашей организации, а входа через компанию в Buff Code больше нет. Выберите другую модель.",
+    )
+    expect(company(error).action).toBeUndefined()
+  }
 })
 
 test("an error with nothing to read still says something", () => {
-  expect(buff({ type: "unknown", message: "" }).text).toBe("Модель не ответила. Повторите запрос.")
-  expect(turnFailure({ type: "unknown", message: "" }, "buff").text).toBe("The model did not answer. Repeat the request.")
-})
-
-test("any other error reads as it came", () => {
-  expect(buff({ type: "provider.internal", message: "upstream timeout", status: 502 }).text).toBe("upstream timeout")
+  expect(company({ type: "unknown", message: "" }).text).toBe("Модель не ответила. Повторите запрос.")
+  expect(turnFailure({ type: "unknown", message: "" }, "openai").text).toBe("The model did not answer. Repeat the request.")
 })
 
 // #562: у своего провайдера сразу видно, чья проблема — провайдера, Buff Code или входа в Buff.
@@ -129,16 +100,16 @@ test("a failure that is not the provider's is Buff Code's", () => {
 })
 
 test("the details carry everything support would ask for", () => {
-  expect(buff({ type: "provider.auth", message: "not a member of acme", status: 403 }).details).toBe(
+  expect(company({ type: "provider.auth", message: "not a member of acme", status: 403 }).details).toBe(
     "Тип: provider.auth\nКод ответа: 403\nСообщение: not a member of acme",
   )
-  expect(buff({ type: "unknown", message: "boom" }).details).toBe("Тип: unknown\nСообщение: boom")
+  expect(company({ type: "unknown", message: "boom" }).details).toBe("Тип: unknown\nСообщение: boom")
 })
 
 test("a finished step with nothing in it is an empty answer", () => {
   const step = { content: [], finish: "stop", time: { created: 1, completed: 2 } }
   expect(isEmptyAnswer(step)).toBe(true)
-  expect(buff(EMPTY_ANSWER).text).toBe("Модель не ответила. Повторите запрос.")
+  expect(company(EMPTY_ANSWER).text).toBe("Модель не ответила. Повторите запрос.")
 })
 
 test("a step with content, an error, tool calls or still running is not an empty answer", () => {
@@ -147,13 +118,6 @@ test("a step with content, an error, tool calls or still running is not an empty
   expect(isEmptyAnswer({ ...step, error: { type: "unknown", message: "boom" } })).toBe(false)
   expect(isEmptyAnswer({ ...step, finish: "tool-calls" })).toBe(false)
   expect(isEmptyAnswer({ ...step, finish: undefined, time: { created: 1 } })).toBe(false)
-})
-
-test("a turn that failed before the model answered points at the usual cause", () => {
-  expect(buff({ type: "turn-failed", message: "" })).toMatchObject({
-    text: "Запрос не дошёл до модели: она недоступна в этом каталоге. Выберите контекст Buff и модель, затем повторите.",
-    action: "choose-context",
-  })
 })
 
 // #757: модель отвергла запрос с файлами — карточка называет файлы и предлагает, как быть.
@@ -256,12 +220,6 @@ test("other failures quote the provider short: the first line, without proxy wra
   expect(own({ type: "unknown", message: "x".repeat(400) }).text).toBe(
     `Ошибка в Buff Code (${"x".repeat(159)}…). Скопируйте подробности и передайте в поддержку.`,
   )
-  expect(buff({ type: "provider.auth", message: "Device revoked\nstack…", status: 401 }).text).toBe(
-    "Вход в Buff больше не действует: Device revoked",
-  )
-  expect(buff({ type: "provider.internal", message: "upstream timeout\nat line 1", status: 502 }).text).toBe(
-    "upstream timeout",
-  )
 })
 
 // #966: подписка личного аккаунта Buff. Отказы сервер уже говорит словами для человека —
@@ -306,7 +264,6 @@ test("only the 422 budget refusal is the broker's: other quota and other 422 ref
   expect(own({ type: "provider.invalid-request", message: "Unprocessable", status: 422 }).text).toBe(
     "OpenRouter отклонил запрос (ответ 422: Unprocessable).",
   )
-  expect(buff({ type: "provider.quota", message: "Недостаточно средств", status: 402 }).action).toBe("top-up")
 })
 
 test("a lost connection to the Buff account's site says what to check", () => {

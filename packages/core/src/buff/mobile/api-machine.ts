@@ -2,12 +2,13 @@
 // `machine.info` уровень API (движок без этой команды отвечает отказом — это уровень 1) и дом
 // машины: чат без проекта идёт в нём, поэтому проект дома клиент за проект не показывает.
 import path from "node:path"
-import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { BuffChatImport } from "@opencode/schema/buff-chat-import"
 import { BuffAutomation } from "@opencode/schema/buff-automation"
 import { BuffSubscription } from "@opencode/schema/buff-subscription"
 import { markOf } from "../chat-import/build.js"
-import { data, heldOf, isChatFolder, rpc, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
+import { foldersAtWork, waitingChats } from "./chat-row.js"
+import { data, heldOf, isChatFolder, rpc, unreadOf, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
 
 /** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973), 5 — `session.export` в PDF и с работой агента (#1122), 6 — перенос настроек Claude Code и Codex `harness.*` (#1138), 7 — откат к сообщению: предпросмотр `buff.turn.preview` и `session.undo` с `files` (#1159). */
 export const API_LEVEL = 7
@@ -119,20 +120,32 @@ interface ChatRow {
   projectID: string
   title?: string
   fork?: { sessionID: string }
+  unread?: number
   time: { created: number; updated: number; archived?: number }
+  location?: { directory?: string }
+}
+
+/** Закреплённые и чаты со своим значком, которых нет среди `known`; удалённый чат пропускается. */
+async function markedChats(
+  kit: Kit,
+  marks: BuffSessionMarks.State | undefined,
+  known: ReadonlySet<string>,
+): Promise<ChatRow[]> {
+  const ids = [...new Set([...(marks?.pinned ?? []), ...Object.keys(marks?.icons ?? {})])]
+  const found = await Promise.all(
+    ids
+      .filter((id) => !known.has(id))
+      .map((id) =>
+        kit.call("GET", `/api/session/${id}`).then(
+          (reply) => data<ChatRow | undefined>(reply),
+          () => undefined,
+        ),
+      ),
+  )
+  return found.filter((x): x is ChatRow => Boolean(x?.id))
 }
 
 export function machineOps(kit: Kit): Ops {
-  const pending = (route: string, directory: string) =>
-    kit.call("GET", route, { query: { "location[directory]": directory } }).then(
-      (r) => {
-        const got = data<unknown>(r)
-        return (Array.isArray(got) ? (got as { sessionID?: string }[]) : []).flatMap((x) =>
-          x.sessionID ? [x.sessionID] : [],
-        )
-      },
-      () => [] as string[],
-    )
   return {
     "machine.info": async () => {
       const home = await kit.home()
@@ -150,6 +163,14 @@ export function machineOps(kit: Kit): Ops {
         ...(tiers ? { tiers } : {}),
         // Новому чату имя даёт клиент (#1218): команду можно повторить, второго чата не будет.
         namedChats: true,
+        // Команда под номером (`once`) выполняется один раз (#1230): клиент повторяет её до ответа.
+        onceCommands: true,
+        // Закрепление и свои значки чатов (#1241): они в строках списков, команда `session.icon`.
+        chatMarks: true,
+        // Чаты для улучшения модели (#1237): команды `improve.*` и новости `improve`.
+        improve: true,
+        // Уведомления чата, проекта или компьютера выключаются с телефона (#1243): команды `notices.*`.
+        ...(kit.mutes ? { mutes: true } : {}),
         // Файлы мимо канала (#1080): машина берёт и отдаёт их через шлюз файлов установки.
         ...(kit.door ? { files: true } : {}),
         // Части файлов посылками (#1212): сопряжённый компьютер берёт и отдаёт их мимо канала.
@@ -190,7 +211,6 @@ export function machineOps(kit: Kit): Ops {
           () => undefined,
         ),
       ])
-      const pinned = new Set(marks?.pinned ?? [])
       const away = new Set(marks?.archived ?? [])
       const sides = new Set(marks?.sides ?? [])
       const archived = args.archived === true
@@ -204,39 +224,43 @@ export function machineOps(kit: Kit): Ops {
         rows.push(...(more.data ?? []).filter((x) => !loose || outside(x.projectID)))
         next = more.data?.length ? more.cursor?.next : undefined
       }
+      // #1241: закреплённые и чаты со своим значком видны сразу, как бы давно в них ни писали. Они идут
+      // отдельно от страницы: по её датам клиент судит, какие чаты удалены.
+      const whole = !archived && args.project === undefined && typeof args.cursor !== "string"
+      const marked = whole ? await markedChats(kit, marks, new Set(rows.map((x) => x.id))) : []
+      const all = [...rows, ...marked]
       // Кого ждут — разрешения или ответа, своего или сабагента. Спросить каталог — значит открыть
       // его целиком, с наблюдателями и всеми подключениями (#1080): сотня чатов облачной машины,
       // каждый в своей папке, держала открытой сотню каталогов. Ждёт человека только идущий ход,
       // поэтому спрашиваются каталоги работающих чатов страницы — остальные не трогаются.
       const known = await kit.projects().catch(() => [])
-      const working = rows.filter((x) => active.has(x.id))
+      const working = all.filter((x) => active.has(x.id))
       const directories = [...new Set(working.map((x) => x.projectID))].map((id) =>
         id === home.project ? home.directory : known.find((p) => p.id === id)?.canonical,
       )
-      const asked = (
-        await Promise.all(
-          directories.flatMap((d) => (d ? [pending("/api/permission/request", d), pending("/api/form", d)] : [])),
-        )
-      ).flat()
-      const parent = new Map(rows.flatMap((x) => (x.parentID ? [[x.id, x.parentID] as const] : [])))
-      const waiting = new Set(asked.map((id) => parent.get(id) ?? id))
+      const waiting = await waitingChats(
+        kit,
+        [...directories.flatMap((d) => (d ? [d] : [])), ...foldersAtWork(all, active)],
+        all,
+      )
+      const line = (x: ChatRow) => ({
+        id: x.id,
+        title: x.title ?? "",
+        project: outside(x.projectID) ? null : x.projectID,
+        created: x.time.created,
+        updated: x.time.updated,
+        running: active.has(x.id),
+        ...(waiting.has(x.id) ? { waiting: true } : {}),
+        ...heldOf(background, x.id, active.has(x.id)),
+        ...unreadOf(x),
+        ...BuffSessionMarks.markOf(marks, x.id),
+        ...(x.fork?.sessionID ? { branchOf: x.fork.sessionID } : {}),
+        ...importedOf(x.metadata),
+        ...runOf(x.metadata),
+      })
       return {
-        chats: rows
-          .filter(listed)
-          .map((x) => ({
-            id: x.id,
-            title: x.title ?? "",
-            project: outside(x.projectID) ? null : x.projectID,
-            created: x.time.created,
-            updated: x.time.updated,
-            running: active.has(x.id),
-            ...(waiting.has(x.id) ? { waiting: true } : {}),
-            ...heldOf(background, x.id, active.has(x.id)),
-            ...(pinned.has(x.id) ? { pinned: true } : {}),
-            ...(x.fork?.sessionID ? { branchOf: x.fork.sessionID } : {}),
-            ...importedOf(x.metadata),
-            ...runOf(x.metadata),
-          })),
+        chats: rows.filter(listed).map(line),
+        ...(whole ? { marked: marked.filter(listed).map(line) } : {}),
         ...(next ? { cursor: next } : {}),
       }
     },

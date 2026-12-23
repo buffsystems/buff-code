@@ -3,7 +3,8 @@
 // place from its context menu or a double click, and shows its project or the working indicator.
 // The tabs are links to their sessions, as in the Solid window, not a tablist: a `nav` strip.
 
-import { DropdownMenuItem, TabStrip, TabStripTab, TabStripTrigger } from "@buff/ui/react"
+import { ChatIconGlyph, DropdownMenuItem, TabStrip, TabStripTab, TabStripTrigger } from "@buff/ui/react"
+import type { ChatIcon } from "@buff/ui/sidebar"
 import { sessionTabTitle } from "@opencode/app/react-reuse/tab-title"
 import { adjacentTabKey, mergeVisibleTabOrder } from "@opencode/app/react-reuse/tab-order"
 import { RestrictToHorizontalAxis, RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
@@ -25,8 +26,10 @@ import { useShellSettings } from "../settings-context"
 import { useSessionUnseen } from "../notifications/provider"
 import { showToast } from "../notifications/toast"
 import { ProjectAvatar, SessionProgress } from "../project-avatar"
+import { useSessionMarks } from "../../home/marks"
 import { displayName } from "../../home/model"
 import { useFolded } from "../folded"
+import { seen } from "../sessions/rows"
 import { groupOf, groupTabs, shownOrder, type TabGroup } from "./groups"
 import { useCurrentTab, useTabList, useTabs } from "./provider"
 import { tabHref, tabKey, type DraftTab, type SessionTab, type Tab } from "./tabs"
@@ -301,7 +304,10 @@ function ConnectedSessionTab(props: SessionEntryProps & { conn: ServerConnection
   const pending = useStore(tabs.pending, (all) => !!all[tabKey(props.tab)])
   const [missing, setMissing] = useState(false)
   const activity = useSessionActivity(server, id)
+  const icon = useSessionMarks(server).icons?.[id]
   const unseen = useSessionUnseen(server.key, id)
+  // The window's own notifications do not know of a view made on the phone or in another window.
+  const unread = unseen.count > 0 && !(session && seen(session))
   const projectName = useServerData(server, (state) => {
     if (!session) return undefined
     const project = Object.values(state.project.info).find((item) => item.id === session.projectID)
@@ -365,8 +371,9 @@ function ConnectedSessionTab(props: SessionEntryProps & { conn: ServerConnection
       title={sessionTabTitle(session ? session.title : fallback, i18n.t("session.tab.session"))}
       session={session}
       projectName={projectName}
+      icon={icon?.type === "none" ? undefined : icon}
       working={activity.working || pending}
-      unread={activity.unread || unseen.count > 0}
+      unread={activity.unread || unread}
       onRename={session ? rename : undefined}
     />
   )
@@ -383,6 +390,8 @@ function TabItem(
     draft?: boolean
     session?: SessionInfo
     projectName?: string
+    /** The chat's own icon (#1241), in place of the project's mark. */
+    icon?: ChatIcon
     working?: boolean
     unread?: boolean
     onRename?: (title: string) => Promise<void>
@@ -494,7 +503,11 @@ function TabItem(
                     <SessionProgress />
                   ) : props.session ? (
                     <span className="relative flex">
-                      <ProjectAvatar name={props.projectName ?? props.title} />
+                      {props.icon ? (
+                        <ChatIconGlyph icon={props.icon} />
+                      ) : (
+                        <ProjectAvatar name={props.projectName ?? props.title} />
+                      )}
                       {props.unread && (
                         <span
                           data-slot="tab-unread"

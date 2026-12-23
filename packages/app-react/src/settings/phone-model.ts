@@ -1,7 +1,7 @@
 // «Settings → Phone» (#640): what the pairing panel and the phones list draw, from what this
 // machine's service says (`buff.mobile`, #639) and the clock. Pure — the page polls and renders.
 
-import type { BlockReason, BuffCodeHome, PairedDevice, PairingPhase } from "@buff/ui/react"
+import type { BlockReason, PairedDevice, PairingPhase } from "@buff/ui/react"
 import { BuffMobile } from "@opencode/schema/buff-mobile"
 
 /** Offer lifetimes as the service sets them (#631): a QR is scanned at once, a code typed within minutes. */
@@ -60,16 +60,7 @@ export function pairingSlot(on: { phase: boolean; error: boolean; unreachable: b
   return on.error ? "retry" : "waiting"
 }
 
-/** Why no phone can pair here now: the service is not running, or the home install forbids phones. */
+/** Why no phone can pair here now: the service is not running. */
 export function blockOf(status: BuffMobile.Status): BlockReason | null {
-  if (!status.running) return "serviceDown"
-  if (status.home?.forbidden) return status.home.kind === "saas" ? "org" : "ee"
-  return null
-}
-
-/** The line over the page: a machine on its own, or one signed into an install whose rules apply. */
-export function homeOf(status: BuffMobile.Status): BuffCodeHome {
-  return status.home
-    ? { kind: "signedIn", install: status.home.name, policyForbids: status.home.forbidden }
-    : { kind: "standalone" }
+  return status.running ? null : "serviceDown"
 }

@@ -1,19 +1,16 @@
 // Providers (#584), ported from the Solid window's settings/providers/providers.tsx: the connected
 // providers with how each is connected and «Disconnect», and the well-known ones to connect.
-// Buff (#466): connecting is signing in — Buff's row shows as soon as one is signed in, with the
-// account, and offers to choose an organization and project until models appear; (#455) the
-// organization's balance; signing in to Buff when not signed in.
+// Buff (#466): connecting is signing in — the Buff account's row shows as soon as one is signed in,
+// and the sign-in is offered while there is none.
 
 import "../../providers/providers.css"
 import { Badge, Button, Dialog, DialogBody } from "@buff/ui/react"
 import {
   accountSignInOffered,
   BUFF_ACCOUNT,
-  BUFF_PROVIDER,
-  pendingNote,
+  PENDING_NOTE,
   connectedRows,
   providerTag,
-  signInOffered,
   type ConnectedRow,
 } from "@opencode/app/react-reuse/buff-providers"
 import type { Provider } from "@opencode/app/react-reuse/server-types"
@@ -29,10 +26,8 @@ import type { DialogStack } from "../../dialog/dialogs"
 import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
 import { showToast } from "../../shell/notifications/toast"
-import { BuffBillingSection } from "../../buff/billing/billing"
 import { ClaudeCodeSection } from "../../buff/claude-code/section"
 import { BuffSubscriptionSection } from "../../buff/subscription/subscription"
-import { useBuffContextChoice } from "../../buff/context/choice"
 import { popularProviders, useProviderCatalog } from "../../providers/catalog/use-catalog"
 import { openConnectProvider } from "../../providers/connect/open"
 import { ProviderIcon } from "../../providers/provider-icon"
@@ -174,7 +169,7 @@ export function SettingsProviders() {
     <>
       <SettingsHeader
         title={i18n.t("settings.providers.title")}
-        description={t("Your sign-in to Buff, the models of your organization and your own providers.")}
+        description={t("Your Buff account and your own providers.")}
       />
       <SettingsBody sectioned className="settings-providers">
         <div data-component="connected-providers-section">
@@ -193,18 +188,13 @@ export function SettingsProviders() {
                         <Badge>{type(row)}</Badge>
                         {row.account && <span className="settings-entity-description">{row.account}</span>}
                         {row.pending && (
-                          <span className="settings-entity-description">
-                            {t(pendingNote(row.id))}
-                          </span>
+                          <span className="settings-entity-description">{t(PENDING_NOTE)}</span>
                         )}
                       </div>
                       <RefreshModelsResult actions={lists} providerID={row.id} />
                     </div>
                   </div>
-                  {row.pending && row.id === BUFF_PROVIDER && directory && (
-                    <ChooseContext server={scope.server} directory={directory} />
-                  )}
-                  {row.id !== BUFF_PROVIDER && row.id !== BUFF_ACCOUNT && !row.pending && (
+                  {row.id !== BUFF_ACCOUNT && !row.pending && (
                     <>
                       {lists.manual.has(row.id) ? (
                         <Button
@@ -281,21 +271,13 @@ export function SettingsProviders() {
 
         <ClaudeCodeSection server={scope.server} directory={directory} />
 
-        <BuffBillingSection server={scope.server} directory={directory} />
         <BuffSubscriptionSection server={scope.server} directory={directory} />
 
-        {(signInOffered(catalog.integrations) || accountSignInOffered(catalog.integrations)) && (
+        {accountSignInOffered(catalog.integrations) && (
           <div className="flex flex-wrap gap-2" data-component="buff-sign-in-section">
-            {signInOffered(catalog.integrations) && (
-              <Button leadingIcon={Plus} onClick={() => connect(BUFF_PROVIDER)}>
-                {t("Sign in to Buff")}
-              </Button>
-            )}
-            {accountSignInOffered(catalog.integrations) && (
-              <Button leadingIcon={Plus} data-action="buff-account-sign-in" onClick={() => connect(BUFF_ACCOUNT)}>
-                {t("Sign in with a Buff account")}
-              </Button>
-            )}
+            <Button leadingIcon={Plus} data-action="buff-account-sign-in" onClick={() => connect(BUFF_ACCOUNT)}>
+              {t("Sign in to Buff")}
+            </Button>
           </div>
         )}
 
@@ -332,13 +314,6 @@ export function SettingsProviders() {
       </SettingsBody>
     </>
   )
-}
-
-// Buff (#470): where signing in brought no models yet, choose the organization and project.
-function ChooseContext(props: { server: Server; directory: string }) {
-  const t = useI18n().buff.t
-  const context = useBuffContextChoice(props.server, props.directory)
-  return <Button onClick={() => void context.choose(null)}>{t("Choose an organization and project")}</Button>
 }
 
 // #562: editing one's own server — the same form, filled in; the key stays unless a new one is typed.

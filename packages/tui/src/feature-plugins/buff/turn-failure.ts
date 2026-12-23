@@ -7,9 +7,6 @@ import { t } from "./locale"
  */
 const AGAIN = "↑ — put the message back into the input"
 const FIX = {
-  "sign-in": "/connect — sign in again",
-  "choose-context": "/org — choose the organization and project",
-  "top-up": "/balance — balance and the cabinet address",
   "replace-key": "/connect — replace the provider key",
   "connect-provider": "/connect — connect the provider",
 } as const

@@ -72,7 +72,7 @@ const claudeHome = (session: string) =>
           answered("a1", "u1", "m1", [{ type: "text", text: "DATABASE_URL is missing in CI." }], "2026-12-21T10:00:05Z"),
       )
     })
-    const status = (state: "busy" | "idle") =>
+    const status = (state: "busy" | "waiting" | "idle") =>
       Effect.promise(() =>
         writeFile(
           path.join(home, "sessions", `${process.pid}.json`),
@@ -97,6 +97,9 @@ describe("чат идёт за диалогом Claude Code (#1198)", () => {
       expect(opened).toMatchObject({ brought: true, model: "claude-test" })
       const chat = opened!.sessionID
       const first = yield* messages(chat)
+      // #1233: принесённый диалог весь прочитан; ответ, пришедший потом, — один новый.
+      const unread = Effect.map(sessions.get(SessionSchema.ID.make(chat)), (info) => info.unread)
+      expect(yield* unread).toBeUndefined()
       expect(shape(first)).toEqual(["user", "assistant", "idle"])
       expect(yield* Effect.promise(() => mirror.follows(chat))).toEqual({ busy: false })
       // Открыть ту же сессию ещё раз — тот же чат, а не второй.
@@ -109,13 +112,22 @@ describe("чат идёт за диалогом Claude Code (#1198)", () => {
           answered("a2", "u2", "m2", [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }], "2026-12-21T10:05:02Z"),
       )
       expect(yield* Effect.promise(() => mirror.follows(chat))).toEqual({ busy: true })
-      expect(yield* Effect.promise(() => mirror.working())).toEqual(new Set([chat]))
+      expect(yield* Effect.promise(() => mirror.working())).toEqual(new Map([[chat, "busy"]]))
+      expect(yield* unread).toBeUndefined()
       const going = yield* messages(chat)
       expect(shape(going)).toEqual(["user", "assistant", "idle", "user", "assistant"])
       // Прежние сообщения — те же строки: клиент, сливающий по номеру, не увидит дублей.
       expect(going.slice(0, 3).map((m) => m.id)).toEqual(first.map((m) => m.id))
       const running = going[4]!
       expect(running.type === "assistant" && running.content[0]).toMatchObject({ type: "tool", state: { status: "running" } })
+
+      // Claude Code спросил разрешение (#1232): ход не закончен, вызов ещё идёт, а чат ждёт человека.
+      yield* claude.status("waiting")
+      expect(yield* Effect.promise(() => mirror.follows(chat))).toEqual({ busy: true, waiting: true })
+      expect(yield* Effect.promise(() => mirror.working())).toEqual(new Map([[chat, "waiting"]]))
+      const asking = (yield* messages(chat))[4]!
+      expect(asking.type === "assistant" && asking.content[0]).toMatchObject({ type: "tool", state: { status: "running" } })
+      expect(yield* Effect.promise(() => mirror.follows(chat))).toEqual({ busy: true, waiting: true })
 
       // Ход кончился: результат инструмента, ответ, Claude Code ждёт.
       yield* claude.append(
@@ -124,7 +136,10 @@ describe("чат идёт за диалогом Claude Code (#1198)", () => {
       )
       yield* claude.status("idle")
       expect(yield* Effect.promise(() => mirror.follows(chat))).toEqual({ busy: false })
-      expect(yield* Effect.promise(() => mirror.working())).toEqual(new Set())
+      expect(yield* Effect.promise(() => mirror.working())).toEqual(new Map())
+      expect(yield* unread).toBe(1)
+      yield* Effect.promise(() => mirror.follows(chat))
+      expect(yield* unread).toBe(1)
       const done = yield* messages(chat)
       expect(shape(done)).toEqual(["user", "assistant", "idle", "user", "assistant", "assistant", "idle"])
       // Ответ с вызовом — та же строка, теперь с результатом.
@@ -178,6 +193,16 @@ describe("чат идёт за диалогом Claude Code (#1198)", () => {
       const messages = yield* sessions.messages({ sessionID: SessionSchema.ID.make(chat), order: "asc" })
       expect(messages.at(-1)).toMatchObject({ type: "user", text: "Go on" })
       expect(shape(messages)).toEqual(["user", "assistant", "idle", "agent-switched", "user"])
+
+      // Встал на вопросе и пошёл дальше после ответа (#1232): в файл диалога при этом ничего не пишется.
+      for (const state of ["waiting", "busy"] as const) {
+        yield* claude.status(state)
+        const now = state === "waiting" ? true : undefined
+        yield* Effect.promise(async () => {
+          for (let i = 0; i < 200 && told.at(-1)?.waiting !== now; i++) await Bun.sleep(25)
+        })
+        expect(told.at(-1)).toEqual({ sessionID: chat, busy: true, ...(now ? { waiting: now } : {}) })
+      }
 
       // Claude Code закончил, не написав больше ничего (ход остановили): статус один доходит тоже.
       yield* claude.status("idle")

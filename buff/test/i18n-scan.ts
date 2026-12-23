@@ -15,16 +15,6 @@ const INTENDED: { path: string; line: RegExp; reason: string }[] = [
     reason: "старые названия вкладок из сохранённых данных апстрима — их узнают, а не показывают",
   },
   {
-    path: "packages/core/src/buff/login.ts",
-    line: /UNKNOWN_PATH = "нет такого адреса"/,
-    reason: "так отвечает шлюз разработчика — по этому ответу узнаётся ошибка в адресе",
-  },
-  {
-    path: "packages/core/src/buff/login.ts",
-    line: /^\s*"Организации на buff\.systems больше не обслуживаются/,
-    reason: "так бэкенд завершает вход компании на buff.systems (#1015) — по ответу узнаётся, что вход не вернуть",
-  },
-  {
     path: "packages/core/src/buff/account.ts",
     line: /const REVOKED = new Set\(\["Устройство отозвано/,
     reason: "так сайт аккаунта отвечает об отозванном устройстве — по ответу узнаётся, что вход надо повторить",
@@ -53,6 +43,11 @@ const INTENDED: { path: string; line: RegExp; reason: string }[] = [
     path: "packages/core/src/buff/harness-import/scan.ts",
     line: /\.replace\(\/\\s\*г\\\.\$\/, ""\)/,
     reason: "срезает «г.», которое русский формат даты ставит после года, — по нему узнаётся хвост, а не показывается",
+  },
+  {
+    path: "packages/tui/src/component/dialog-chat-icon.tsx",
+    line: /replaceAll\("ё", "е"\)/,
+    reason: "поиск иконки не различает «ё» и «е» — буквы сравниваются, а не показываются",
   },
 ]
 

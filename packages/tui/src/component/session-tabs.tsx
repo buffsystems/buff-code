@@ -23,6 +23,9 @@ import { Portal, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { useConfig } from "../config"
 import { useSessionTabs } from "../context/session-tabs"
 import { useData } from "../context/data"
+import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
+import { ChatIconSpan, iconWidth } from "../feature-plugins/buff/chat-icon"
+import { useSessionMarks } from "../feature-plugins/buff/session-marks"
 import { useTheme } from "../context/theme"
 import {
   adaptiveSessionTabLayout,
@@ -513,6 +516,17 @@ export function SessionTabs(
   )
 }
 
+/** The chat's own icon (#1241) between the tab's number and its name. */
+function TabIcon(props: { icon?: BuffSessionMarks.Icon }) {
+  return (
+    <Show when={iconWidth(props.icon) > 0}>
+      <text flexShrink={0} selectable={false}>
+        <ChatIconSpan icon={props.icon} />
+      </text>
+    </Show>
+  )
+}
+
 function VerticalSessionTabs(props: {
   controller?: SessionTabsController
   animations?: boolean
@@ -523,6 +537,7 @@ function VerticalSessionTabs(props: {
 }) {
   const tabs: SessionTabsController = props.controller ?? useSessionTabs()
   const data = props.controller ? undefined : useData()
+  const marks = props.controller ? undefined : useSessionMarks()
   const dimensions = useTerminalDimensions()
   const renderer = useRenderer()
   const theme = useTheme()
@@ -576,9 +591,7 @@ function VerticalSessionTabs(props: {
     return moveSessionTab(tabs.tabs(), pending.sessionID, pending.index)
   })
   const items = ordered
-  const highlightColor = createMemo(() =>
-    tint(background(), actionHovered(), actionHovered().a),
-  )
+  const highlightColor = createMemo(() => tint(background(), actionHovered(), actionHovered().a))
   const highlighted = (sessionID: string | undefined) =>
     sessionID !== undefined && (activeID() === sessionID || hovered() === sessionID || dragging() === sessionID)
   const addHighlighted = () => newTab() || addHovered()
@@ -720,7 +733,8 @@ function VerticalSessionTabs(props: {
               const session = createMemo(() => data?.session.get(tab.sessionID))
               const numberWidth = () => Math.max(2, String(items().length).length)
               const prefixWidth = () => numberWidth() + 1
-              const restingTitleWidth = () => Math.max(1, width() - prefixWidth() - 1)
+              const icon = () => marks?.icon(tab.sessionID)
+              const restingTitleWidth = () => Math.max(1, width() - prefixWidth() - 1 - iconWidth(icon()))
               const hoveredTitleWidth = () => Math.max(1, restingTitleWidth() - 1)
               const titleWidth = () => (hovered() === tab.sessionID ? hoveredTitleWidth() : restingTitleWidth())
               const title = () =>
@@ -831,9 +845,7 @@ function VerticalSessionTabs(props: {
               const separatorUpperColor = createMemo(() =>
                 tint(background(), previousGlowHue(), 0.1 * previousGlowLevel()),
               )
-              const separatorLowerColor = createMemo(() =>
-                tint(background(), glowHue(), 0.12 * glowLevel()),
-              )
+              const separatorLowerColor = createMemo(() => tint(background(), glowHue(), 0.12 * glowLevel()))
               const titleColor = (index: number, separator: boolean) => {
                 const level = titleGlow.value().level
                 const color =
@@ -898,9 +910,7 @@ function VerticalSessionTabs(props: {
                         edge="top"
                         width={width()}
                         color={pulseBackground()}
-                        background={
-                          highlighted(items()[index() - 1]?.sessionID) ? highlightColor() : background()
-                        }
+                        background={highlighted(items()[index() - 1]?.sessionID) ? highlightColor() : background()}
                       />
                       <SessionTabHalfRow
                         top={1}
@@ -1029,6 +1039,7 @@ function VerticalSessionTabs(props: {
                           unreadMarker={props.unreadMarker}
                           attributes={selected() ? TextAttributes.BOLD : undefined}
                         />
+                        <TabIcon icon={icon()} />
                         <title_shimmer
                           width={titleWidth()}
                           height={1}
@@ -1267,6 +1278,7 @@ function HorizontalSessionTabs(props: {
 }) {
   const tabs = props.controller ?? useSessionTabs()
   const data = props.controller ? undefined : useData()
+  const marks = props.controller ? undefined : useSessionMarks()
   const dimensions = useTerminalDimensions()
   const theme = useTheme()
   const config = useConfig().data
@@ -1555,12 +1567,12 @@ function HorizontalSessionTabs(props: {
           const glowColor = createMemo(() => tint(background(), feedbackColor() ?? unreadColor(), glowLevel()))
           const glows = () =>
             Boolean(status().attention || (!selected() && !status().busy && status().unread !== undefined))
-          const title = () =>
-            sessionLabel(data?.session.get(tab.sessionID)?.title ?? tab.title) ?? t("Untitled chat")
+          const title = () => sessionLabel(data?.session.get(tab.sessionID)?.title ?? tab.title) ?? t("Untitled chat")
           const tabNumber = createMemo(() => items().findIndex((item) => item.sessionID === tab.sessionID) + 1)
           const numberWidth = () => Math.max(2, String(items().length).length)
           // Hovering reveals the close mark, so the title's right bound shifts left of it.
-          const restingTitleWidth = () => Math.max(1, width() - 1 - numberWidth())
+          const icon = () => marks?.icon(tab.sessionID)
+          const restingTitleWidth = () => Math.max(1, width() - 1 - numberWidth() - iconWidth(icon()))
           const hoveredTitleWidth = () => Math.max(1, restingTitleWidth() - 2)
           const availableTitleWidth = () => (hovered() === tab.sessionID ? hoveredTitleWidth() : restingTitleWidth())
           const scrolling = () => marquee.active() === tab.sessionID
@@ -1590,7 +1602,9 @@ function HorizontalSessionTabs(props: {
           // spatial falloff as the glow itself; characters beyond the tail stay neutral.
           const characterColor = (index: number, separator: boolean) => {
             const base = foreground()
-            const color = glows() ? glowTextColor(base, glowColor(), 1 + numberWidth() + index, width()) : base
+            const color = glows()
+              ? glowTextColor(base, glowColor(), 1 + numberWidth() + iconWidth(icon()) + index, width())
+              : base
             const faded = titleFades()
               ? fadeTitleColor(
                   color,
@@ -1683,6 +1697,7 @@ function HorizontalSessionTabs(props: {
                   unreadMarker={props.unreadMarker}
                   attributes={bold()}
                 />
+                <TabIcon icon={icon()} />
                 <title_shimmer
                   width={availableTitleWidth()}
                   height={1}

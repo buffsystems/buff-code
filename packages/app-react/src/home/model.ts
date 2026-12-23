@@ -12,6 +12,7 @@ import { pathKey } from "@opencode/app/react-reuse/path-key"
 import type { Project, SessionInfo } from "@opencode/client/promise"
 import { getFilename } from "@opencode/util/path"
 import type { LocalProject } from "../core/server-state"
+import { lastMoment } from "../shell/sessions/rows"
 
 export type HomeProject = LocalProject & {
   id?: string
@@ -86,6 +87,8 @@ export function homeRecords(input: {
   projectID?: string
   /** Sessions Home does not show: archived or side conversations (Buff marks), or just deleted. */
   hidden?: ReadonlySet<string>
+  /** The chats the AI answers in now (#1231): their last message is the one being written. */
+  working?: ReadonlySet<string>
   now: number
   /** Search reads every retained record; the list shows the first HOME_SESSION_LIMIT. */
   limit?: number
@@ -101,7 +104,7 @@ export function homeRecords(input: {
       )
     : sessions
   return [...new Map(visible.map((session) => [session.id, session] as const)).values()]
-    .sort(compareSessionTime)
+    .sort(compareSessionTime(input.working ?? new Set(), input.now))
     .slice(0, input.limit ?? HOME_SESSION_LIMIT)
     .map((session): HomeSessionRecord => {
       const project = homeProjectForSession(session, input.projects) ?? {
@@ -116,8 +119,8 @@ export function homeRecords(input: {
 export const displayName = (project: { name?: string; worktree: string }) =>
   project.name || getFilename(project.worktree) || project.worktree
 
-function compareSessionTime(a: SessionInfo, b: SessionInfo) {
-  const updated = (b.time.updated ?? b.time.created) - (a.time.updated ?? a.time.created)
+const compareSessionTime = (working: ReadonlySet<string>, now: number) => (a: SessionInfo, b: SessionInfo) => {
+  const updated = lastMoment(b, working, now) - lastMoment(a, working, now)
   if (updated !== 0) return updated
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
@@ -136,13 +139,13 @@ export function homeProjectForSession(session: SessionInfo, projects: readonly H
 
 export function groupSessions(
   records: HomeSessionRecord[],
+  working: ReadonlySet<string>,
   now: Date,
   titles: { today: string; yesterday: string; older: string; recent: string },
 ): HomeSessionGroup[] {
   const today = localDay(now)
   const yesterday = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
-  const day = (record: HomeSessionRecord) =>
-    localDay(new Date(record.session.time.updated ?? record.session.time.created))
+  const day = (record: HomeSessionRecord) => localDay(new Date(lastMoment(record.session, working, now.getTime())))
   const todaySessions = records.filter((record) => day(record) === today)
   const yesterdaySessions = records.filter((record) => day(record) === yesterday)
   const olderSessions = records.filter((record) => day(record) !== today && day(record) !== yesterday)

@@ -63,13 +63,13 @@ describe("connectIntegration (#401)", () => {
   test.each([
     { id: "openai", method: "browser", form: undefined, answer: undefined },
     {
-      // A preset address (BUFF_CONNECTOR_URL) is a hidden field with a default: nothing is asked.
-      id: "buff",
+      // A hidden field with a default: nothing is asked.
+      id: "company",
       method: "device",
       form: [
-        { type: "string", key: "connector", hidden: true, format: "uri", default: "https://connector.company.local:8767" },
+        { type: "string", key: "server", hidden: true, format: "uri", default: "https://company.local:8767" },
       ] satisfies FormFields,
-      answer: { connector: "https://connector.company.local:8767" },
+      answer: { server: "https://company.local:8767" },
     },
   ])("completes $id/$method OAuth", async (input) => {
     const bodies: unknown[] = []
@@ -115,36 +115,36 @@ describe("connectIntegration (#401)", () => {
         return Response.json(
           located([
             {
-              id: "buff",
-              name: "Buff",
+              id: "company",
+              name: "Company",
               methods: [
                 {
                   id: "device",
                   type: "oauth",
-                  label: "Вход через коннектор компании",
-                  form: [{ type: "string", key: "connector", hidden: true, default: "http://127.0.0.1:1" }],
+                  label: "Company login",
+                  form: [{ type: "string", key: "server", hidden: true, default: "http://127.0.0.1:1" }],
                 },
               ],
               connections: [],
             },
           ]),
         )
-      if (url.pathname === "/api/integration/buff/connect/oauth" && request.method === "POST")
+      if (url.pathname === "/api/integration/company/connect/oauth" && request.method === "POST")
         return Response.json(
-          { _tag: "InvalidRequestError", kind: "integration_authorization", message: "Коннектор не отвечает." },
+          { _tag: "InvalidRequestError", kind: "integration_authorization", message: "Сервер не отвечает." },
           { status: 400 },
         )
       return new Response("Not found", { status: 404 })
     })
-    const exit = await connect(s.server.url.origin, "buff")
+    const exit = await connect(s.server.url.origin, "company")
     expect(exit._tag).toBe("Failure")
-    expect(exit._tag === "Failure" && String(Cause.squash(exit.cause))).toContain("Коннектор не отвечает.")
+    expect(exit._tag === "Failure" && String(Cause.squash(exit.cause))).toContain("Сервер не отвечает.")
   })
 
   test("asking again makes sense only when the person typed the answer", () => {
-    expect(asksPerson([{ type: "string", key: "connector", required: true }])).toBe(true)
-    // Предустановленный адрес (BUFF_CONNECTOR_URL) спрашивать бессмысленно: ответ будет тем же.
-    expect(asksPerson([{ type: "string", key: "connector", hidden: true, default: "https://c.local" }])).toBe(false)
+    expect(asksPerson([{ type: "string", key: "server", required: true }])).toBe(true)
+    // Предустановленный адрес спрашивать бессмысленно: ответ будет тем же.
+    expect(asksPerson([{ type: "string", key: "server", hidden: true, default: "https://c.local" }])).toBe(false)
     expect(asksPerson(undefined)).toBe(false)
   })
 

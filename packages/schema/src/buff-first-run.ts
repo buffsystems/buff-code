@@ -11,75 +11,52 @@ import type { BuffPermissionMode } from "./buff-permission-mode.js"
 // --- нет модели ------------------------------------------------------------------------------
 
 export interface Readiness {
-  readonly signedIn: boolean
-  readonly context: boolean
-  readonly models: boolean
-  /** Есть модель своего провайдера (#562): с ней можно работать и без Buff. */
+  /** Есть модель, на которой можно работать: своего провайдера (#562) или подписки аккаунта (#966). */
   readonly own: boolean
-  /** Выполнен вход личным аккаунтом Buff (#966): его модели — уровни подписки, они считаются своими. */
-  readonly account?: boolean
+  /** Выполнен вход аккаунтом Buff (#966). */
+  readonly account: boolean
 }
 
-export interface NoModel {
-  readonly text: string
-  /** Что исправляет: войти в Buff (или подключить свой провайдер) либо выбрать организацию и проект. */
-  readonly action: "sign-in" | "choose-context" | "connect"
-}
-
-/** Почему модели нет и что с этим сделать; модели есть — ничего. */
-export function noModel(state: Readiness): NoModel | undefined {
+/**
+ * Чего не хватает, чтобы начать: `sign-in` — ни входа, ни провайдера: тихое предложение войти (#1238),
+ * `connect` — вход есть, а действующей подписки нет. Модели есть — ничего.
+ */
+export function missing(state: Readiness): "sign-in" | "connect" | undefined {
   if (state.own) return undefined
-  if (state.account && !state.signedIn)
-    return {
-      text: "No model — your Buff account has no active subscription. Get one on the site or connect another provider.",
-      action: "connect",
-    }
-  if (!state.signedIn) return { text: "No model — sign in to Buff or connect your own provider.", action: "sign-in" }
-  if (!state.context) return { text: "No model — choose a Buff organization and project.", action: "choose-context" }
-  if (!state.models)
-    return {
-      text: "The organization's models did not load — check the connection to your company's connector or choose the context again.",
-      action: "choose-context",
-    }
-  return undefined
+  return state.account ? "connect" : "sign-in"
 }
 
-/** То же для строки состояния консоли — коротко, с командой. */
-export const SIGNED_OUT_SHORT = "no model — sign in to Buff or connect a provider · /connect"
-
-/** Вход в Buff не выполнен, но работа идёт на своём провайдере (#562): не предупреждение. */
-export const SIGNED_OUT_OWN = "Buff: not signed in · /connect"
+export const NO_SUBSCRIPTION =
+  "No model — your Buff account has no active subscription. Get one on the site or connect another provider."
 
 /** Работа идёт на подписке личного аккаунта Buff (#966): строка состояния называет его. */
 export const ACCOUNT_SHORT = "Buff account"
 
-// --- как войти -------------------------------------------------------------------------------
-
-/** Интеграции входа: личный аккаунт (#966) и коннектор компании (#366). */
+/** Интеграция входа аккаунтом Buff (#966). */
 export const ACCOUNT = "buff-account"
-export const COMPANY = "buff"
 
-export interface Way {
-  readonly value: "account" | "company" | "other"
-  /** Интеграция, в которую ведёт способ; у «другого провайдера» — весь список. */
-  readonly integration?: string
-  readonly title: string
-  readonly note: string
+/**
+ * Тихое предложение войти в консоли (#1238): строка над полем ввода. Сама ничего не открывает; закрыли —
+ * больше не показывается. В окне то же говорит карточка `SignInOffer` из `@buff/ui` — теми же словами.
+ */
+export const OFFER = {
+  text: "Sign in to Buff — models come with your code.buff.systems subscription",
+  close: "Hide the offer to sign in",
+} as const
+
+/** Ход просят, а модели нет: что сделать — для ответа на отправку и для разовой команды. */
+export const NO_MODEL = "No model — sign in to Buff or connect your own provider."
+
+/** Модель, с которой можно работать: не бесплатный уровень OpenCode — тот виден и без всякого входа,
+ *  и считай его своим, вход не предлагался бы никогда (#562). */
+export function ownModel(model: {
+  readonly providerID: string
+  readonly cost: readonly { readonly input: number }[]
+}): boolean {
+  return model.providerID !== "opencode" || model.cost.some((cost) => cost.input > 0)
 }
 
-/** Первый вход спрашивает, как человек входит: своим аккаунтом, через компанию или со своим провайдером. */
-export const SIGN_IN_QUESTION = "How do you sign in?"
-export const WAYS: readonly Way[] = [
-  { value: "account", integration: ACCOUNT, title: "Buff account", note: "Your subscription — sign in on buff.systems" },
-  { value: "company", integration: COMPANY, title: "Company connector", note: "Your organization's models" },
-  { value: "other", title: "Another provider", note: "Your own key or your own server" },
-]
-
 // --- вход ------------------------------------------------------------------------------------
-
-/** Где взять адрес коннектора — под полем адреса в окне входа. */
-export const CONNECTOR_HINT =
-  "Your organization's administrator gives you the address; it is also on the «Connectors» page of the Buff cabinet."
 
 /** Сколько ещё действует код входа, «м:сс»; истёк — ничего. */
 export function codeLeft(expires: number, now: number): string | undefined {

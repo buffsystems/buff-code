@@ -41,6 +41,48 @@ describe("changing the marks", () => {
   })
 })
 
+// #1241: свой значок чата — эмодзи, цветной значок или никакого.
+describe("a chat's own icon", () => {
+  const fire: Marks.Icon = { type: "emoji", emoji: "🔥" }
+  const bug: Marks.Icon = { type: "lucide", name: "Bug", color: "red" }
+
+  test("set, replaced, taken off and brought back to the stock one", () => {
+    const set = Marks.apply(Marks.EMPTY, { type: "icon", sessionID: "a", icon: fire })
+    expect(set.icons).toEqual({ a: fire })
+    expect(Marks.apply(set, { type: "icon", sessionID: "a", icon: bug }).icons).toEqual({ a: bug })
+    expect(Marks.apply(set, { type: "icon", sessionID: "a", icon: { type: "none" } }).icons).toEqual({
+      a: { type: "none" },
+    })
+    expect(Marks.apply(set, { type: "icon", sessionID: "a" }).icons).toEqual({})
+  })
+
+  test("one emoji and a real icon name only", () => {
+    const problem = (icon: Marks.Icon) => Marks.problem({ type: "icon", sessionID: "a", icon }, Marks.EMPTY)
+    for (const emoji of ["🔥", "❤️", "👩‍💻", "👍🏽", "🇷🇺", "1️⃣"]) expect(problem({ type: "emoji", emoji })).toBeUndefined()
+    for (const emoji of ["", "a", "1", "🔥🔥", "🔥 x"]) expect(problem({ type: "emoji", emoji })).toBe("Choose one emoji.")
+    expect(problem(bug)).toBeUndefined()
+    expect(problem({ type: "lucide", name: "../x", color: "red" })).toBe("No such icon.")
+    expect(problem({ type: "none" })).toBeUndefined()
+  })
+
+  test("a row's marks: its place among the pinned and its icon", () => {
+    const state: Marks.State = { ...Marks.EMPTY, pinned: ["b", "a"], icons: { a: fire, c: bug } }
+    expect(Marks.markOf(state, "a")).toEqual({ pinned: true, pinOrder: 1, icon: fire })
+    expect(Marks.markOf(state, "c")).toEqual({ icon: bug })
+    expect(Marks.markOf(state, "x")).toEqual({})
+    expect(Marks.markOf(undefined, "a")).toEqual({})
+  })
+
+  test("unpinning tells of those below too; an archived chat leaves the pins", () => {
+    const state: Marks.State = { ...Marks.EMPTY, pinned: ["a", "b", "c"] }
+    const changed = (change: Marks.Change) => Marks.remarked(state, Marks.apply(state, change))
+    expect(changed({ type: "pin", sessionID: "b", on: false })).toEqual(["b", "c"])
+    expect(changed({ type: "archive", sessionID: "c", on: true })).toEqual(["c"])
+    expect(changed({ type: "icon", sessionID: "z", icon: fire })).toEqual(["z"])
+    expect(changed({ type: "pin", sessionID: "a", on: true })).toEqual([])
+  })
+})
+
 describe("the list", () => {
   const sessions = [
     session("today", now - 1000),
@@ -59,7 +101,7 @@ describe("the list", () => {
   const shape = (sections: Marks.Section<{ id: string }>[]) =>
     sections.map((section) => [section.title, section.items.map((item) => item.id)])
 
-  test("setup sessions have their own section first, kept out of pins, groups and time (#765)", () => {
+  test("setup sessions have their own section, kept out of pins, groups and time (#765)", () => {
     const withSetup = [
       ...sessions,
       { ...session("setup-new", now - 500), setup: true },
@@ -71,21 +113,22 @@ describe("the list", () => {
       membership: { grouped: "g1", "setup-old": "g1" },
     }
     expect(shape(Marks.sections(withSetup, both, now))).toEqual([
-      ["Self-setup", ["setup-new", "setup-old"]],
       ["Pinned", ["pinned"]],
+      ["Self-setup", ["setup-new", "setup-old"]],
       ["Выпуск", ["grouped"]],
       ["Today", ["today"]],
       ["Yesterday", ["yesterday"]],
       ["Earlier", ["old"]],
     ])
     // Пустой раздел виден — это вход в режим; при поиске без совпадений он пропадает.
-    expect(shape(Marks.sections(sessions, marks, now))[0]).toEqual(["Self-setup", []])
+    expect(shape(Marks.sections(sessions, marks, now))[1]).toEqual(["Self-setup", []])
     expect(shape(Marks.sections(withSetup, marks, now, "setup-old"))).toEqual([["Self-setup", ["setup-old"]]])
   })
 
   test("pinned first, then groups, then by time; archived are out", () => {
-    expect(shape(Marks.sections(sessions, marks, now)).slice(1)).toEqual([
+    expect(shape(Marks.sections(sessions, marks, now))).toEqual([
       ["Pinned", ["pinned"]],
+      ["Self-setup", []],
       ["Выпуск", ["grouped"]],
       ["Today", ["today"]],
       ["Yesterday", ["yesterday"]],
@@ -95,30 +138,31 @@ describe("the list", () => {
 
   // #1031: «Недавние» окна как в Claude Code — один плоский список, свежее изменение выше; работающие
   // и ждущие остаются на своём месте по времени (их видно по значку), без проектов и дней.
-  test("recents: setup, pinned, groups, then the rest flat, newest first — the running are not lifted", () => {
+  test("recents: pinned, setup, groups, then the rest flat, newest first — the running are not lifted", () => {
     const sections = Marks.sections(sessions, marks, now, "", true)
     expect(shape(sections)).toEqual([
-      ["Self-setup", []],
       ["Pinned", ["pinned"]],
+      ["Self-setup", []],
       ["Выпуск", ["grouped"]],
       ["Recent", ["today", "yesterday", "old"]],
     ])
-    expect(sections.map((section) => section.kind)).toEqual(["setup", "pinned", "group", "recent"])
+    expect(sections.map((section) => section.kind)).toEqual(["pinned", "setup", "group", "recent"])
   })
 
   test("recents: nothing left — no Recent section", () => {
     const only = sessions.filter((item) => item.id === "pinned" || item.id === "grouped")
     expect(shape(Marks.sections(only, marks, now, "", true)).map(([title]) => title)).toEqual([
-      "Self-setup",
       "Pinned",
+      "Self-setup",
       "Выпуск",
     ])
   })
 
   test("a pinned session of a group shows among the pinned only", () => {
     const both = { ...marks, pinned: ["pinned", "grouped"] }
-    expect(shape(Marks.sections(sessions, both, now)).slice(1, 3)).toEqual([
+    expect(shape(Marks.sections(sessions, both, now)).slice(0, 3)).toEqual([
       ["Pinned", ["pinned", "grouped"]],
+      ["Self-setup", []],
       ["Выпуск", []],
     ])
   })
@@ -179,6 +223,8 @@ test("every label and message has a Russian translation", () => {
   const problems = [
     Marks.problem({ type: "group.save", group: { id: "g", name: " ", color: "blue" } }, Marks.EMPTY)!,
     Marks.problem({ type: "group.assign", sessionID: "a", groupID: "missing" }, Marks.EMPTY)!,
+    Marks.problem({ type: "icon", sessionID: "a", icon: { type: "emoji", emoji: "a" } }, Marks.EMPTY)!,
+    Marks.problem({ type: "icon", sessionID: "a", icon: { type: "lucide", name: "-", color: "red" } }, Marks.EMPTY)!,
   ]
   for (const text of [...labels, ...titles, ...problems]) expect(BuffI18n.t("ru", text)).not.toBe(text)
 })

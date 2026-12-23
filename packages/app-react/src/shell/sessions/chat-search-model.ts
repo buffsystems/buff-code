@@ -4,6 +4,7 @@
 import type { SearchChat, SearchHit, SearchProject } from "@buff/ui/react"
 import { pathKey } from "@opencode/app/react-reuse/path-key"
 import type { BuffSearch } from "@opencode/schema/buff-search"
+import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { displayName, type HomeProject } from "../../home/model"
 import type { Row } from "./rows"
 
@@ -25,8 +26,13 @@ export function searchProjects(projects: readonly HomeProject[]): SearchProject[
 }
 
 /** Every chat of the machine with its project's name; a chat outside projects names none. */
-export function searchChats(rows: readonly Row[], projects: readonly HomeProject[]): SearchChat[] {
+export function searchChats(
+  rows: readonly Row[],
+  projects: readonly HomeProject[],
+  icons: BuffSessionMarks.State["icons"] = {},
+): SearchChat[] {
   return rows.map((row) => {
+    const icon = icons[row.id]
     const project =
       projects.find((item) => item.id !== undefined && item.id === row.session.projectID) ??
       projectOf(row.session.location.directory, projects)
@@ -36,6 +42,7 @@ export function searchChats(rows: readonly Row[], projects: readonly HomeProject
       updated: row.updated,
       projectId: project?.worktree ?? null,
       ...(project ? { project: displayName(project) } : {}),
+      ...(icon ? { icon } : {}),
     }
   })
 }

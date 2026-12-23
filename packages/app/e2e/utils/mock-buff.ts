@@ -1,34 +1,17 @@
 // The Buff Code window also reads the Buff server's own RPCs (/api/rpc/buff.*) on every screen.
 // The mock answers them like a freshly signed-in install: no marks, skills, hooks or MCP servers,
-// a clean git checkout, the organization "e2e" chosen as context and a funded balance — so the
-// specs see the window as a Buff user does, without failed requests or the first-run context
-// dialog. A method the table does not know fails the way the real server answers one it has no
-// handler for.
+// a clean git checkout — so the specs see the window as a Buff user does, without failed requests.
+// A method the table does not know fails the way the real server answers one it has no handler for.
 
-/** The Buff sign-in, as the integration list reports it: a stored credential for the "buff" provider. */
+/** The Buff sign-in, as the integration list reports it: a stored credential for the Buff account. */
 export const buffIntegration = {
-  id: "buff",
+  id: "buff-account",
   name: "Buff",
   methods: [],
   connections: [{ type: "credential", label: "e2e@buff.test" }],
 }
 
 const marks = { pinned: [], archived: [], groups: [], membership: {} }
-
-const context = { org: "e2e", project: null, spaces: [] }
-
-const billing = {
-  org: context.org,
-  balanceRub: 1000,
-  daysLeft: null,
-  low: false,
-  exhausted: false,
-  tariff: null,
-  priceInputRubPerM: null,
-  priceOutputRubPerM: null,
-  mine: { windowDays: 30, totalRub: 0, days: [] },
-  cabinetUrl: "",
-}
 
 // The phone (#640): the service runs and one phone is paired. An offer waits for a phone (a spec
 // routes `buff.mobile/view` itself to have one claim it); a confirmed one is paired.
@@ -60,11 +43,6 @@ const outputs: Record<string, (input: unknown) => unknown> = {
   "buff.git/branches": () => ["main"],
   "buff.git/log": () => [],
   "buff.goal/get": () => ({}),
-  "buff.context/get": () => context,
-  "buff.context/set": () => context,
-  "buff.context/lastDirectory": () => null,
-  "buff.context/options": () => ({ orgs: [context.org], projects: [], spaces: [] }),
-  "buff.billing/get": () => billing,
   "buff.side/list": () => ({ sides: [] }),
   "buff.automation/list": () => ({ automations: [] }),
   "buff.workflow/list": () => ({ saved: [], invalid: [] }),
@@ -76,7 +54,6 @@ const outputs: Record<string, (input: unknown) => unknown> = {
     problem: null,
     phones: 1,
     running: true,
-    home: null,
   }),
   "buff.mobile/phones": () => [phone],
   "buff.mobile/offer": (input) => offer((input as { kind: "qr" | "code" }).kind),

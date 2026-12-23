@@ -41,7 +41,6 @@ test("an embedded host keeps the phone agent off and the gateway untouched", asy
     expect(await mobile.status()).toMatchObject({ running: false, connected: false, phones: 0 })
     expect(mobile.offers()).toEqual([])
     expect(() => mobile.offer("qr")).toThrow()
-    mobile.signIn(async () => undefined)()
     await Bun.sleep(50)
   } finally {
     await host.close()

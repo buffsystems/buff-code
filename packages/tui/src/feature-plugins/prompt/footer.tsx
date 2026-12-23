@@ -3,7 +3,6 @@ import { createMemo, createSignal, Match, Show, Switch } from "solid-js"
 import { contextUsage, formatContextUsage } from "../../util/session"
 import { useTerminalDimensions } from "@opentui/solid"
 import { stringWidth } from "../../util/string-width"
-import { buffSessionCost } from "../buff/billing"
 import { countWithTime, useNow } from "../buff/background"
 import { n, t } from "../buff/locale"
 
@@ -53,8 +52,7 @@ export function PromptFooter(props: {
     const cost = props.context.data.session.cost(props.sessionID)
     return [
       usage ? formatContextUsage(usage.tokens, usage.percent) : undefined,
-      // Buff (#455): у сессии на модели Buff — оценка в рублях по ценам тарифа.
-      buffSessionCost(props.context, props.sessionID) ?? (cost > 0 ? money.format(cost) : undefined),
+      cost > 0 ? money.format(cost) : undefined,
     ].filter((item): item is string => Boolean(item))
   })
   const live = createMemo(() => Boolean(subagents() || shells()))

@@ -28,13 +28,11 @@ import { createSessionComposerController, type SessionComposerController } from 
 import { SessionQueuePanel } from "./queue-panel"
 import { resolveSessionComposerSelection } from "./selection"
 import { createSessionRequestModel } from "../requests/model"
-import { BuffBalanceChip, BuffFundsStrip } from "@/buff/billing"
 import { BuffUsageChip } from "@/buff/subscription"
 import { BuffInviteChip } from "@/buff/invites"
 import { BuffNoModelStrip } from "@/buff/no-model"
 import { BuffSnapshotGitStrip } from "@/buff/snapshot-git"
 import { BackgroundWorkSummary, type BackgroundTask } from "@/session/summary/background"
-import { BuffContextChip } from "@/buff/context-chip"
 import { BuffGitChip } from "@/buff/git-dialog"
 import { BuffTrustStrip } from "@/buff/trust-strip"
 import { BuffTodoBar } from "@/buff/todo-bar"
@@ -311,18 +309,15 @@ export function ActiveSessionComposerRegion(props: {
             <BuffTodoBar items={props.todos} />
             <BuffTrustStrip />
             <BuffNoModelStrip />
-            <BuffFundsStrip />
             <BuffSnapshotGitStrip />
             <BuffRevertedStrip files={props.reverted?.files()} onRedo={() => props.reverted?.redo()} />
             <Composer model={props.model.composer} borderUnderlay />
             <div class="flex min-h-7 flex-wrap justify-start">
-              <BuffContextChip />
               <BuffGitChip />
               <span class="buff-bg-chip">
                 <BackgroundWorkSummary tasks={props.backgroundTasks ?? []} mobile />
               </span>
               <span class="ms-auto">
-                <BuffBalanceChip />
                 <BuffUsageChip />
                 <BuffInviteChip />
               </span>

@@ -4,8 +4,9 @@
 // папку дома. Удаляет папки только облачная машина — там дом человека и есть его хранилище.
 import { mkdir, readdir, rm, stat } from "node:fs/promises"
 import path from "node:path"
+import { BuffFolder } from "@opencode/schema/buff-folder"
 import { BuffProjectSlug } from "@opencode/schema/buff-project-slug"
-import { data, isChatFolder, str, type Kit, type Ops, type ProjectRow } from "./api-kit.js"
+import { data, isChatFolder, projectName, str, type Kit, type Ops, type ProjectRow } from "./api-kit.js"
 import { projectsRoot } from "./api-machine.js"
 import { insideHome } from "./api-storage.js"
 import { phoneRefusal } from "./refusal.js"
@@ -17,7 +18,7 @@ interface SessionRow {
 
 const shown = (p: ProjectRow) => ({
   id: p.id,
-  name: p.name ?? p.canonical.split("/").pop() ?? p.canonical,
+  name: projectName(p),
   ...(p.icon?.color ? { color: p.icon.color } : {}),
   ...(p.description ? { description: p.description } : {}),
   directory: p.canonical,
@@ -108,7 +109,8 @@ export function projectOps(
         .filter((e) => e.isDirectory() && !e.name.startsWith("."))
         .map((e) => e.name)
         .toSorted((a, b) => a.localeCompare(b))
-      return { path: path.relative(kit.machine.home, whole), folders }
+      // #1235: телефон ходит по пути через `/` — и на Windows.
+      return { path: BuffFolder.slashed(kit.machine.home, path.relative(kit.machine.home, whole)), folders }
     },
     // Существующая папка дома — проектом (#999); уже проект — он и есть, ничего не меняется.
     "project.open": async (args) => {

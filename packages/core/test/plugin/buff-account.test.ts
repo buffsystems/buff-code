@@ -15,7 +15,7 @@ import { Rpc } from "@opencode/core/rpc"
 import { BuffAccount } from "@opencode/core/buff/account"
 import type { BuffAccountLink } from "@opencode/core/buff/account/link"
 import { BuffLocale } from "@opencode/core/buff/locale"
-import { BuffLogin } from "@opencode/core/buff/login"
+import { BuffDeviceKey } from "@opencode/core/buff/device-key"
 import { BuffProviderFetch } from "@opencode/core/buff/provider-fetch"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayerWithMcp as PluginTestLayer } from "./fixture"
@@ -200,7 +200,7 @@ describe("BuffAccount (#966)", () => {
           })
           // Ключ устройства — в хранилище плагина, не в учётных данных; это тот ключ, что видела страница.
           expect(JSON.stringify(saved)).not.toContain("deviceKey")
-          const kept = (yield* host.storage.get(BuffLogin.deviceSlot("dev_1"))) as { deviceKey: string }
+          const kept = (yield* host.storage.get(BuffDeviceKey.deviceSlot("dev_1"))) as { deviceKey: string }
           const pub = createPublicKey(
             createPrivateKey({ key: Buffer.from(kept.deviceKey, "base64url"), format: "der", type: "pkcs8" }),
           )
@@ -346,8 +346,8 @@ describe("BuffAccount (#966)", () => {
         made,
         Effect.gen(function* () {
           const host = yield* addPlugin()
-          const key = BuffLogin.newDeviceKey()
-          yield* host.storage.set(BuffLogin.deviceSlot("dev_7"), { deviceKey: key.deviceKey })
+          const key = BuffDeviceKey.newDeviceKey()
+          yield* host.storage.set(BuffDeviceKey.deviceSlot("dev_7"), { deviceKey: key.deviceKey })
           const credential = Credential.OAuth.make({
             type: "oauth",
             methodID: BuffAccount.codeMethodID,
@@ -409,7 +409,7 @@ describe("BuffAccount (#966)", () => {
         const credentials = yield* Credential.Service
         const rpc = (yield* Rpc.Service).client(BuffSubscription.Rpc)
         // Вход, сделанный до того, как сервер стал называть почту: подписан логином, срок токена вышел.
-        yield* host.storage.set(BuffLogin.deviceSlot("dev_8"), { deviceKey: BuffLogin.newDeviceKey().deviceKey })
+        yield* host.storage.set(BuffDeviceKey.deviceSlot("dev_8"), { deviceKey: BuffDeviceKey.newDeviceKey().deviceKey })
         yield* credentials.create({
           integrationID: BuffAccount.integrationID,
           label: "user-1a2b3c4d",
@@ -463,7 +463,7 @@ describe("BuffAccount (#966)", () => {
             expires: 0,
             metadata: { deviceID, host: HOST },
           })
-        yield* host.storage.set(BuffLogin.deviceSlot("dev_8"), { deviceKey: BuffLogin.newDeviceKey().deviceKey })
+        yield* host.storage.set(BuffDeviceKey.deviceSlot("dev_8"), { deviceKey: BuffDeviceKey.newDeviceKey().deviceKey })
         expect((yield* BuffAccount.refresh(host.storage, credential("dev_8")).pipe(Effect.flip)).message).toBe(
           "Устройство отозвано — войдите заново.",
         )
@@ -788,14 +788,14 @@ describe("BuffAccount (#966)", () => {
       Effect.gen(function* () {
         yield* signedIn("dev_10")
         const host = yield* addPlugin()
-        yield* host.storage.set(BuffLogin.deviceSlot("dev_10"), { deviceKey: BuffLogin.newDeviceKey().deviceKey })
+        yield* host.storage.set(BuffDeviceKey.deviceSlot("dev_10"), { deviceKey: BuffDeviceKey.newDeviceKey().deviceKey })
         const error = yield* (yield* Rpc.Service).client(BuffSubscription.Rpc).get().pipe(Effect.flip)
         expect(error).toMatchObject({ type: "signed_out" })
         expect(String((error as { message?: unknown }).message)).toBe(
           "Вход в аккаунт Buff на этом компьютере завершён: устройство отозвано на сайте или вход выполнен заново. Войдите ещё раз.",
         )
         expect(yield* (yield* Credential.Service).list(BuffAccount.integrationID)).toEqual([])
-        yield* eventually(host.storage.get(BuffLogin.deviceSlot("dev_10")), (kept) => kept === undefined)
+        yield* eventually(host.storage.get(BuffDeviceKey.deviceSlot("dev_10")), (kept) => kept === undefined)
         // Сервер уже отозвал устройство: сообщать ему о выходе незачем.
         yield* Effect.promise(() => Bun.sleep(20))
         expect(made.of("developer_signout")).toEqual([])
@@ -824,7 +824,7 @@ describe("BuffAccount (#966)", () => {
         Effect.gen(function* () {
           yield* signedIn("dev_11")
           const host = yield* addPlugin()
-          yield* host.storage.set(BuffLogin.deviceSlot("dev_11"), { deviceKey: BuffLogin.newDeviceKey().deviceKey })
+          yield* host.storage.set(BuffDeviceKey.deviceSlot("dev_11"), { deviceKey: BuffDeviceKey.newDeviceKey().deviceKey })
           const response = yield* Effect.promise((signal) =>
             BuffProviderFetch.get(BuffAccount.providerID)!(
               new Request("https://account.buff.invalid/v1/chat/completions", {
@@ -853,14 +853,14 @@ describe("BuffAccount (#966)", () => {
       Effect.gen(function* () {
         const created = yield* signedIn("dev_6", { access: "acc-out" })
         const host = yield* addPlugin()
-        yield* host.storage.set(BuffLogin.deviceSlot("dev_6"), { deviceKey: BuffLogin.newDeviceKey().deviceKey })
+        yield* host.storage.set(BuffDeviceKey.deviceSlot("dev_6"), { deviceKey: BuffDeviceKey.newDeviceKey().deviceKey })
         yield* (yield* Credential.Service).remove(created.id)
         yield* eventually(
           Effect.sync(() => made.of("developer_signout").length),
           (n) => n > 0,
         )
         expect(made.of("developer_signout")).toMatchObject([{ token: "acc-out" }])
-        yield* eventually(host.storage.get(BuffLogin.deviceSlot("dev_6")), (kept) => kept === undefined)
+        yield* eventually(host.storage.get(BuffDeviceKey.deviceSlot("dev_6")), (kept) => kept === undefined)
         // Уровни подписки ушли вместе со входом.
         yield* eventually((yield* Provider.Service).get(BuffAccount.providerID), (provider) => provider === undefined)
       }),

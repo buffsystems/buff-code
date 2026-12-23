@@ -37,11 +37,6 @@ export const extensions = {
   "A model ID is one word, as the provider names it.": "ID модели — одно слово, как его называет провайдер.",
   Draws: "Рисует",
   // #27: draw_image — a picture by the organisation's painter model.
-  "The picture was not drawn.": "Картинка не нарисована.",
-  "A Buff organisation draws: sign in and choose it.": "Рисует организация Buff: войдите и выберите её.",
-  "The connector did not answer: {cause}": "Коннектор не ответил: {cause}",
-  "The file name must be plain, without a path.": "Имя файла должно быть простым, без пути.",
-  "Picture saved: {file}": "Картинка сохранена: {file}",
   // #708: send_file — a file of the working folder handed to the person.
   "Only a file inside the working folder can be sent.": "Отдать можно только файл из рабочей папки.",
   "No such file: {file}": "Файла нет: {file}",
@@ -456,8 +451,8 @@ export const extensions = {
   Edit: "Изменить",
   Create: "Создать",
   Network: "Сеть",
-  "For the window, the service (company connector, models, MCP) and updates. Empty — the proxy from the system settings. Applies after a restart.":
-    "Для окна, службы (коннектор компании, модели, MCP) и обновлений. Пусто — прокси из настроек системы. Применяется после перезапуска.",
+  "For the window, the service (models, MCP) and updates. Empty — the proxy from the system settings. Applies after a restart.":
+    "Для окна, службы (модели, MCP) и обновлений. Пусто — прокси из настроек системы. Применяется после перезапуска.",
   "Proxy server": "Прокси-сервер",
   Login: "Логин",
   "if the proxy asks": "если прокси спрашивает",
@@ -610,11 +605,6 @@ export const extensions = {
   "# How to write the notes": "# Как писать заметки",
   "Collect the changes since the last release.": "Собери изменения с прошлого выпуска.",
   "Group them by section.": "Сгруппируй по разделам.",
-  "Company integrations and the administrator's MCP servers — through the connector":
-    "Интеграции компании и MCP-серверы администратора — через коннектор",
-  "The organization's knowledge base: rules, decisions, how things are done":
-    "База знаний организации: правила, решения, как принято делать",
-  "The project's repositories in the organization — read only": "Репозитории проекта в организации — только чтение",
   "The default agent. Executes tools based on configured permissions.":
     "Основной агент. Пользуется инструментами по заданным разрешениям.",
   "General-purpose agent for researching complex questions and executing multi-step tasks. Use this agent to execute multiple units of work in parallel.":
@@ -627,9 +617,7 @@ export const extensions = {
   "review changes [commit|branch|pr], defaults to uncommitted":
     "Ревью изменений [commit|branch|pr]; по умолчанию — незакоммиченных",
   "Request from «{server}»": "Запрос от «{server}»",
-  "Company integrations": "Подключения компании",
   "Knowledge base": "База знаний",
-  "Project repositories": "Репозитории проекта",
   "The answer was not sent.": "Ответ не отправлен.",
   "Not now": "Не сейчас",
   Send: "Отправить",

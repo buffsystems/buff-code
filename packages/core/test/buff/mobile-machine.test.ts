@@ -70,10 +70,13 @@ describe("machine.info", () => {
       cloud: true,
       home: { project: "home", directory: HOME },
       projectsRoot: `${HOME}/projects`,
+      improve: true,
+      chatMarks: true,
       limits: { uploadMaxBytes: 1000, memoryMaxChars: 500, mcpServersMax: 3, importMaxBytes: 1000 },
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       // #1218: a new chat goes by the client's name, so its command may be repeated.
       namedChats: true,
+      onceCommands: true,
     })
   })
 
@@ -249,11 +252,41 @@ describe("chats.list", () => {
       ok: true,
       chats: [
         { id: "s1", title: "Outside", project: null, created: 1, updated: 9, running: false, waiting: true },
-        { id: "s2", title: "In a project", project: "p1", created: 2, updated: 8, running: true, pinned: true },
+        { id: "s2", title: "In a project", project: "p1", created: 2, updated: 8, running: true, pinned: true, pinOrder: 0 },
         { id: "s5", title: "Branch", project: "p1", created: 5, updated: 5, running: false, branchOf: "s2" },
       ],
+      marked: [],
       cursor: "more",
     })
+  })
+
+  // #1241: a pinned chat or one with its own icon is there at once, however long ago it was written in.
+  // It comes beside the page: by the page's dates a client tells which chats are deleted.
+  test("pinned chats and those with their own icon that are off the page come beside it", async () => {
+    const icon = { type: "emoji", emoji: "🔥" } as const
+    const old: Record<string, object> = {
+      p9: { id: "p9", projectID: "p1", title: "Long ago", time: { created: 1, updated: 2 } },
+      i9: { id: "i9", projectID: "home", title: "Fire", time: { created: 1, updated: 1 } },
+      gone: { id: "gone", projectID: "home", title: "Archived", time: { created: 1, updated: 1, archived: 2 } },
+    }
+    const call: Call = async (method, route, options) => {
+      if (route === "/api/rpc/buff.session-marks/get")
+        return { output: { pinned: ["p9", "s2", "lost"], archived: [], groups: [], membership: {}, icons: { i9: icon, gone: icon, s1: icon } } }
+      const id = route.match(/^\/api\/session\/(p9|i9|gone|lost)$/)?.[1]
+      if (id === "lost") throw new Error("404")
+      if (id) return { data: old[id] }
+      return server().call(method, route, options)
+    }
+    const api = mobileApi(call, undefined, { machine })
+    const got = await api.run(record, "chats.list", {})
+    expect(got.marked).toEqual([
+      { id: "p9", title: "Long ago", project: "p1", created: 1, updated: 2, running: false, pinned: true, pinOrder: 0 },
+      { id: "i9", title: "Fire", project: null, created: 1, updated: 1, running: false, icon },
+    ])
+    expect((got.chats as { id: string; icon?: unknown }[]).find((c) => c.id === "s1")?.icon).toEqual(icon)
+    // The next page and one project's chats bring only themselves.
+    expect((await api.run(record, "chats.list", { cursor: "more" })).marked).toBeUndefined()
+    expect((await api.run(record, "chats.list", { project: "p1" })).marked).toBeUndefined()
   })
 
   // #1080: asking a folder what waits there opens it whole — its watchers and every connection.

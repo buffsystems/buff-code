@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { SessionInfo } from "@opencode/client/promise"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
-import { finished, lastMessageLabel, sessionRows, unreadSince, unviewed } from "./rows"
+import { finished, lastMessageLabel, seen, sessionRows, unreadSince, unviewed } from "./rows"
 
 const now = new Date(2026, 10, 10, 12).getTime()
 const session = (id: string, patch: Partial<SessionInfo> = {}): SessionInfo => ({
@@ -91,6 +91,12 @@ test("a chat needs a view mark when its last turn ended after the last view", ()
   expect(unviewed(session("ses_c"))).toBeUndefined()
 })
 
+test("a chat viewed on the phone is seen in the window; an engine that keeps no turn end cannot tell", () => {
+  expect(seen(session("ses_a", { time: { created: 1, updated: 9, idle: 9 } }))).toBe(false)
+  expect(seen(session("ses_b", { time: { created: 1, updated: 9, idle: 9, viewed: 9 } }))).toBe(true)
+  expect(seen(session("ses_c"))).toBe(false)
+})
+
 test("a row's time is its last change, else its creation", () => {
   const [row] = sessionRows([session("ses_new", { time: { created: 5 } as SessionInfo["time"] })], () => "New")
   expect(row).toMatchObject({ title: "New", updated: 5, setup: false })
@@ -105,4 +111,11 @@ test("a run's chat carries its automation; another chat carries none (#1100)", (
     (item) => item.id,
   )
   expect(rows.map((row) => row.run)).toEqual([{ automation: "auto_1", run: "run_1", title: "Почта" }, undefined])
+})
+
+// #1231: a chat at work is dated by the present, any other by its last message.
+test("a chat the AI answers in now is as of now", () => {
+  const sessions = [session("ses_works"), session("ses_done")]
+  const rows = sessionRows(sessions, (item) => item.id, new Set(["ses_works"]), now)
+  expect(rows.map((row) => row.updated)).toEqual([now, now - 1000])
 })

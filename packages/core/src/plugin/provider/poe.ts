@@ -8,7 +8,8 @@ import { OauthCallbackPage } from "../../oauth/page.js"
 
 const integrationID = Integration.ID.make("poe")
 const methodID = Integration.MethodID.make("browser")
-const clientID = "client_728290227fc048cc9262091a1ea197ea"
+// Buff (#1177): our own Poe client — the consent screen says «Buff Code».
+const clientID = "client_17540d765e06436aab2399770dab48ed"
 const issuer = "https://poe.com"
 const maxExpiry = 8_640_000_000_000_000
 const Token = Schema.Struct({
@@ -75,7 +76,8 @@ export const PoePlugin = define({
             const address = server.address()
             if (!address || typeof address === "string")
               return yield* Effect.fail(new Error("Missing OAuth callback port"))
-            const redirect = `http://127.0.0.1:${address.port}/callback`
+            // Poe documents unregistered return addresses only for `localhost`; any port works.
+            const redirect = `http://localhost:${address.port}/callback`
             return {
               mode: "auto" as const,
               url: `${issuer}/oauth/authorize?${new URLSearchParams({

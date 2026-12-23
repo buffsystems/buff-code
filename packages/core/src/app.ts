@@ -26,8 +26,8 @@ export function useragent(app: Info) {
 }
 
 /**
- * Buff (#1177): вход через ChatGPT, GitHub Copilot и xAI идёт под приложениями, которые у этих
- * сервисов зарегистрировал opencode. Пока у Buff Code нет своих, они получают прежние байты —
+ * Buff (#1177): вход через ChatGPT и xAI идёт под чужими приложениями, как и вход Copilot на
+ * GitHub Enterprise и входы Copilot, сделанные до нашего приложения. Они получают прежние байты —
  * иначе вход перестанет работать. Больше этим именем никто не называется.
  */
 export function legacyUseragent(app: Info) {

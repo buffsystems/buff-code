@@ -1,15 +1,14 @@
 import { createContext, useContext, type Accessor, type ParentProps } from "solid-js"
-import { useBuffSettingsDirectory } from "@/buff/settings-directory"
 import { ModelsProvider } from "@/providers/models/models"
 import { ServerProvider } from "@/runtime/server/current"
 import { ServerConnection } from "@/runtime/server/registry"
 
-// Buff (#466): каталог данных настроек — см. `@/buff/settings-directory`.
+// Buff (#466): каталог данных настроек: у настроек проекта — сам проект, у сервера — его собственный.
 const BuffDirectory = createContext<Accessor<string | undefined>>(() => undefined)
 export const useSettingsDirectory = () => useContext(BuffDirectory)
 
 function BuffSettingsDirectory(props: ParentProps<{ directory?: string }>) {
-  const directory = useBuffSettingsDirectory(() => props.directory)
+  const directory = () => props.directory
   return (
     <BuffDirectory.Provider value={directory}>
       <ModelsProvider directory={directory}>{props.children}</ModelsProvider>
