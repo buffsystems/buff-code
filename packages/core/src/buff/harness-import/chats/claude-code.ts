@@ -293,10 +293,12 @@ export async function peek(file: string): Promise<Peek> {
   let cwd: string | undefined
   let created: number | undefined
   let prompt: string | undefined
+  let entrypoint: string | undefined
   let talk = false
   for (const text of head) {
     const r = parse(text)
     if (!r) continue
+    entrypoint ??= str(r.entrypoint) || undefined
     talk ||= r.type === "assistant" || (r.type === "user" && r.isMeta !== true)
     cwd ??= str(r.cwd) || undefined
     created ??= r.type === "user" || r.type === "assistant" ? epoch(r.timestamp) : undefined
@@ -327,6 +329,7 @@ export async function peek(file: string): Promise<Peek> {
     ...(created ? { created } : {}),
     ...((updated ?? created) ? { updated: updated ?? created } : {}),
     size,
+    ...(entrypoint ? { entrypoint } : {}),
     // Весь файл — в начале, если он не больше окна начала.
     ...(!talk && size <= HEAD ? { silent: true as const } : {}),
   }

@@ -7,10 +7,12 @@ import type { BuffHarnessImport } from "@opencode/schema/buff-harness-import"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Global } from "@opencode/util/global"
 import { Bus } from "../bus.js"
+import { Database } from "../database/database.js"
 import { KV } from "../kv.js"
 import { Project } from "../project.js"
 import { AbsolutePath } from "../schema.js"
 import { SessionTransfer } from "../session/transfer.js"
+import { ClaudeOwn } from "./claude/own.js"
 import { BuffLocale } from "./locale.js"
 import { BuffMcpPlugin } from "./mcp.js"
 import { HarnessImport } from "./harness-import/index.js"
@@ -36,6 +38,7 @@ export interface Where {
 }
 
 const make = Effect.gen(function* () {
+  const { db } = yield* Database.Service
   const kv = yield* KV.Service
   const transfer = yield* SessionTransfer.Service
   const projects = yield* Project.Service
@@ -90,6 +93,10 @@ const make = Effect.gen(function* () {
         ...(await HarnessImport.codexChats(e.homes.codex)),
       ]
       const imported = new Set(Object.keys((await HarnessImport.Ledger.read(e.buff.data)).chats))
+      // #1253: диалоги, которые Claude Code вёл по просьбе самого Buff Code, — чаты, которые здесь уже есть.
+      if (chats.some((chat) => chat.source === "claude" && !imported.has(HarnessImport.Ledger.chatKey(chat))))
+        for (const id of await run_(ClaudeOwn.all(db, kv)))
+          imported.add(HarnessImport.Ledger.chatKey({ source: "claude", id }))
       return { env: e, scanned: await HarnessImport.scanMachine(e, chats, imported) }
     }
     const open = await project(where.directory)
@@ -251,5 +258,5 @@ const layer = Layer.effect(Service, make)
 export const node = makeGlobalNode({
   service: Service,
   layer,
-  deps: [KV.node, SessionTransfer.node, Project.node, Global.node, Bus.node],
+  deps: [Database.node, KV.node, SessionTransfer.node, Project.node, Global.node, Bus.node],
 })

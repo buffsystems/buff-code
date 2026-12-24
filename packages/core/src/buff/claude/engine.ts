@@ -15,10 +15,12 @@ export * as ClaudeEngine from "./engine.js"
 import { AIError, InvalidProviderOutputError, LLMEvent, type Usage } from "@opencode/ai"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Cause, Context, Deferred, Effect, Exit, Layer, Option, Queue, Schedule, Schema, Scope, Stream } from "effect"
+import { KV } from "../../kv.js"
 import { SessionSchema } from "../../session/schema.js"
 import { ClaudeBridge } from "./bridge.js"
 import { ClaudeCli } from "./cli.js"
 import { ClaudeErrors } from "./errors.js"
+import { ClaudeOwn } from "./own.js"
 import { ClaudeProtocol } from "./protocol.js"
 import { ClaudeStatus } from "./status.js"
 import { ClaudeTasks } from "./tasks.js"
@@ -185,6 +187,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const scope = yield* Scope.Scope
+    const kv = yield* KV.Service
     const channels = new Map<string, Channel>()
     /** Идущие субагенты — по их чатам. */
     const children = new Map<string, Task>()
@@ -289,6 +292,9 @@ export const layer = Layer.effect(
       switch (item.type) {
         case "system":
           if (item.subtype === "init") {
+            // #1253: сессия — этого чата: импорт чатов Claude Code её не предложит. Не записалось — ход важнее.
+            if (channel.session !== item.session_id)
+              yield* ClaudeOwn.remember(kv, item.session_id, channel.owner).pipe(Effect.ignoreCause)
             channel.session = item.session_id
             channel.started++
             // Ход, которого никто не читает и не ждёт, начал сам Claude Code.
@@ -772,4 +778,4 @@ export const layer = Layer.effect(
   }),
 )
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [] })
+export const node = makeGlobalNode({ service: Service, layer, deps: [KV.node] })

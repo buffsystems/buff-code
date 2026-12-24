@@ -17,6 +17,7 @@ import { usePathFormatter } from "../../context/path-format"
 import { SimulationSemantics } from "../../simulation/semantics"
 import { PatchDiff } from "../../component/patch-diff"
 import { useToast } from "../../ui/toast"
+import { markAskedHere } from "../../util/asked-here"
 import { t } from "../../feature-plugins/buff/locale"
 
 type PermissionStage = "permission" | "reject"
@@ -136,6 +137,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
   const theme = useTheme()
 
   function reply(value: PermissionReply, message?: string) {
+    markAskedHere(props.request.sessionID)
     void data.session.permission
       .reply({ sessionID: props.request.sessionID, requestID: props.request.id, decision: value, message })
       .catch((error: unknown) => toast.error(error))

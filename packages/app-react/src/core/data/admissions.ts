@@ -13,6 +13,7 @@ import type {
   SessionInfo,
 } from "@opencode/client/promise"
 import type { OpenCodeClient } from "@opencode/client/promise"
+import { markAskedHere } from "../asked-here"
 import { batch } from "../store"
 import { defaultLocation, type DataContext } from "./context"
 import { registerSession } from "./family"
@@ -64,6 +65,7 @@ export function createAdmissions(context: DataContext, outbox: Outbox) {
     prompt(input: PromptRequest & { gate?: Promise<unknown> }) {
       const { gate, ...request } = input
       const id = request.id ?? SessionMessage.ID.create()
+      markAskedHere(request.sessionID)
       const state = context.store.get()
       // A staged prompt is already shown: it is sent now, and leaves if the server refuses it.
       const shown = staged.delete(id)

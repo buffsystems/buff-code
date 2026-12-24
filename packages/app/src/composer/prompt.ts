@@ -1,7 +1,16 @@
-import type { AgentPart, FileAttachmentPart, ImageAttachmentPart, Prompt, SkillPart } from "@/composer/state"
+import type {
+  AgentPart,
+  BuffTextAttachmentPart,
+  FileAttachmentPart,
+  ImageAttachmentPart,
+  PathAttachmentPart,
+  Prompt,
+  SkillPart,
+} from "@/composer/state"
 import { createLegacyBlobReference } from "@/runtime/persistence/drafts"
 import type { SessionMessageUser } from "@opencode/client/promise"
 import { readPromptPresentation } from "./comment-note"
+import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
 import { Skill } from "@opencode/schema/skill"
 
 type Inline =
@@ -51,11 +60,30 @@ function selectionFromFileUrl(url: string): Extract<Inline, { type: "file" }>["s
   }
 }
 
+type Attached = ImageAttachmentPart | PathAttachmentPart | BuffTextAttachmentPart
+
+/** The mark a label is, when it is a whole mark: «[Картинка 1]», not an @-mention. */
+function markOf(label: string | undefined) {
+  const mark = label ? BuffComposerParts.findMarks(label)[0] : undefined
+  return mark?.label === label ? mark : undefined
+}
+
+/** The mark an attachment stands under; none when the text does not hold it. */
+function placedMark(marks: BuffComposerParts.MarkSpan[], mark: BuffComposerParts.MarkSpan | undefined) {
+  return mark && marks.some((item) => item.label === mark.label) ? { mark: mark.n } : {}
+}
+
+function textOf(dataUrl: string) {
+  const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1))
+  return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)))
+}
+
 export function extractPromptFromMessage(
   message: SessionMessageUser,
   opts?: { directory?: string; attachmentName?: string },
 ): Prompt {
-  const text = readPromptPresentation(message.metadata)?.displayText ?? message.text
+  const presentation = readPromptPresentation(message.metadata)
+  const text = presentation?.displayText ?? message.text
   const directory = opts?.directory
   const attachmentName = opts?.attachmentName ?? "attachment"
   const toRelative = (path: string) => {
@@ -65,9 +93,12 @@ export function extractPromptFromMessage(
     return path
   }
   const inline: Inline[] = []
-  const images: ImageAttachmentPart[] = []
+  const attached: Attached[] = []
+  const marks = BuffComposerParts.findMarks(text)
   for (const file of message.files ?? []) {
-    const mention = file.mention
+    // Buff (#1146, #1260): an attachment's mark is a mention too, but names no file of the project.
+    const mark = markOf(file.mention?.text)
+    const mention = mark ? undefined : file.mention
     const uri = file.source.type === "uri" ? file.source.uri : `data:${file.mime};base64,${file.data}`
     if (mention) {
       inline.push({
@@ -87,12 +118,38 @@ export function extractPromptFromMessage(
           ? `data:${file.mime};base64,${file.data}`
           : undefined
     if (!dataUrl) continue
-    images.push({
+    // A commented file comes back with its comment (extractPromptComments).
+    if (presentation?.comments.length && uri.startsWith("file:")) continue
+    const id = `${message.id}:file:${attached.length}`
+    const placed = placedMark(marks, mark)
+    if (mark && (mark.kind === "text" || mark.kind === "quote")) {
+      const content = textOf(dataUrl)
+      attached.push({
+        type: "buff-text",
+        id,
+        kind: mark.kind === "quote" ? "quote" : "paste",
+        text: mark.kind === "quote" ? content.replace(/^> ?/gm, "") : content,
+        ...placed,
+      })
+      continue
+    }
+    attached.push({
       type: "image",
-      id: `${message.id}:file:${images.length}`,
+      id,
       filename: file.name ?? attachmentName,
       mime: file.mime,
       blob: createLegacyBlobReference(dataUrl),
+      ...placed,
+    })
+  }
+  for (const [index, file] of (presentation?.attachments ?? []).entries()) {
+    attached.push({
+      type: "path",
+      id: `${message.id}:path:${index}`,
+      filename: file.name,
+      mime: file.mime,
+      path: file.path,
+      ...placedMark(marks, markOf(file.mark)),
     })
   }
   for (const agent of message.agents ?? []) {
@@ -118,14 +175,14 @@ export function extractPromptFromMessage(
       name: Skill.Name.make(attached.name),
     })
   }
-  return buildPrompt(text, inline, images)
+  return buildPrompt(text, inline, attached)
 }
 
 export function extractPromptComments(message: SessionMessageUser) {
   return readPromptPresentation(message.metadata)?.comments ?? []
 }
 
-function buildPrompt(text: string, inline: Inline[], images: ImageAttachmentPart[]): Prompt {
+function buildPrompt(text: string, inline: Inline[], attached: Attached[]): Prompt {
   inline.sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start
     return a.end - b.end
@@ -215,6 +272,6 @@ function buildPrompt(text: string, inline: Inline[], images: ImageAttachmentPart
     result.push({ type: "text", content: "", start: 0, end: 0 })
   }
 
-  if (images.length === 0) return result
-  return [...result, ...images]
+  if (attached.length === 0) return result
+  return [...result, ...attached]
 }

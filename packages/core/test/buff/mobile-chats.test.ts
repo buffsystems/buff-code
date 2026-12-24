@@ -63,6 +63,8 @@ function server(active: string[] = []) {
           ],
         },
       }
+    if (route === "/api/rpc/buff.session-marks/get")
+      return { output: { pinned: [], archived: [], groups: [], membership: {}, icons: { s1: { type: "emoji", emoji: "🔥" } } } }
     return { data: {} }
   }
   return { calls, call }
@@ -121,6 +123,14 @@ describe("chat operations", () => {
     })
     await api.run(record, "session.icon", { session: "s1", icon: null })
     expect(last(calls, "/api/rpc/buff.session-marks/change")?.body).toEqual({ input: { type: "icon", sessionID: "s1" } })
+  })
+
+  test("the icons picked lately come from the marks (#1263)", async () => {
+    const { call } = server()
+    expect(await mobileApi(call, undefined, { machine }).run(record, "icons.recent", {})).toEqual({
+      ok: true,
+      icons: [{ type: "emoji", emoji: "🔥" }],
+    })
   })
 
   test("a branch copies the history before a message and is titled after its chat, in the person's language", async () => {

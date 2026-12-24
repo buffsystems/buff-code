@@ -55,6 +55,8 @@ import { ScheduledSection } from "./scheduled"
 import { foldRunSections, isRuns, type Entry } from "./runs"
 import { RunsRow, useRunsView, type RunsView } from "./runs-row"
 import { followSetupOpened } from "./setup"
+import { askedHere, followAskedHere } from "../../core/asked-here"
+import { sessionTreeIDs } from "@opencode/app/react-reuse/session-request-tree"
 import { Ellipsis, Folder, FolderOpen, Info, Plus, Trash2 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { serverKey, type Server } from "../../core/servers"
@@ -159,15 +161,21 @@ function ServerSessionList(props: { server: Server; current?: string }) {
   const runs = useRunsView(props.server)
   const archived = BuffSessionMarks.archive(rows, marks)
   const openSession = useOpenSession(props.server)
-  const latest = useRef({ refresh: index.refetch, show: openSession })
-  latest.current = { refresh: index.refetch, show: openSession }
-  // #860: a setup session the model opened from a session of this window shows as a tab.
+  const latest = useRef({ refresh: index.refetch, show: openSession, current: props.current })
+  latest.current = { refresh: index.refetch, show: openSession, current: props.current }
+  useEffect(() => followAskedHere(props.server.event), [props.server])
+  // #860: a setup session opened from the chat on screen shows at once. #1261: only in the window
+  // where the person asked for it — every window knows every live chat (`followUnknown`).
   useEffect(() => {
     if (!connected) return
     const stop = new AbortController()
     void followSetupOpened(props.server.api(), {
       signal: stop.signal,
-      known: (sessionID) => !!props.server.data.state.get().session.info[sessionID],
+      askedHere: (sessionID) => {
+        const current = latest.current.current
+        const sessions = Object.values(props.server.data.state.get().session.info)
+        return !!current && askedHere(sessionID) && sessionTreeIDs(sessions, current).includes(sessionID)
+      },
       refresh: () => void latest.current.refresh(),
       show: (session) => latest.current.show(session),
     }).catch(() => undefined)

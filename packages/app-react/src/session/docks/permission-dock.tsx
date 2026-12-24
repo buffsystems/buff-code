@@ -25,6 +25,7 @@ export function PermissionDock(props: {
   const [feedback, setFeedback] = useState("")
   const request = props.request
   const alwaysNote = BuffPermissionMode.alwaysNote(request, i18n.buff.t)
+  const resources = BuffPermissionMode.namedResources(request.resources)
   const diffs = useMemo(() => permissionFileDiffs(request.metadata), [request.metadata])
   const description = () => {
     if (request.action === BuffAutomation.PERMISSION_ACTION) return i18n.buff.t(BuffAutomation.PERMISSION_HINT)
@@ -68,9 +69,9 @@ export function PermissionDock(props: {
       }
     >
       {hint && <div data-slot="permission-hint" className="dock-prompt__hint">{hint}</div>}
-      {request.resources.length > 0 && (
+      {resources.length > 0 && (
         <div data-slot="permission-patterns" className="dock-prompt__patterns">
-          {request.resources.map((pattern) => (
+          {resources.map((pattern) => (
             <code key={pattern}>{pattern}</code>
           ))}
         </div>

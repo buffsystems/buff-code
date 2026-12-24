@@ -13,7 +13,7 @@ The user has paused memory in this chat. Do not call the memory tools. Do not ap
 The user has just paused memory in this chat. From this point on do not call the memory tools and do not use anything that came from memory, including what was loaded earlier in this chat. Nothing is saved while the pause lasts.
 
 === resumed-now ===
-The user has just switched memory back on in this chat. The memory tools work again and the memory index may be used. What was said while memory was paused was not saved; memories may have changed meanwhile, so read a memory with memory_read before relying on it.
+The user has just switched memory back on in this chat. The memory tools work again and the memory index applies again: carry out its standing requests from the next reply on. What was said while memory was paused was not saved; memories may have changed meanwhile, so read a background memory with memory_read before relying on it.
 
 === background-denied ===
 This call is denied: it needs a person to confirm it, and no one can answer during a background memory pass. Do not retry it and do not look for another route; go on without it.

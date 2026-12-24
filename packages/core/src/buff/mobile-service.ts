@@ -193,6 +193,14 @@ export interface ShareBridge {
 /** Чаты для улучшения модели (#1237) в службе телефона: команды телефона и веба `improve.*`. */
 export type ImproveBridge = (op: string, args: unknown) => Promise<Reply>
 
+/** Чат — в архив, той же отметкой, что ставит человек: о ней узнают и окно, и консоль, и телефоны. */
+const archiveChat = async (call: Call, sessionID: string): Promise<void> => {
+  await call("POST", "/api/rpc/buff.session-marks/change", {
+    query: { "location[directory]": Global.Path.home },
+    body: { input: { type: "archive", sessionID, on: true } },
+  })
+}
+
 const noShares = (): ShareBridge => ({
   serve: async () => {
     throw phoneRefusal("Public links are not served by this machine")
@@ -450,6 +458,16 @@ const make = Effect.gen(function* () {
       ).pipe(
         // #1198: one service a machine follows the Claude Code dialogs — this one.
         Effect.andThen(claudeChats.start),
+        // #1253: копии своих чатов, принесённые прежним импортом, — в архив, не задерживая запуск.
+        Effect.andThen(
+          Effect.forkScoped(
+            Effect.promise(() =>
+              claudeChats
+                .tidy((sessionID) => archiveChat(loopback(server.url, server.password), sessionID))
+                .catch((err: unknown) => log.warn("claude: copies not archived", { err: String(err) })),
+            ),
+          ),
+        ),
         Effect.andThen(
           Effect.forkScoped(
             bus.subscribe().pipe(

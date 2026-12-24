@@ -5,6 +5,7 @@ import { createMemo, Show } from "solid-js"
 import { DialogIntegration } from "../../component/dialog-integration"
 import { hasConnectedProvider } from "../../util/connected-provider"
 import { t } from "./locale"
+import { NewsOffer } from "./news"
 
 /**
  * Аккаунт Buff в терминале (#1238). Вошли — строка состояния называет аккаунт. Не вошли и работать
@@ -63,6 +64,8 @@ export default Plugin.define({
       const own = models.some(BuffFirstRun.ownModel) || hasConnectedProvider(list)
       return BuffFirstRun.missing({ own, account: account() !== undefined }) === "sign-in"
     })
+    // Письма (#978) предлагаются, когда предложения войти нет, и пока не ясно, нужно ли оно, тоже ждут.
+    const settled = createMemo(() => !!context.data.location.model.list(context.location) && !!integrations())
     const close = () => void save((draft) => void (draft.closed = true))
     const signIn = () =>
       context.ui.dialog.show(() => (
@@ -91,7 +94,15 @@ export default Plugin.define({
       append: "home.footer.status",
       render: () => <AccountLabel context={context} account={account()} />,
     })
-    context.ui.slot({ append: "home.composer.top", render: Line })
+    context.ui.slot({
+      append: "home.composer.top",
+      render: () => (
+        <>
+          <Line />
+          <NewsOffer context={context} quiet={() => !settled() || offered()} />
+        </>
+      ),
+    })
     context.ui.slot({ append: "session.composer.top", render: Line })
     context.ui.slot({ append: "app", render: () => <Commands context={context} offered={offered} close={close} /> })
   },

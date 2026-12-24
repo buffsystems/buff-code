@@ -87,6 +87,12 @@ describe("a permission request", () => {
     )
   })
 
+  test("the rule for «any» never shows as a star (#1256)", () => {
+    for (const action of ["shell", "edit", "read", "external_directory", "github_create_issue"])
+      expect(Mode.alwaysNote({ action, save: ["*"] }, ru)).not.toContain("*")
+    expect(Mode.namedResources(["*", "src/*"])).toEqual(["src/*"])
+  })
+
   test("nothing to remember — «always» is not offered", () => {
     expect(Mode.alwaysNote({ action: "shell", save: [] })).toBeUndefined()
     expect(Mode.alwaysNote({ action: "shell" })).toBeUndefined()

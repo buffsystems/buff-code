@@ -2,6 +2,7 @@
 // an MCP server's request, the web-search choice, an agent's questions and a permission request.
 
 import { useEffect, useRef, useState } from "react"
+import { markAskedHere } from "../../core/asked-here"
 import { useI18n } from "../../i18n/provider"
 import { showToast } from "../../shell/notifications/toast"
 import { useSession } from "../context"
@@ -23,6 +24,7 @@ export function SessionDocks() {
   const decide = (response: "once" | "always" | "reject", message?: string) => {
     if (!permission || responding === permission.id) return
     setResponding(permission.id)
+    markAskedHere(permission.sessionID)
     server
       .api()
       .permission.reply({

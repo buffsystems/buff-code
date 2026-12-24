@@ -81,6 +81,7 @@ import { PromptMetadataRow } from "./metadata"
 import { t } from "../../feature-plugins/buff/locale"
 import { currentLocale } from "../../feature-plugins/buff/locale-state"
 import { BuffSetup } from "@opencode/schema/buff-setup"
+import { markAskedHere } from "../../util/asked-here"
 import { BuffClaudeCode } from "@opencode/schema/buff-claude-code"
 
 export type PromptProps = {
@@ -1355,6 +1356,7 @@ export function Prompt(props: PromptProps) {
         // Commands inherit the composer selection; command-specific overrides
         // remain server-owned and run after this preparation.
         await commitSelection()
+        markAskedHere(target)
         return client.api.session.command({
           sessionID: target,
           name: slashHead.name,
@@ -1396,6 +1398,7 @@ export function Prompt(props: PromptProps) {
       // and rolls back if the server rejects it, so submission does not wait
       // on the network. On rejection the row is already rolled back; restore
       // the composer unless the user has started typing something new.
+      markAskedHere(target)
       data.session
         .prompt({
           sessionID: target,

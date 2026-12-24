@@ -49,3 +49,28 @@ export function keepMarked(prompt: Prompt): Prompt {
   const kept = prompt.filter((part) => !isAttachment(part) || part.mark === undefined || present.has(part.mark))
   return kept.length === prompt.length ? prompt : kept
 }
+
+/** The prompt with the marks `held` has already taken given free numbers, in the text and on the attachments. */
+export function renumbered(prompt: Prompt, held: readonly number[]): Prompt {
+  const own = prompt.flatMap((part) => (isAttachment(part) && part.mark !== undefined ? [part.mark] : []))
+  const taken = [...held, ...own]
+  const next = new Map<number, number>()
+  for (const n of own.filter((n) => held.includes(n))) {
+    const free = BuffComposerParts.nextMarkNumber(taken)
+    taken.push(free)
+    next.set(n, free)
+  }
+  if (next.size === 0) return prompt
+  return withOffsets(
+    prompt.map((part) => {
+      if (isAttachment(part)) return part.mark === undefined ? part : { ...part, mark: next.get(part.mark) ?? part.mark }
+      if (part.type !== "text") return part
+      const content = BuffComposerParts.findMarks(part.content).reduceRight((text, mark) => {
+        const n = next.get(mark.n)
+        if (n === undefined) return text
+        return text.slice(0, mark.start) + mark.label.replace(/ \d+/, ` ${n}`) + text.slice(mark.end)
+      }, part.content)
+      return { ...part, content }
+    }),
+  )
+}

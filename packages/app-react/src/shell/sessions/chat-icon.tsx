@@ -3,6 +3,7 @@
 
 import { ChatIconGlyph, ChatIconPicker, Dialog, DialogBody } from "@buff/ui/react"
 import type { ChatIconChoices } from "@buff/ui/sidebar"
+import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { useEffect, useState, type ReactNode } from "react"
 import type { Server } from "../../core/servers"
 import { useDialog } from "../../dialog/dialogs"
@@ -16,6 +17,8 @@ function ChatIconDialog(props: { server: Server; sessionID: string; title: strin
   const change = useMarkChange(props.server)
   // Every emoji and every icon with its words: they come with the dialog, not with the window.
   const [choices, setChoices] = useState<ChatIconChoices>()
+  // As they were when the dialog opened (#1263): trying colours does not move them under the pointer.
+  const [recent] = useState(() => BuffSessionMarks.recentIcons(marks))
   const locale = i18n.locale === "ru" ? "ru" : "en"
   useEffect(() => {
     const live = { current: true }
@@ -39,6 +42,7 @@ function ChatIconDialog(props: { server: Server; sessionID: string; title: strin
           <ChatIconPicker
             value={marks.icons?.[props.sessionID]}
             choices={choices}
+            recent={recent}
             onPick={(icon, done) => {
               void change({ type: "icon", sessionID: props.sessionID, ...(icon ? { icon } : {}) })
               if (done) props.onClose()

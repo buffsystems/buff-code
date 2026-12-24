@@ -83,6 +83,47 @@ describe("a chat's own icon", () => {
   })
 })
 
+// #1263: недавно выбранные значки — одни на все клиенты.
+describe("the icons picked lately", () => {
+  const emoji = (text: string): Marks.Icon => ({ type: "emoji", emoji: text })
+  const lucide = (name: string, color: Marks.IconColor = "red"): Marks.Icon => ({ type: "lucide", name, color })
+  const pick = (state: Marks.State, icon?: Marks.Icon, sessionID = "a") =>
+    Marks.apply(state, { type: "icon", sessionID, ...(icon ? { icon } : {}) })
+
+  test("the last one first, each once; an icon keeps its last colour", () => {
+    const state = [emoji("🔥"), lucide("Bug"), emoji("🚀"), emoji("🔥"), lucide("Bug", "blue")].reduce(
+      (all, icon) => pick(all, icon),
+      Marks.EMPTY,
+    )
+    expect(Marks.recentIcons(state)).toEqual([lucide("Bug", "blue"), emoji("🔥"), emoji("🚀")])
+  })
+
+  test("taking an icon off leaves them as they were", () => {
+    const state = pick(Marks.EMPTY, emoji("🔥"))
+    expect(Marks.recentIcons(pick(state, { type: "none" }))).toEqual([emoji("🔥")])
+    expect(Marks.recentIcons(pick(state))).toEqual([emoji("🔥")])
+  })
+
+  test("so many of each kind: one kind does not push the other out", () => {
+    const names = Array.from({ length: Marks.RECENT_ICONS + 3 }, (_, at) => `I${at}`)
+    const state = names.reduce((all, name) => pick(all, lucide(name)), pick(Marks.EMPTY, emoji("🔥")))
+    const recent = Marks.recentIcons(state)
+    expect(recent).toHaveLength(Marks.RECENT_ICONS + 1)
+    expect(recent[0]).toEqual(lucide(names.at(-1)!))
+    expect(recent.at(-1)).toEqual(emoji("🔥"))
+  })
+
+  test("before the first pick — the icons the chats already wear, and a pick joins them", () => {
+    const old: Marks.State = {
+      ...Marks.EMPTY,
+      icons: { a: emoji("🔥"), b: { type: "none" }, c: lucide("Bug"), d: emoji("🔥") },
+    }
+    expect(Marks.recentIcons(old)).toEqual([emoji("🔥"), lucide("Bug")])
+    expect(Marks.recentIcons(pick(old, emoji("🚀"), "a"))).toEqual([emoji("🚀"), emoji("🔥"), lucide("Bug")])
+    expect(Marks.recentIcons(Marks.EMPTY)).toEqual([])
+  })
+})
+
 describe("the list", () => {
   const sessions = [
     session("today", now - 1000),

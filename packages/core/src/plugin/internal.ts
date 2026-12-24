@@ -127,6 +127,7 @@ import { BuffMobilePlugin } from "../buff/mobile.js"
 import { BuffMobileService } from "../buff/mobile-service.js"
 import { BuffSharePlugin } from "../buff/share.js"
 import { BuffImprovePlugin } from "../buff/improve.js"
+import { BuffNewsPlugin } from "../buff/news.js"
 import { BuffImproveService } from "../buff/improve-service.js"
 import { BuffShareService } from "../buff/share-service.js"
 import { BuffChatImportService } from "../buff/chat-import-service.js"
@@ -402,6 +403,8 @@ const post = [
   BuffMobilePlugin.Plugin,
   BuffSharePlugin.Plugin,
   BuffImprovePlugin.Plugin,
+  // Buff (#978): подписка на письма о возможностях.
+  BuffNewsPlugin.Plugin,
   // Buff (#973): импорт переписок из других ИИ-сервисов.
   BuffChatImportPlugin.Plugin,
   // Buff (#1138): перенос настроек, памяти, проектов и чатов Claude Code и Codex.

@@ -390,7 +390,8 @@ test("the words about a pause: the section that replaces the rules, and the mess
   expect(note).toContain("The instruction files (AGENTS.md) are not memory and still apply.")
   expect(now).toContain("do not use anything that came from memory, including what was loaded earlier in this chat")
   expect(resumed).toContain("switched memory back on in this chat")
-  expect(resumed).toContain("read a memory with memory_read before relying on it")
+  expect(resumed).toContain("the memory index applies again: carry out its standing requests from the next reply on")
+  expect(resumed).toContain("read a background memory with memory_read before relying on it")
 })
 
 // §5.1.1, настоящий путь: каталог памяти, в который система не даёт писать никому, даже root, —

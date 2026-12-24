@@ -28,6 +28,7 @@ import BuffAutomation from "../feature-plugins/buff/automation"
 import BuffPhone from "../feature-plugins/buff/phone"
 import BuffShare from "../feature-plugins/buff/share"
 import BuffImprove from "../feature-plugins/buff/improve"
+import BuffNews from "../feature-plugins/buff/news"
 import BuffImport from "../feature-plugins/buff/import"
 import BuffWorkflow from "../feature-plugins/buff/workflow"
 import BuffTodo from "../feature-plugins/buff/todo"
@@ -65,6 +66,7 @@ export const builtins = [
   BuffShare,
   // Buff: передача чатов, чтобы улучшить модель (#1237).
   BuffImprove,
+  BuffNews,
   BuffImport,
   // Buff: сценарии — субагенты по фазам (#448).
   BuffWorkflow,

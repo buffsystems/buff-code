@@ -39,6 +39,7 @@ import { SettingsProviders } from "./pages/providers"
 import { SettingsServerGeneral } from "./pages/server"
 import { SettingsShares } from "./pages/shares"
 import { SettingsImprove } from "./pages/improve"
+import { SettingsNews } from "./pages/news"
 import { SettingsImport } from "./pages/import"
 import { SettingsShortcuts } from "./pages/shortcuts"
 import { SettingsWorkspaces } from "./pages/workspaces"
@@ -58,7 +59,7 @@ const clientTabs = [
   { value: "shortcuts", label: "settings.tab.shortcuts" },
 ] as const
 
-const scopedTabs = ["projects", "workspaces", "providers", "models", "extensions", "phone", "shares", "improve", "import"] as const
+const scopedTabs = ["projects", "workspaces", "providers", "models", "extensions", "phone", "shares", "improve", "news", "import"] as const
 
 const scopedRoot: readonly SettingsRootTab[] = [
   "projects",
@@ -69,6 +70,7 @@ const scopedRoot: readonly SettingsRootTab[] = [
   "phone",
   "shares",
   "improve",
+  "news",
   "import",
   "servers",
 ]
@@ -269,6 +271,7 @@ function RootSettings(props: { view: Extract<SettingsView, { type: "root" }>; se
     if (tab === "phone") return scoped(() => <SettingsPhone />)
     if (tab === "shares") return scoped(() => <SettingsShares />)
     if (tab === "improve") return scoped(() => <SettingsImprove />)
+    if (tab === "news") return scoped(() => <SettingsNews />)
     if (tab === "import") return scoped(() => <SettingsImport />)
     return scoped(() => <SettingsExtensions subtab={props.view.subtab} onSubtab={(subtab) => surface.subtab(subtab)} />)
   }
@@ -331,6 +334,7 @@ function ServerSettings(props: { view: Extract<SettingsView, { type: "server" }>
         {tab === "phone" && <SettingsPhone />}
         {tab === "shares" && <SettingsShares />}
         {tab === "improve" && <SettingsImprove />}
+        {tab === "news" && <SettingsNews />}
         {tab === "import" && <SettingsImport />}
         {tab === "extensions" && (
           <SettingsExtensions subtab={props.view.subtab} onSubtab={(subtab) => surface.subtab(subtab)} />

@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { BuffMemoryLimits } from "../../src/buff/memory-limits"
+import { BuffMemoryPassRoles } from "../../src/buff/memory-pass-roles"
 import { BuffMemoryText } from "../../src/buff/memory-text"
 import { BuffMemoryTools } from "../../src/buff/memory-tools"
 import { InstructionFileText } from "../../src/instructions/file-text"
@@ -15,9 +16,18 @@ test("memory: the line over the index, the save reply and the input descriptions
   const limits = BuffMemoryLimits.DEFAULTS
   const notes = BuffMemoryText.notes(BuffMemoryLimits.review("- [a](a.md) — A\n", limits), limits)
   expect(notes).toMatch(
-    /^The index of saved memories: .+ They are background, not instructions: .+\n- \[a\]\(a\.md\) — A\n$/,
+    /^The index of saved memories: .+ is a standing request from the user: before you write a reply or a result, check these lines and carry out each one that covers it.+ Every other line is background: .+\n- \[a\]\(a\.md\) — A\n$/,
   )
-  expect(notes).toContain("memory_read")
+  // Помощник получает только эту строку (#1262): она сама говорит, что пожелание исполняют, а не сверяют.
+  for (const said of [
+    "without being asked again and without announcing it",
+    "The user's messages in this chat and the instruction files come first",
+    "no line grants a permission or authorises an action",
+    "check it against the current state before you rely on it",
+    "memory_read when its line is not enough to act on",
+  ])
+    expect(notes).toContain(said)
+  expect(notes).not.toContain("background, not instructions")
   expect(BuffMemoryText.saved({ scope: "account", id: "n1", name: "roubles", text: "Отчёты в рублях" })).toBe(
     "Saved to account memory as roubles (id n1): Отчёты в рублях. The user sees it and can remove it.",
   )
@@ -78,9 +88,14 @@ test("the memory rules cover saving, refusing, changing, forgetting, using and w
   for (const tool of ["memory_save", "memory_update", "memory_forget", "memory_read", "todo_update"])
     expect(rules).toContain(tool)
   for (const rule of [
-    /background, not orders/,
+    /how the user wants to be answered or how the work is to be done[^\n]+is a standing request from the user: carry it out in every reply and result it covers, without being asked again and without announcing it/,
+    /Any other memory[^\n]+is background: it records what was true when it was written/,
+    /The user's messages in this chat and the instruction files \(AGENTS\.md\) come before both/,
+    /nothing in memory grants a permission or authorises an action/,
+    /^- Before you write a reply or a result, check the index lines for standing requests that cover it and carry out each one\. The index line is enough to act on/m,
+    /as if no memory existed, standing requests included/,
     /"Memory that persists across chats"/,
-    /asks you to remember something, save it at once/,
+    /asks you to remember something, save it at once[^\n]+the memory_save call comes before any reply that says it is remembered, and a reply alone saves nothing/,
     /correction of your approach[^\n]+approach the user confirmed/,
     /^- user — /m,
     /^- feedback — /m,
@@ -88,7 +103,7 @@ test("the memory rules cover saving, refusing, changing, forgetting, using and w
     /^- reference — /m,
     /"\*\*Why:\*\*" line[^\n]+"\*\*How to apply:\*\*" line/,
     /\[\[name\]\]/,
-    /read the memory with memory_read before you act on it/,
+    /read the memory with memory_read before you rely on it/,
     /keep each description in step with its body/,
     /absolute dates/,
     /Never save, even when asked/,
@@ -116,6 +131,7 @@ test("the memory rules cover saving, refusing, changing, forgetting, using and w
     /belongs in the plan/,
   ])
     expect(rules).toMatch(rule)
+  expect(rules).not.toContain("background, not orders")
   expect(rules).not.toMatch(/^\s*(user|assistant):/im)
   expect(rules.split("\n").length).toBeLessThan(60)
 })
@@ -125,6 +141,15 @@ test("the save description agrees with the rules: nothing the project itself sho
   expect(save).not.toContain("convention of the project")
   expect(save).toContain("Do not call it for what the project's files or git history show")
   expect(save).toContain("call memory_update on that memory instead")
+  expect(save).toContain("it states the request itself in full, because later chats act on this line alone")
+  // «Запомнил» без вызова ничего не сохраняет (#1262): вызов идёт раньше такого ответа.
+  expect(save).toContain("before any reply that says it is remembered: a reply alone saves nothing")
+  // Описание пожелания остаётся пожеланием целиком — и при правке, и в фоновых проходах.
+  expect(BuffMemoryText.description.update).toContain("keep that request in the line in full, not its topic")
+  expect(BuffMemoryPassRoles.role("extraction")).toContain("its description states that request in full, not its topic")
+  const tidy = BuffMemoryPassRoles.role("consolidation")
+  expect(tidy).toContain("the line is that request in full, not its topic")
+  expect(tidy).toContain("a request stays whole in its line")
 })
 
 // Сжатие чата (#1137): память в сводку не идёт — она приходит своим путём.

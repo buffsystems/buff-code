@@ -22,11 +22,11 @@ const request = {
   save: [],
 } as unknown as PermissionRequest
 
-function mount() {
+function mount(over: Partial<PermissionRequest> = {}) {
   const decisions: [string, string | undefined][] = []
   const view = renderSessionSlot(
     <PermissionDock
-      request={request}
+      request={{ ...request, ...over }}
       responding={false}
       subagent={false}
       onDecide={(response, message) => decisions.push([response, message])}
@@ -40,7 +40,14 @@ function mount() {
       field.dispatchEvent(new Event("input", { bubbles: true }))
     })
   const button = (action: string) => view.element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!
-  return { decisions, field, type, button }
+  return {
+    decisions,
+    field,
+    type,
+    button,
+    lines: () =>
+      [...view.element.querySelectorAll('[data-slot="permission-patterns"] code')].map((line) => line.textContent),
+  }
 }
 
 test("Enter in the note field decides nothing", async () => {
@@ -69,4 +76,10 @@ test("allowing with text in the field allows", async () => {
   dock.type("Разрешаю")
   act(() => dock.button("buff-permission-once").click())
   expect(dock.decisions).toEqual([["once", undefined]])
+})
+
+test("the rule for «any» is not shown as a line (#1256)", async () => {
+  const dock = mount({ resources: ["git status", "*"] })
+  await settle()
+  expect(dock.lines()).toEqual(["git status"])
 })

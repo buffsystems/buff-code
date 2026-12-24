@@ -12,6 +12,7 @@ import { SessionMessage } from "@opencode/schema/session-message"
 import type { OpenCodeClient, SessionMessageUser } from "@opencode/client/promise"
 import { setCursorPosition } from "@opencode/app/react-reuse/composer-dom"
 import type { ComposerDraft } from "../draft/draft"
+import { markAskedHere } from "../../../core/asked-here"
 import type { ComposerDelivery } from "../editor/controller"
 import { createSubmission, type Submission } from "./submission"
 
@@ -344,6 +345,7 @@ async function sendCommand(
   const request = await buildRequest(session, value)
   // Like queued prompts, queued commands must not apply the composer's selection to active work.
   if (value.delivery === "steer") await applySelection(session, value.selection, track)
+  markAskedHere(session.id)
   await session.api.command({
     sessionID: session.id,
     name: command.command,

@@ -39,6 +39,8 @@ export const State = Schema.Struct({
   membership: Schema.Record(Schema.String, Schema.String),
   /** Свои значки чатов (#1241); чата здесь нет — у него обычный значок состояния. */
   icons: Schema.optional(Schema.Record(Schema.String, Icon)),
+  /** Недавно выбранные значки (#1263), последний — первым; читать через `recentIcons`. */
+  recentIcons: Schema.optional(Schema.Array(Icon)),
   /**
    * Побочные диалоги (#470, как в ZCode): живут во вкладке своей основной сессии, в списках их
    * нет. Это не выбор человека — ядро добавляет их при выдаче отметок, само не хранит.
@@ -102,6 +104,29 @@ export function problem(change: Change, state: State): string | undefined {
   return undefined
 }
 
+/** Сколько недавних значков помнится каждого вида (#1263): два ряда выбора на телефоне. */
+export const RECENT_ICONS = 14
+
+/** Один и тот же значок в списке недавних: цвет — последний выбранный, а не ещё одна запись. */
+const sameIcon = (a: Icon, b: Icon) =>
+  a.type === "emoji"
+    ? b.type === "emoji" && a.emoji === b.emoji
+    : b.type === "lucide" && a.type === "lucide" && a.name === b.name
+
+/** Выбранный значок встаёт первым; «без значка» и «обычный» недавних не меняют. */
+function picked(recent: readonly Icon[], icon: Icon | undefined): Icon[] {
+  if (!icon || icon.type === "none") return [...recent]
+  const next = [icon, ...recent.filter((item) => !sameIcon(item, icon))]
+  const kept = new Set(
+    (["emoji", "lucide"] as const).flatMap((type) => next.filter((item) => item.type === type).slice(0, RECENT_ICONS)),
+  )
+  return next.filter((item) => kept.has(item))
+}
+
+/** Недавно выбранные значки (#1263). Пока ни один не выбран заново — те, что уже стоят на чатах, позже поставленные первыми. */
+export const recentIcons = (state: State): readonly Icon[] =>
+  state.recentIcons ?? Object.values(state.icons ?? {}).reduce<Icon[]>(picked, [])
+
 export function apply(state: State, change: Change): State {
   switch (change.type) {
     case "pin":
@@ -139,7 +164,11 @@ export function apply(state: State, change: Change): State {
     }
     case "icon": {
       const rest = Object.fromEntries(Object.entries(state.icons ?? {}).filter(([id]) => id !== change.sessionID))
-      return { ...state, icons: change.icon ? { ...rest, [change.sessionID]: change.icon } : rest }
+      return {
+        ...state,
+        icons: change.icon ? { ...rest, [change.sessionID]: change.icon } : rest,
+        recentIcons: picked(recentIcons(state), change.icon),
+      }
     }
   }
 }

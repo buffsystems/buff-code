@@ -272,3 +272,22 @@ test("an emoji is found by its word and becomes the chat's icon", async () => {
   await list.app.waitForFrame((value) => value.includes("🚀 Fresh news"))
   expect(list.changes).toEqual([{ type: "icon", sessionID: "ses_new", icon: { type: "emoji", emoji: "🚀" } }])
 })
+
+// #1263: what was picked lately stands before the groups; an icon the console cannot pick is not there.
+test("the emoji picked lately come first in the choice", async () => {
+  await using list = await marked({
+    ...BuffSessionMarks.EMPTY,
+    recentIcons: [
+      { type: "lucide", name: "Star", color: "pink" },
+      { type: "emoji", emoji: "🚀" },
+    ],
+  })
+  await list.app.waitForFrame((value) => value.includes("Fresh news"))
+  list.app.mockInput.pressKey("i", { meta: true })
+  const frame = await list.app.waitForFrame((value) => value.includes("Недавние") && value.includes("😀"), {
+    maxPasses: 120,
+  })
+  expect(frame.indexOf("Недавние")).toBeLessThan(frame.indexOf("🚀"))
+  expect(frame.indexOf("🚀")).toBeLessThan(frame.indexOf("😀"))
+  expect(frame).not.toContain("Star")
+})

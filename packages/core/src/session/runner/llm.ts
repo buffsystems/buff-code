@@ -9,6 +9,7 @@ import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { BuffDcpForced } from "../../buff/dcp-forced.js"
 import { BuffLongChatGate } from "../../buff/long-chat-gate.js"
+import { BuffMemoryUnsaved } from "../../buff/memory-unsaved.js"
 import { Config } from "../../config.js"
 import { Form } from "../../form.js"
 import { KV } from "../../kv.js"
@@ -397,6 +398,19 @@ const layer = Layer.effect(
             recoverContinuation = false
           }),
         })
+        // Buff (#1262): the model meant to write to memory and ended with words alone — asked once to do it.
+        if (
+          completed === false &&
+          !shortenOnly &&
+          !claude &&
+          !withoutTools &&
+          !loaded.session.parentID &&
+          BuffMemoryUnsaved.ruled(prepared.request.system) &&
+          BuffMemoryUnsaved.due(yield* store.context(sessionID))
+        ) {
+          yield* bus.publish(SessionEvent.Synthetic, { sessionID, text: BuffMemoryUnsaved.REMINDER })
+          return true
+        }
         if (completed !== undefined) return shortenOnly ? false : completed
       }
     })

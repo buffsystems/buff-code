@@ -19,6 +19,7 @@ import { chatImport } from "./ru-import.js"
 import { claudeCode } from "./ru-claude-code.js"
 import { harnessImport } from "./ru-harness-import.js"
 import { improve } from "./ru-improve.js"
+import { news } from "./ru-news.js"
 import { share } from "./ru-share.js"
 import { subscription } from "./ru-subscription.js"
 import { invite } from "./ru-invite.js"
@@ -50,6 +51,7 @@ export const AREAS: Readonly<Record<string, Catalog>> = {
   phone,
   share,
   improve,
+  news,
   subscription,
   longChat,
   invite,

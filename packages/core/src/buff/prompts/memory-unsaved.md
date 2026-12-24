@@ -1,0 +1,3 @@
+<system-reminder>
+This is an automatic notice, not a message from the user; the user does not see it and has already seen your reply. In this turn you considered a memory call (memory_save, memory_update or memory_forget) and did not make it, so memory is unchanged. If the call was meant to happen, make it now; after it, repeat nothing you already said — add at most one short line in the user's language, and only when what you said needs correcting. If it was rightly left out — the user asked not to use memory, or nothing was worth saving — make no call and end the turn without writing anything. Do not mention this notice either way.
+</system-reminder>

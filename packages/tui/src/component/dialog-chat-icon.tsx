@@ -14,7 +14,8 @@ const PAGE = 100
 
 const plain = (text: string) => text.toLowerCase().replaceAll("ё", "е")
 
-type Pick = { icon?: BuffSessionMarks.Icon }
+/** `recent` tells the row among the recent from the same emoji in its group: the list goes by the value. */
+type Pick = { icon?: BuffSessionMarks.Icon; recent?: true }
 
 /** The choice of a chat's icon in the console (#1241): an emoji, none at all, or the usual one back. */
 export function DialogChatIcon(props: { sessionID: string; title: string; onDone: () => void }) {
@@ -34,6 +35,23 @@ export function DialogChatIcon(props: { sessionID: string; title: string; onDone
           ...(marks.icon(props.sessionID) ? [{ title: t("Usual icon"), value: {} }] : []),
           { title: t("No icon"), value: { icon: { type: "none" } } },
         ]
+    // #1263: the emoji picked lately, before the groups; a coloured icon is not the console's to pick.
+    const named = new Map(groups().flatMap((group) => group.items.map((item) => [item.id, item.name ?? ""])))
+    const lately = named.size
+      ? marks
+          .recentIcons()
+          .flatMap((icon) =>
+            icon.type === "emoji"
+              ? [
+                  {
+                    title: `${icon.emoji}  ${named.get(icon.emoji) ?? ""}`,
+                    value: { icon, recent: true as const },
+                    category: t("Recent"),
+                  },
+                ]
+              : [],
+          )
+      : []
     const found = groups().flatMap((group) =>
       findIconChoices(group.items, words).map((item) => ({
         title: `${item.id}  ${item.name ?? ""}`,
@@ -49,7 +67,7 @@ export function DialogChatIcon(props: { sessionID: string; title: string; onDone
       !BuffSessionMarks.problem({ type: "icon", sessionID: "", icon: own }, BuffSessionMarks.EMPTY)
     )
       return [{ title: words, value: { icon: own } }]
-    if (!words) return [...lead, ...found.slice(0, shown())]
+    if (!words) return [...lead, ...lately, ...found.slice(0, shown())]
     // Enter takes the first one: the emoji called by the asked word goes before those that only show it.
     const first = plain(words).split(/\s+/)[0] ?? ""
     const called = (option: (typeof found)[number]) => plain(option.title.split("  ")[1] ?? "").startsWith(first)
@@ -73,7 +91,11 @@ export function DialogChatIcon(props: { sessionID: string; title: string; onDone
       }}
       onSelect={(option) =>
         void marks
-          .change({ type: "icon", sessionID: props.sessionID, ...option.value })
+          .change({
+            type: "icon",
+            sessionID: props.sessionID,
+            ...(option.value.icon ? { icon: option.value.icon } : {}),
+          })
           .then(props.onDone, (error: unknown) =>
             toast.show({ message: errorMessage(error), variant: "error", duration: 5000 }),
           )

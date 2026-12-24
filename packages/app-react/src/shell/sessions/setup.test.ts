@@ -37,7 +37,7 @@ test("«+» of the Setup section: the core opens a setup session, the window sho
   expect(shown).toEqual(["ses_new"])
 })
 
-test("a setup session the model opened from a session of this window is shown; every opening refreshes the list", async () => {
+test("#1261: a setup session is shown only when the person asked for it in this window; every opening refreshes the list", async () => {
   const { api } = fakeApi([
     { session: "ses_a" },
     { session: "ses_b", from: "ses_here" },
@@ -47,7 +47,7 @@ test("a setup session the model opened from a session of this window is shown; e
   let refreshed = 0
   await followSetupOpened(api, {
     signal: new AbortController().signal,
-    known: (id) => id === "ses_here",
+    askedHere: (id) => id === "ses_here",
     refresh: () => refreshed++,
     show: (session) => shown.push(session.id),
   })

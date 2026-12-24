@@ -26,6 +26,8 @@ export function useSessionMarks() {
     isSide: (sessionID: string) => Marks.isSide(current(), sessionID),
     /** Свой значок чата (#1241). */
     icon: (sessionID: string) => current().icons?.[sessionID],
+    /** Недавно выбранные значки (#1263), последний — первым. */
+    recentIcons: () => Marks.recentIcons(current()),
     /** Чаты со своими отметками: закреплённые и со значком. */
     marked: () => [...new Set([...current().pinned, ...Object.keys(current().icons ?? {})])],
     change: (input: Marks.Change) => rpc.change(input).then(mutate),

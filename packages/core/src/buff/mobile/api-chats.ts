@@ -3,6 +3,7 @@
 import { BuffExport } from "@opencode/schema/buff-export"
 import { BuffI18n } from "@opencode/schema/buff-i18n"
 import { BuffSearch } from "@opencode/schema/buff-search"
+import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { BuffLocale } from "../locale.js"
 import { chatsRoot, data, rpc, str, within, type Kit, type Ops } from "./api-kit.js"
 import { phoneRefusal } from "./refusal.js"
@@ -75,6 +76,12 @@ export function chatOps(kit: Kit): Ops {
         ...(icon ? { icon } : {}),
       })
       return {}
+    },
+    // Недавно выбранные значки (#1263): ими начинается выбор значка в любом клиенте.
+    "icons.recent": async () => {
+      const home = await kit.home()
+      const marks = await rpc<BuffSessionMarks.State | undefined>(kit, home.directory, "buff.session-marks", "get")
+      return { icons: marks ? BuffSessionMarks.recentIcons(marks) : [] }
     },
     // Ветка: история до сообщения (вся, если оно не названо) — новым чатом с именем по исходному.
     "session.fork": async (args) => {

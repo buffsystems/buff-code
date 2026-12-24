@@ -43,8 +43,8 @@ import { formatKeybindParts, type KeyLabel } from "../../commands/keybind"
 import { useHistory } from "../../router/router"
 import { TitleLoadingContext } from "./header"
 import { createMessageNavigation, messageAnchor } from "./navigation"
-import type { BackgroundTask } from "./background"
 import { moveToBackground, useBackground } from "./background-work"
+import { showWorking } from "./working"
 import { ErrorPage } from "../../shell/errors/error-page"
 import {
   bottomGap,
@@ -526,7 +526,7 @@ function deferredRow(timeline: TimelineContextValue, row: TimelineRow.TimelineRo
   return content?.type === "tool" && ["edit", "write"].includes(content.name)
 }
 
-/** "Working" under the latest turn while it runs without visible progress of its own. */
+/** "Working" under the latest turn while nothing else in it says so. */
 function Working(props: { centered: boolean }) {
   const i18n = useI18n()
   const timeline = useTimeline()
@@ -591,50 +591,6 @@ function Working(props: { centered: boolean }) {
       </div>
     </div>
   )
-}
-
-function showWorking(state: DataState, sessionID: string, projection: TimelineProjection, background: BackgroundTask[]) {
-  const backgrounded = new Set(background.map((task) => task.id))
-  if (state.session.active[sessionID] !== "running") return false
-  if (state.session.permission[sessionID]?.length || state.session.form[sessionID]?.length) return false
-  const active = projection.activeMessageID
-  if (!active) return false
-  const id = projection.assistantMessagesByParent.get(active)?.at(-1)?.id
-  const found = id ? findMessage(state, sessionID, id) : undefined
-  const assistant = found?.type === "assistant" ? found : undefined
-  if (assistant?.retry) return false
-  // Pending steers still project under the previous response until delivery. Its error must not
-  // hide feedback for a newly submitted prompt.
-  const steering = (state.session.pending[sessionID] ?? []).some(
-    (item) => item.type === "user" && item.delivery === "steer",
-  )
-  if (assistant?.error && !steering) return false
-  const content = assistant?.content.at(-1)
-  if (
-    assistant?.time.completed === undefined &&
-    assistant?.time.streamed === undefined &&
-    content?.type === "text" &&
-    content.text.trim()
-  )
-    return false
-  return !projection.rows.some((row) => {
-    if (row.userMessageID !== active) return false
-    if (row._tag === "Thinking") return true
-    if (row._tag === "Notice") {
-      const message = findMessage(state, sessionID, row.messageID)
-      return message?.type === "compaction" && message.status === "running"
-    }
-    // Used groups keep the fallback regardless of disclosure state.
-    if (row._tag !== "AssistantPart" || row.group.type === "context") return false
-    return (row.group.type === "part" ? [row.group.ref] : row.group.refs).some((ref) => {
-      const content = Timeline.resolveContent(findMessage(state, sessionID, ref.messageID), ref.partID)
-      if (content?.type !== "tool") return false
-      if (content.state.status === "streaming" || content.state.status === "running") return true
-      const metadata = "metadata" in content.state ? content.state.metadata : undefined
-      const taskID = metadata?.[content.name === "subagent" ? "sessionID" : "shellID"]
-      return backgrounded.has(content.id) || (typeof taskID === "string" && backgrounded.has(taskID))
-    })
-  })
 }
 
 // Rows cheap enough to mount in the first batch of a cold, pinned view.

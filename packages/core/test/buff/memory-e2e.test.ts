@@ -60,6 +60,16 @@ const answer = (text: string, tokens = { input: 0, output: 0 }) =>
     LLMEvent.textDelta({ id: "t", text }),
     LLMEvent.textEnd({ id: "t" }),
   )
+const thinking = (thought: string, text: string) =>
+  TestLLM.complete(
+    { reason: { normalized: "stop" } },
+    LLMEvent.reasoningStart({ id: "r" }),
+    LLMEvent.reasoningDelta({ id: "r", text: thought }),
+    LLMEvent.reasoningEnd({ id: "r" }),
+    LLMEvent.textStart({ id: "t" }),
+    LLMEvent.textDelta({ id: "t", text }),
+    LLMEvent.textEnd({ id: "t" }),
+  )
 const YES = '{"write_likely": true}'
 const NO = '{"write_likely": false}'
 // The part of the excerpt the pass is to judge; what was reviewed before it is context only.
@@ -836,3 +846,39 @@ test("a revert leaves a note alone that another chat changed after the reverted 
     }),
   )
 }, 60_000)
+
+test("#1262: «noted» without the call it was thinking of — the turn goes on once and the memory is saved", async () => {
+  const w = await world({ memory: { extraction: false, consolidation: false } })
+  await run(w, (s) =>
+    Effect.gen(function* () {
+      const chat = yield* s.sessions.create({ location: s.location, model })
+      yield* s.open
+      script.replies.main = (request) =>
+        said(request).includes("call_late")
+          ? answer("")
+          : said(request).includes("system-reminder")
+            ? TestLLM.tool("call_late", "memory_save", { ...SAVE, name: "answer-length", description: "Short answers" })
+            : thinking("Need call memory_save first. Then reply.", "Noted.")
+      yield* s.turn(chat.id, "Remember: answer me briefly.")
+      expect(yield* Effect.promise(() => fs.readFile(path.join(w.account, "answer-length.md"), "utf8"))).toContain(
+        "Short answers",
+      )
+      // The notice is hidden: it has no caption, so no screen shows it.
+      const notices = (yield* s.sessions.context(chat.id)).filter((message) => message.type === "synthetic")
+      expect(notices.map((message) => message.type === "synthetic" && message.description)).toEqual([undefined])
+
+      // Still no call after the notice: the turn ends, it is not asked again.
+      const before = script.of("main").length
+      script.replies.main = () => thinking("memory_save is not needed.", "Noted.")
+      yield* s.turn(chat.id, "Remember: Fridays are free.")
+      expect(script.of("main").length - before).toBe(2)
+
+      // Memory is paused in the chat — nothing to remind of.
+      const { rpc } = yield* s.open
+      yield* rpc.pause({ sessionID: chat.id, paused: true } as never)
+      const paused = script.of("main").length
+      yield* s.turn(chat.id, "Remember: Mondays too.")
+      expect(script.of("main").length - paused).toBe(1)
+    }),
+  )
+})

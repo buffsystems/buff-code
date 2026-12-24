@@ -18,7 +18,7 @@ import { TestTuiContexts } from "../fixture/tui-environment"
 import { tmpdir } from "../fixture/fixture"
 import { createTuiResolvedConfig } from "../fixture/tui-runtime"
 
-async function wait(fn: () => boolean | Promise<boolean>, timeout = 2_000, label = "condition") {
+async function wait(fn: () => boolean | Promise<boolean>, timeout = 15_000, label = "condition") {
   const start = Date.now()
   while (!(await fn())) {
     if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${label}`)

@@ -84,16 +84,24 @@ export function alwaysNote(
   const any = save.every((item) => item === "*")
   const what =
     request.action === "shell"
-      ? t("commands {list}", { list })
+      ? any
+        ? t("any commands")
+        : t("commands {list}", { list })
       : request.action === "edit"
         ? any
           ? t("edits to any files")
           : t("edits to {list}", { list })
         : request.action === "external_directory" || request.action === "read"
-          ? t("access to {list}", { list })
+          ? any
+            ? t("access to any files")
+            : t("access to {list}", { list })
           : t("tool {tool} — {calls}", { tool: request.action, calls: any ? t("any calls") : list })
   return t("«Always» remembers for this project: {what}.", { what })
 }
+
+/** Что назвать в запросе — файл, команду; правило «любой» (одна «*») человеку ничего не говорит (#1256). */
+export const namedResources = (resources: readonly string[]): string[] =>
+  resources.filter((resource) => resource !== "*")
 
 /** Запрос пришёл от субагента: его сессия — дочерняя. */
 export function fromSubagent(

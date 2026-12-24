@@ -5,19 +5,23 @@ import { readdir, stat } from "node:fs/promises"
 import path from "node:path"
 import { and, asc, eq, inArray } from "drizzle-orm"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { Event } from "@opencode/schema/project"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Global } from "@opencode/util/global"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
 import { KV } from "../kv.js"
+import { Project } from "../project.js"
 import { Session } from "../session.js"
 import { SessionEvent } from "../session/event.js"
 import { SessionMessage } from "../session/message.js"
 import { SessionSchema } from "../session/schema.js"
 import { SessionMessageTable, SessionTable } from "../session/sql.js"
+import { ClaudeMirrorArrivals } from "./claude-mirror/arrivals.js"
 import { ClaudeMirrorBusy } from "./claude-mirror/busy.js"
 import { ClaudeMirrorPlan } from "./claude-mirror/plan.js"
 import { ClaudeMirrorTurns } from "./claude-mirror/turns.js"
+import { ClaudeOwn } from "./claude/own.js"
 import { BuffHarnessImportService } from "./harness-import-service.js"
 import { HarnessChatsClaudeCode } from "./harness-import/chats/index.js"
 import { HarnessImport } from "./harness-import/index.js"
@@ -34,6 +38,8 @@ import { BuffLocale } from "./locale.js"
  *
  * Чат, в который написали из Buff Code (окно, консоль), диалогу больше не равен: он живёт своей
  * жизнью, и служба его не трогает (`foreign` — навсегда).
+ *
+ * Новые диалоги Claude Code служба приносит сама (#1254) — тому, кто согласился на перенос.
  *
  * Следит одна служба на машину — управляемая (`start`); без неё чат сверяется с диалогом, когда о
  * нём спрашивают (`follows`).
@@ -74,10 +80,20 @@ interface Kept {
 
 const KEPT = "buff.claudeMirror."
 const PREFIX = "claude:"
+/** Копии своих чатов, принесённые прежним импортом (#1253), уже убраны. */
+const TIDIED = "buff.claudeCopiesTidied"
+/** С какого времени новые диалоги Claude Code приносятся сами (#1254), мс. */
+const ARRIVALS = "buff.claudeArrivals"
 /** Сколько ждать тишины в файле, прежде чем читать его: Claude Code пишет ход записями подряд. */
 const SETTLE_MS = 250
 
 const encodeMessage = Schema.encodeSync(SessionMessage.Info)
+/** Сообщения диалога строками чата. */
+const freshOf = (messages: readonly SessionMessage.Info[]) =>
+  messages.map((message) => {
+    const { id, type, ...data } = encodeMessage(message)
+    return { id, type, data, created: DateTime.toEpochMillis(message.time.created) }
+  })
 
 const make = Effect.gen(function* () {
   const { db } = yield* Database.Service
@@ -86,6 +102,7 @@ const make = Effect.gen(function* () {
   const global = yield* Global.Service
   const sessions = yield* Session.Service
   const imports = yield* BuffHarnessImportService.Service
+  const projects = yield* Project.Service
   const run_ = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect as Effect.Effect<A>)
 
   const listeners = new Set<(change: Change) => void>()
@@ -96,6 +113,9 @@ const make = Effect.gen(function* () {
   // Чат Buff Code → диалог Claude Code (журнал переноса) и диалог → его файл.
   let chats = new Map<string, string>()
   let files = new Map<string, string>()
+  // Все диалоги Claude Code на машине и каталоги, где они лежат, — среди них появляются новые.
+  let every = new Map<string, string>()
+  let dirs: string[] = []
   const refresh = async () => {
     const ledger = await HarnessImport.Ledger.read(global.data)
     chats = new Map(
@@ -105,18 +125,26 @@ const make = Effect.gen(function* () {
     )
     const wanted = new Set(chats.values())
     const found = new Map<string, string>()
+    const all = new Map<string, string>()
     const root = path.join(claudeHome(), "projects")
-    for (const dir of await readdir(root).catch(() => [] as string[]))
+    const names = await readdir(root).catch(() => [] as string[])
+    for (const dir of names)
       for (const name of await readdir(path.join(root, dir)).catch(() => [] as string[])) {
         const id = name.endsWith(".jsonl") ? name.slice(0, -".jsonl".length) : undefined
+        if (id) all.set(id, path.join(root, dir, name))
         if (id && wanted.has(id)) found.set(id, path.join(root, dir, name))
       }
     files = found
+    every = all
+    dirs = names.map((name) => path.join(root, name))
     rewatch()
   }
 
   const kept = async (chat: string) => (await run_(kv.get(KEPT + chat))) as Kept | undefined
   const keep = (chat: string, value: Kept) => run_(kv.set(KEPT + chat, { ...value }))
+
+  /** Чат за диалогом больше не идёт. */
+  const part = (chat: string) => keep(chat, { tail: "", rows: 0, size: 0, mtime: 0, busy: false, foreign: true })
 
   const rows = (chat: SessionSchema.ID) =>
     run_(
@@ -209,7 +237,7 @@ const make = Effect.gen(function* () {
     const stored = ClaudeMirrorPlan.conversation(await rows(sessionID))
     const owned = was !== undefined && stored.length === was.rows && stored.at(-1)?.id === was.tail
     const leave = async () => {
-      await keep(chat, { tail: "", rows: 0, size: 0, mtime: 0, busy: false, foreign: true })
+      await part(chat)
       return undefined
     }
     // Служба знала чат, а последняя строка в нём не её: в чат написали из Buff Code.
@@ -221,10 +249,7 @@ const make = Effect.gen(function* () {
     }).catch(() => undefined)
     // Файл не прочитался или в нём пока нет сообщений — чат остаётся как был, до следующего раза.
     if (!read || !read.data.messages.length) return was ? { busy: was.busy, ...(was.waiting ? { waiting: true } : {}) } : undefined
-    const fresh = read.data.messages.map((message) => {
-      const { id, type, ...data } = encodeMessage(message)
-      return { id, type, data, created: DateTime.toEpochMillis(message.time.created) }
-    })
+    const fresh = freshOf(read.data.messages)
     const plan = ClaudeMirrorPlan.plan(stored, fresh, { owned })
     if (plan.kind === "foreign") return leave()
     const title = read.title?.trim() || info.value.title || ""
@@ -255,6 +280,58 @@ const make = Effect.gen(function* () {
     void next.finally(() => lines.get(chat) === next && lines.delete(chat)).catch(() => undefined)
     return next
   }
+
+  /** Чат — диалог, каким его принесли: из Buff Code в него ничего не написали. */
+  const untouched = async (chat: string, claude: string) => {
+    const was = await kept(chat)
+    const file = files.get(claude)
+    if (was?.foreign || !file) return false
+    const stored = ClaudeMirrorPlan.conversation(await rows(SessionSchema.ID.make(chat)))
+    if (!stored.length) return false
+    if (was) return stored.length === was.rows && stored.at(-1)?.id === was.tail
+    const read = await HarnessChatsClaudeCode.convert(file, { home: global.home, untitled: "" }).catch(() => undefined)
+    if (!read) return false
+    const fresh = freshOf(read.data.messages)
+    return ClaudeMirrorPlan.plan(stored, fresh, { owned: false }).kind !== "foreign"
+  }
+
+  // Принести диалог чатом — по одному: «открыть» и слежение за новыми не принесут его дважды.
+  let bringing: Promise<unknown> = Promise.resolve()
+  const bring = (claude: string) => {
+    const next = bringing.then(async () => {
+      await refresh()
+      const chat = chatOf(claude)
+      if (chat && (await sync(chat))) return { sessionID: chat, brought: false }
+      const brought = await imports.continueClaude(claude)
+      if (!brought) return undefined
+      await refresh()
+      return { sessionID: brought.sessionID, brought: true, ...(brought.model ? { model: brought.model } : {}) }
+    })
+    bringing = next.catch(() => undefined)
+    return next
+  }
+
+  // --- новые диалоги (#1254) --------------------------------------------------------------------
+  let since: number | undefined
+  /** Человек согласился на перенос — диалоги, начатые с этой минуты, приносятся; отказался — нет. */
+  const agreed = async (yes: boolean) => {
+    since = yes ? Date.now() : undefined
+    await run_(since === undefined ? kv.remove(ARRIVALS) : kv.set(ARRIVALS, since))
+  }
+  const arrive = ClaudeMirrorArrivals.make({
+    since: () => since,
+    known: (claude) => chatOf(claude) !== undefined,
+    own: (claude) => run_(ClaudeOwn.remembered(kv, claude)),
+    bring: async (claude) => {
+      const brought = await bring(claude)
+      if (!brought?.brought) return
+      await sync(brought.sessionID)
+      // О проекте, заведённом вместе с чатом, движок сам не говорит: открытое окно узнаёт о нём отсюда.
+      const chat = await run_(sessions.get(SessionSchema.ID.make(brought.sessionID)))
+      const project = (await run_(projects.list())).find((item) => item.id === chat.projectID)
+      if (project) await run_(bus.publish(Event.Updated, project))
+    },
+  })
 
   // --- слежение (только в управляемой службе) -------------------------------------------------
   let watching = false
@@ -294,27 +371,41 @@ const make = Effect.gen(function* () {
       // Каталога нет (Claude Code ещё не заводил его) — следить не за чем.
     }
   }
+  /** Перечитать каталоги Claude Code и принести то, что появилось. */
+  const look = () =>
+    void refresh()
+      .then(() => arrive(every))
+      .catch(() => undefined)
   function rewatch() {
     if (!watching) return
-    const wanted = new Set([...files.values()].map((file) => path.dirname(file)))
+    const wanted = new Set(since === undefined ? [...files.values()].map((file) => path.dirname(file)) : dirs)
+    const root = path.join(claudeHome(), "projects")
     const status = ClaudeMirrorBusy.directory(claudeHome())
     for (const [dir, watcher] of watchers)
-      if (dir !== status && !wanted.has(dir)) {
+      if (dir !== status && dir !== root && !wanted.has(dir)) {
         watcher.close()
         watchers.delete(dir)
       }
     listen(status, () => soon("status", () => void statusChanged().catch(() => undefined)))
+    // Новая папка — новый каталог: за ним тоже следить, а диалог в нём мог уже начаться.
+    if (since !== undefined) listen(root, () => soon("projects", look))
     for (const dir of wanted)
       listen(dir, (name) => {
         if (!name?.endsWith(".jsonl")) return
-        const chat = chatOf(name.slice(0, -".jsonl".length))
-        if (chat) soon(chat, () => void sync(chat).catch(() => undefined))
+        const claude = name.slice(0, -".jsonl".length)
+        const chat = chatOf(claude)
+        if (chat) return soon(chat, () => void sync(chat).catch(() => undefined))
+        if (since !== undefined) soon(claude, () => void arrive([[claude, path.join(dir, name)]]).catch(() => undefined))
       })
   }
 
   // Перенос чатов закончился — среди них могут быть диалоги Claude Code: за ними тоже следить.
   imports.watch((change) => {
     if (change.type === "chats" && change.job.state !== "running") void refresh().catch(() => undefined)
+    if (watching && change.type === "answered" && change.scope === "machine")
+      void agreed(change.answer === "imported")
+        .then(look)
+        .catch(() => undefined)
   })
 
   let ready: Promise<void> | undefined
@@ -348,23 +439,39 @@ const make = Effect.gen(function* () {
      * Чат диалога Claude Code: тот, что уже идёт за ним, или новый (`brought` — только что принесён;
      * `model` — модель его последнего ответа). Диалога нет или он пуст — `undefined`.
      */
-    open: async (claude: string): Promise<{ sessionID: string; brought: boolean; model?: string } | undefined> => {
+    open: (claude: string): Promise<{ sessionID: string; brought: boolean; model?: string } | undefined> => bring(claude),
+    /**
+     * Прежний импорт приносил копии чатов, которые Buff Code сам вёл через Claude Code (#1253). Один
+     * раз на машину такие копии отдаются `archive`; остаются исходный чат, копия, в которую написали,
+     * и копия, чьего исходного чата уже нет.
+     */
+    tidy: async (archive: (chat: string) => Promise<void>): Promise<void> => {
+      if (await run_(kv.get(TIDIED))) return
       await refresh()
-      const chat = chatOf(claude)
-      if (chat && (await sync(chat))) return { sessionID: chat, brought: false }
-      const brought = await imports.continueClaude(claude)
-      if (!brought) return undefined
-      await refresh()
-      return { sessionID: brought.sessionID, brought: true, ...(brought.model ? { model: brought.model } : {}) }
+      const led = chats.size ? await run_(ClaudeOwn.led(db)) : new Map<string, string>()
+      for (const [chat, claude] of [...chats]) {
+        const original = led.get(claude)
+        if (!original || original === chat || !(await untouched(chat, claude))) continue
+        await archive(chat)
+        await part(chat)
+      }
+      await run_(kv.set(TIDIED, true))
     },
     /** Следить за диалогами, пока жива область: файлы диалогов и запись Claude Code о процессах. */
     start: Effect.acquireRelease(
       Effect.promise(async () => {
         watching = true
+        if ((await imports.state({ scope: "machine" })) === "imported") {
+          const stored = await run_(kv.get(ARRIVALS))
+          if (typeof stored === "number") since = stored
+          else await agreed(true)
+        }
         await refresh().catch(() => undefined)
         working = await ClaudeMirrorBusy.read(claudeHome())
         // Что изменилось, пока службы не было: чаты, которые она уже вела.
         for (const chat of chats.keys()) if (await kept(chat)) void sync(chat, working).catch(() => undefined)
+        // Диалоги, начатые, пока службы не было.
+        void arrive(every).catch(() => undefined)
       }),
       () =>
         Effect.sync(() => {
@@ -387,5 +494,13 @@ const layer = Layer.effect(Service, make)
 export const node = makeGlobalNode({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, KV.node, Global.node, Session.node, BuffHarnessImportService.node],
+  deps: [
+    Database.node,
+    Bus.node,
+    KV.node,
+    Global.node,
+    Project.node,
+    Session.node,
+    BuffHarnessImportService.node,
+  ],
 })

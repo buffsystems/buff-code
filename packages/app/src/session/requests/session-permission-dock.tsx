@@ -26,6 +26,8 @@ export function SessionPermissionDock(props: {
   // Buff (#450): отказ с пояснением уходит модели, и ход продолжается.
   const [feedback, setFeedback] = createSignal("")
   const alwaysNote = () => BuffPermissionMode.alwaysNote(props.request, buffText.t)
+  // Buff (#1256): правило «любой» — не строка для человека.
+  const resources = () => BuffPermissionMode.namedResources(props.request.resources)
   // Buff (#470): правка видна в самом запросе — дифф, который положил инструмент.
   const fileComponent = useFileComponent()
   const diffs = createMemo(() =>
@@ -104,11 +106,11 @@ export function SessionPermissionDock(props: {
         </div>
       </Show>
 
-      <Show when={props.request.resources.length > 0}>
+      <Show when={resources().length > 0}>
         <div data-slot="permission-row">
           <span data-slot="permission-spacer" aria-hidden="true" />
           <div data-slot="permission-patterns">
-            <For each={props.request.resources}>
+            <For each={resources()}>
               {(pattern) => <code class="text-12-regular text-text-base break-all">{pattern}</code>}
             </For>
           </div>

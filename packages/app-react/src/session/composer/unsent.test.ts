@@ -44,3 +44,15 @@ test("an empty side adds no blank lines", () => {
   expect(words(joined([text("")], [text("only this")]))).toBe("only this")
   expect(words(joined([text("typed")], [text("  ")]))).toBe("typed")
 })
+
+test("a mark set aside gives its number up to the same mark in the box, with its attachment", () => {
+  const image = (id: string) => ({ type: "image", id, filename: id, mime: "image/png", mark: 1 }) as unknown as Prompt[number]
+  const result = joined([text("на [Картинка 1] смотри"), image("now")], [text("и [Картинка 1] тоже"), image("kept")])
+  expect(result.flatMap((part) => ("content" in part ? [part.content] : [])).join("")).toBe(
+    "на [Картинка 1] смотри\n\nи [Картинка 2] тоже",
+  )
+  expect(result.filter((part) => part.type === "image")).toMatchObject([
+    { id: "now", mark: 1 },
+    { id: "kept", mark: 2 },
+  ])
+})

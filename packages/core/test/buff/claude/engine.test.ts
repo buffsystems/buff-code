@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import type { LLMEvent } from "@opencode/ai"
 import { Effect, Fiber, Stream } from "effect"
+import { KV } from "@opencode/core/kv"
 import { ClaudeEngine } from "../../../src/buff/claude/engine"
 import { ClaudeProtocol } from "../../../src/buff/claude/protocol"
 
@@ -23,11 +24,20 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+/** Что движок записал: сессия Claude Code → чат. */
+const kept = new Map<string, unknown>()
+const kv = KV.Service.of({
+  get: (key) => Effect.sync(() => kept.get(key) as KV.Value | undefined),
+  set: (key, value) => Effect.sync(() => void kept.set(key, value)),
+  remove: (key) => Effect.sync(() => void kept.delete(key)),
+  scan: () => Effect.succeed({ entries: [] }),
+})
+
 const run = <A>(body: (engine: ClaudeEngine.Interface) => Effect.Effect<A, unknown>) =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* body(yield* ClaudeEngine.Service)
-    }).pipe(Effect.provide(ClaudeEngine.layer), Effect.scoped) as Effect.Effect<A>,
+    }).pipe(Effect.provide(ClaudeEngine.layer), Effect.provideService(KV.Service, kv), Effect.scoped) as Effect.Effect<A>,
   )
 
 const input = (asked: string[], messages: string[]): ClaudeEngine.StepInput => ({
@@ -69,6 +79,8 @@ describe("движок Claude Code", () => {
         // Якорь шага: сессия Claude Code, её сообщение и чат-владелец.
         expect(finish.providerMetadata?.anthropic).toMatchObject({ owner: "ses_test" })
         expect(typeof finish.providerMetadata?.anthropic?.uuid).toBe("string")
+        // #1253: сессия записана за чатом — импорт не примет её за чужую.
+        expect(kept.get(`buff.claudeOwn.${finish.providerMetadata?.anthropic?.session}`)).toBe("ses_test")
 
         const written = yield* engine.result("ses_test", call.type === "tool-call" ? call.id : "")
         expect(written.error).toBe(false)
