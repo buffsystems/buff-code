@@ -180,15 +180,22 @@ describe("новые диалоги Claude Code (#1254)", () => {
       yield* Effect.promise(() => imports.decline(machine))
       const before = yield* titles
       yield* mirror.start
+      // Открыт до согласия, а первое сообщение — после (#1287): это новый диалог.
+      yield* claude.opened("work", "ask-open")
       yield* claude.opened("work", "ask-before")
       yield* claude.asked("work", "ask-before")
       yield* Effect.promise(() => Bun.sleep(600))
       expect(yield* titles).toEqual(before)
 
       yield* Effect.promise(() => imports.apply(machine, []))
+      // Служба узнаёт о согласии не сразу; начатое раньше, чем узнала, она не приносит.
+      for (let i = 0; i < 200 && (yield* kv.get("buff.claudeArrivals")) === undefined; i++)
+        yield* Effect.promise(() => Bun.sleep(25))
       yield* claude.opened("work", "ask-after")
-      yield* claude.asked("work", "ask-after", { at: Date.now() + 5 })
+      yield* claude.asked("work", "ask-after")
       yield* appears("Question of ask-after")
+      yield* claude.asked("work", "ask-open")
+      yield* appears("Question of ask-open")
       expect(yield* titles).not.toContain("Question of ask-before")
     }),
   )

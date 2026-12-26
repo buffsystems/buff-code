@@ -47,9 +47,26 @@ export function of(files: readonly string[], isAlive: (pid: number) => boolean =
   return dialogs
 }
 
+/**
+ * Содержимое записи. Claude Code переписывает её на месте: прочитанная на полуслове выглядела бы
+ * концом хода, поэтому неполная читается ещё раз. Записи нет — процесс её убрал.
+ */
+async function whole(file: string, attempts = 5): Promise<string> {
+  const text = await readFile(file, "utf8").catch(() => undefined)
+  if (text === undefined) return ""
+  try {
+    JSON.parse(text)
+    return text
+  } catch {
+    if (attempts <= 1) return text
+    await new Promise((done) => setTimeout(done, 20))
+    return whole(file, attempts - 1)
+  }
+}
+
 export async function read(claudeHome: string, isAlive: (pid: number) => boolean = alive): Promise<Dialogs> {
   const dir = directory(claudeHome)
   const names = (await readdir(dir).catch(() => [] as string[])).filter((name) => /^\d+\.json$/.test(name))
-  const files = await Promise.all(names.map((name) => readFile(path.join(dir, name), "utf8").catch(() => "")))
+  const files = await Promise.all(names.map((name) => whole(path.join(dir, name))))
   return of(files, isAlive)
 }

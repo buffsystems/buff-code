@@ -41,4 +41,18 @@ describe("какие диалоги Claude Code сейчас в работе (#1
     await writeFile(path.join(home, "sessions", "10.abc.key"), "not ours to read")
     expect(await ClaudeMirrorBusy.read(home, () => true)).toEqual(new Map([["a", "busy"]]))
   })
+
+  test("запись, прочитанная на полуслове, читается ещё раз, а не считается концом хода (#1287)", async () => {
+    const torn = await mkdtemp(path.join(os.tmpdir(), "claude-torn-"))
+    await mkdir(path.join(torn, "sessions"))
+    const file = path.join(torn, "sessions", "10.json")
+    await writeFile(file, "")
+    const read = ClaudeMirrorBusy.read(torn, () => true)
+    await Bun.sleep(30)
+    await writeFile(file, state(10, "a", "busy"))
+    expect([...(await read)]).toEqual([["a", "busy"]])
+    await writeFile(file, "not json")
+    expect(await ClaudeMirrorBusy.read(torn, () => true)).toEqual(new Map())
+    await rm(torn, { recursive: true, force: true })
+  })
 })

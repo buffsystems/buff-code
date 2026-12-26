@@ -369,6 +369,12 @@ describe("BuffChatPlugin (#979)", () => {
     references: [] as { name: string; text: string }[],
     libraries: [] as { name: string; url: string; kind: "module" | "script" }[],
   }
+  /** Until the tool has handed its examples to the app: a fixed pause is too short on a busy machine (#1281). */
+  const asked = (progress: readonly unknown[]) =>
+    Effect.gen(function* () {
+      while (!progress.length) yield* Effect.sleep("5 millis")
+    }).pipe(Effect.timeout("5 seconds"))
+
   const call = (progress: Array<Record<string, unknown>> = []) => ({
     sessionID: "ses_1",
     agent: "setup",
@@ -525,7 +531,7 @@ describe("BuffChatPlugin (#979)", () => {
       yield* drafted(store)
       const progress: Array<Record<string, unknown>> = []
       const running = yield* Effect.forkChild(store.tools.test({ id: "funnel" }, call(progress)))
-      yield* Effect.sleep("30 millis")
+      yield* asked(progress)
       const task = BuffChatPlugin.testOf(progress[0])
       expect(task).toMatchObject({
         id: "funnel",
@@ -543,8 +549,9 @@ describe("BuffChatPlugin (#979)", () => {
     Effect.gen(function* () {
       const { rpc, store } = yield* setup()
       yield* drafted(store)
-      const running = yield* Effect.forkChild(store.tools.test({ id: "funnel" }, call()))
-      yield* Effect.sleep("30 millis")
+      const progress: Array<Record<string, unknown>> = []
+      const running = yield* Effect.forkChild(store.tools.test({ id: "funnel" }, call(progress)))
+      yield* asked(progress)
       yield* rpc.report({ session: "ses_1", call: "call_1", example: "week", ok: false, error: "x is not defined" })
       expect(yield* Fiber.join(running)).toContain("week: FAILED — x is not defined")
       const silent = yield* store.tools.test({ id: "funnel" }, call())

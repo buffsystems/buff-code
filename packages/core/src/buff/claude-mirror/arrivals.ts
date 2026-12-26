@@ -19,6 +19,9 @@ export interface Deps {
   readonly bring: (dialog: string) => Promise<void>
 }
 
+/** Насколько время файла может отставать от часов: ядро и файловая система его округляют. */
+const FILE_TIME_MS = 2_000
+
 /** Запуск без человека: `claude -p` и программы на его SDK. */
 const unattended = (entrypoint: string | undefined) => entrypoint?.startsWith("sdk-") === true
 
@@ -34,8 +37,9 @@ export function make(deps: Deps) {
       passed.add(dialog)
       return false
     }
-    // Файл не менялся с тех пор — и начат раньше: читать его незачем.
-    if (size.mtimeMs < since) return no()
+    // Файл не менялся с тех пор: читать его незачем. Но это не «нет»: диалог мог быть открыт раньше,
+    // а первое сообщение в нём — ещё впереди.
+    if (size.mtimeMs < since - FILE_TIME_MS) return false
     const peek = await HarnessChatsClaudeCode.peek(file).catch(() => undefined)
     // Диалог открыт, а не написано ещё ничего: решится, когда напишут.
     if (!peek || peek.silent || peek.created === undefined) return false

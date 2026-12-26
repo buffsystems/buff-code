@@ -116,7 +116,7 @@ const make = Effect.gen(function* () {
   // Все диалоги Claude Code на машине и каталоги, где они лежат, — среди них появляются новые.
   let every = new Map<string, string>()
   let dirs: string[] = []
-  const refresh = async () => {
+  const refresh = async (): Promise<void> => {
     const ledger = await HarnessImport.Ledger.read(global.data)
     chats = new Map(
       Object.entries(ledger.chats).flatMap(([key, chat]) =>
@@ -137,7 +137,9 @@ const make = Effect.gen(function* () {
     files = found
     every = all
     dirs = names.map((name) => path.join(root, name))
-    rewatch()
+    // За каталогом стали следить только сейчас: появившееся между его чтением и этой минутой не
+    // придёт событием — каталоги читаются ещё раз.
+    if (rewatch()) await refresh()
   }
 
   const kept = async (chat: string) => (await run_(kv.get(KEPT + chat))) as Kept | undefined
@@ -217,6 +219,9 @@ const make = Effect.gen(function* () {
       },
     )
 
+  /** Состояние незаконченных диалогов, с каким их чаты сверялись последний раз. */
+  const checked = new Map<string, ClaudeMirrorBusy.State>()
+
   /**
    * Сверить чат с диалогом. Ответ — идёт ли чат за диалогом (и работает ли над ним Claude Code);
    * `undefined` — не идёт: не из Claude Code, продолжен в Buff Code, или диалога больше нет.
@@ -229,7 +234,10 @@ const make = Effect.gen(function* () {
     const file = files.get(claude)
     const size = file ? await stat(file).catch(() => undefined) : undefined
     if (!file || !size) return undefined
-    const turn = turnOf(now.get(claude))
+    const state = now.get(claude)
+    if (state) checked.set(claude, state)
+    else checked.delete(claude)
+    const turn = turnOf(state)
     if (was && was.size === size.size && was.mtime === size.mtimeMs && sameTurn(was, turn)) return turn
     const sessionID = SessionSchema.ID.make(chat)
     const info = await run_(sessions.get(sessionID).pipe(Effect.option))
@@ -348,18 +356,18 @@ const make = Effect.gen(function* () {
     )
   }
   const chatOf = (claude: string) => [...chats].find(([, id]) => id === claude)?.[0]
-  let working: ClaudeMirrorBusy.Dialogs = new Map()
   const statusChanged = async () => {
     const now = await ClaudeMirrorBusy.read(claudeHome())
-    const flipped = [...new Set([...now.keys(), ...working.keys()])].filter((id) => now.get(id) !== working.get(id))
-    working = now
+    // Сравнивается с тем, что знает сам чат: перемену могла раньше заметить сверка его файла.
+    const flipped = [...new Set([...now.keys(), ...checked.keys()])].filter((id) => now.get(id) !== checked.get(id))
     for (const claude of flipped) {
       const chat = chatOf(claude)
       if (chat) void sync(chat, now).catch(() => undefined)
     }
   }
-  const listen = (dir: string, changed: (name: string | null) => void) => {
-    if (watchers.has(dir)) return
+  /** Следить за каталогом; `true` — слежение началось сейчас. */
+  const listen = (dir: string, changed: (name: string | null) => void): boolean => {
+    if (watchers.has(dir)) return false
     try {
       const watcher = watch(dir, (_event, name) => changed(name === null ? null : String(name)))
       watcher.on("error", () => {
@@ -367,8 +375,10 @@ const make = Effect.gen(function* () {
         watchers.delete(dir)
       })
       watchers.set(dir, watcher)
+      return true
     } catch {
       // Каталога нет (Claude Code ещё не заводил его) — следить не за чем.
+      return false
     }
   }
   /** Перечитать каталоги Claude Code и принести то, что появилось. */
@@ -376,8 +386,9 @@ const make = Effect.gen(function* () {
     void refresh()
       .then(() => arrive(every))
       .catch(() => undefined)
-  function rewatch() {
-    if (!watching) return
+  /** Следить за нужными каталогами; `true` — среди каталогов диалогов есть новые. */
+  function rewatch(): boolean {
+    if (!watching) return false
     const wanted = new Set(since === undefined ? [...files.values()].map((file) => path.dirname(file)) : dirs)
     const root = path.join(claudeHome(), "projects")
     const status = ClaudeMirrorBusy.directory(claudeHome())
@@ -388,15 +399,18 @@ const make = Effect.gen(function* () {
       }
     listen(status, () => soon("status", () => void statusChanged().catch(() => undefined)))
     // Новая папка — новый каталог: за ним тоже следить, а диалог в нём мог уже начаться.
-    if (since !== undefined) listen(root, () => soon("projects", look))
-    for (const dir of wanted)
-      listen(dir, (name) => {
+    let added = since !== undefined && listen(root, () => soon("projects", look))
+    for (const dir of wanted) {
+      const started = listen(dir, (name) => {
         if (!name?.endsWith(".jsonl")) return
         const claude = name.slice(0, -".jsonl".length)
         const chat = chatOf(claude)
         if (chat) return soon(chat, () => void sync(chat).catch(() => undefined))
         if (since !== undefined) soon(claude, () => void arrive([[claude, path.join(dir, name)]]).catch(() => undefined))
       })
+      added ||= started
+    }
+    return added
   }
 
   // Перенос чатов закончился — среди них могут быть диалоги Claude Code: за ними тоже следить.
@@ -467,7 +481,7 @@ const make = Effect.gen(function* () {
           else await agreed(true)
         }
         await refresh().catch(() => undefined)
-        working = await ClaudeMirrorBusy.read(claudeHome())
+        const working = await ClaudeMirrorBusy.read(claudeHome())
         // Что изменилось, пока службы не было: чаты, которые она уже вела.
         for (const chat of chats.keys()) if (await kept(chat)) void sync(chat, working).catch(() => undefined)
         // Диалоги, начатые, пока службы не было.

@@ -204,6 +204,15 @@ describe("чат идёт за диалогом Claude Code (#1198)", () => {
         expect(told.at(-1)).toEqual({ sessionID: chat, busy: true, ...(now ? { waiting: now } : {}) })
       }
 
+      // Ответ человека, пока чат открыт (#1287): вопрос первой заметила сверка чата, а не слежение.
+      yield* claude.status("waiting")
+      expect(yield* Effect.promise(() => mirror.follows(chat))).toEqual({ busy: true, waiting: true })
+      yield* claude.status("busy")
+      yield* Effect.promise(async () => {
+        for (let i = 0; i < 80 && told.at(-1)?.waiting; i++) await Bun.sleep(25)
+      })
+      expect(told.at(-1)).toEqual({ sessionID: chat, busy: true })
+
       // Claude Code закончил, не написав больше ничего (ход остановили): статус один доходит тоже.
       yield* claude.status("idle")
       yield* Effect.promise(async () => {
