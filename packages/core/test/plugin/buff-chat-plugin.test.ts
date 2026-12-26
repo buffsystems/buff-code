@@ -1,6 +1,6 @@
 // Плагины чатов (#595, #979): ядро читает папки плагинов, отдаёт список и отрисовщик,
 // выключает плагин, не трогая папку, и рассказывает модели о включённых.
-import { describe, expect } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -310,7 +310,11 @@ describe("BuffChatPlugin (#979)", () => {
         Effect.promise(() => fs.mkdtemp(path.join(os.tmpdir(), "buff-chat-plugin-"))),
         (directory) => Effect.promise(() => fs.rm(directory, { recursive: true, force: true })),
       )
-      yield* put(user, path.join(".builtin", "charts"), { "GUIDE.md": "Old guide.", "old-only.md": "gone", ".version": "old" })
+      yield* put(user, path.join(".builtin", "charts"), {
+        "GUIDE.md": "Old guide.",
+        "old-only.md": "gone",
+        ".version": "old",
+      })
       yield* put(user, "sales-map", files({ "GUIDE.md": "My own guide." }))
       const own = path.join(user, BuffChatPlugin.DIR, "sales-map", "GUIDE.md")
       const laid = path.join(user, BuffChatPlugin.DIR, ".builtin", "charts")
@@ -454,7 +458,7 @@ describe("BuffChatPlugin (#979)", () => {
       expect(
         yield* refusal({ libraries: [{ name: "Bad Name", url: "https://x.example/a.js", kind: "module" }] }),
       ).toContain("«Bad Name»")
-      const flip = <A,>(effect: Effect.Effect<A, { message: string }>) =>
+      const flip = <A>(effect: Effect.Effect<A, { message: string }>) =>
         effect.pipe(
           Effect.flip,
           Effect.map((error) => error.message),
@@ -492,7 +496,13 @@ describe("BuffChatPlugin (#979)", () => {
       })
       expect(text).toContain("Could not download")
       expect(text).toContain("gone")
-      const folder = path.join(user, BuffChatPlugin.DIR, BuffChatPlugin.DRAFTS, "funnel", BuffChatPlugin.FILES.libraries)
+      const folder = path.join(
+        user,
+        BuffChatPlugin.DIR,
+        BuffChatPlugin.DRAFTS,
+        "funnel",
+        BuffChatPlugin.FILES.libraries,
+      )
       expect((yield* Effect.promise(() => fs.readdir(folder))).map((name) => name.split("-")[0]).toSorted()).toEqual([
         "answer",
         "lib",
@@ -573,6 +583,38 @@ describe("BuffChatPlugin (#979)", () => {
       expect(text).toContain("sales-map — «Sales map», blocks: sales-map; all projects; switched off by the user")
       expect(text).toContain("no-view")
       expect(text).toContain("BROKEN")
+    }),
+  )
+})
+
+// A visual that failed (#1271): the model hears the reason with the next message, once and only of
+// the answer the person has just seen — a chat opened again reports its old failures too.
+describe("a visual that did not draw", () => {
+  const said = (id: string, type: string) => ({ id, type })
+  test("the last answer is what the model said between the person's last two messages", () => {
+    const chat = [said("u1", "user"), said("a1", "assistant"), said("u2", "user")]
+    expect(
+      BuffChatPluginStore.lastAnswer([...chat, said("a2", "assistant"), said("a3", "assistant"), said("u3", "user")]),
+    ).toEqual(["a2", "a3"])
+    // The turn that is running now is not an answer the person has seen.
+    expect(BuffChatPluginStore.lastAnswer([...chat, said("a2", "assistant")])).toEqual(["a1"])
+    expect(BuffChatPluginStore.lastAnswer([])).toEqual([])
+  })
+
+  it.live("a failure does not touch the state its visual told, and neither is told to another chat", () =>
+    Effect.gen(function* () {
+      const { rpc, store, user } = yield* setup()
+      yield* put(user, "sales-map", files())
+      yield* rpc.context({ session: "ses_1", frame: "msg_1:0", id: "sales-map", text: "Region: North" })
+      yield* rpc.context({ session: "ses_1", frame: "msg_1:0", id: "sales-map", error: "x is null" })
+      expect(store.context("ses_1")).toContain("Region: North")
+      expect(store.context("ses_1")).not.toContain("x is null")
+      expect(yield* store.failed("ses_2")).toBeUndefined()
+      yield* rpc.context({ session: "ses_1", frame: "msg_1:0", id: "sales-map", error: "" })
+      expect(yield* store.failed("ses_1")).toBeUndefined()
+      expect(
+        yield* rpc.context({ session: "ses_1", frame: "a", id: "nope", error: "x" }).pipe(Effect.flip),
+      ).toMatchObject({ type: "invalid" })
     }),
   )
 })

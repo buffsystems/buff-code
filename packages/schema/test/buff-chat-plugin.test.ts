@@ -52,7 +52,10 @@ describe("the plugin description file", () => {
     expect(BuffChatPlugin.localized(entry, "ru")).toMatchObject({ name: "Графики", description: "Графики по числам" })
     // The exact language, then its base; a part the label lacks stays as described.
     expect(BuffChatPlugin.localized(entry, "ru-RU").name).toBe("Графики")
-    expect(BuffChatPlugin.localized(entry, "pt-BR")).toMatchObject({ name: "Gráficos", description: "Draws charts from numbers" })
+    expect(BuffChatPlugin.localized(entry, "pt-BR")).toMatchObject({
+      name: "Gráficos",
+      description: "Draws charts from numbers",
+    })
     expect(BuffChatPlugin.localized(entry, "fr")).toBe(entry)
     expect(BuffChatPlugin.manifestOf(manifest({ labels: "ru" }))).toEqual({
       manifest: { name: "Charts", description: "Draws charts from numbers", blocks: ["chart"] },
@@ -187,6 +190,14 @@ describe("what a visual tells the model", () => {
       ]),
     ).toBe("The user set:\n\n- Charts: Year: 2025\n- Map: Region: North")
   })
+  test("a visual that did not draw is told apart from what was set (#1271)", () => {
+    const both = `${template}\n---failed---\nDid not draw:\n\n{{items}}\n---failed-item---\n- {{plugin}}: {{error}}`
+    expect(BuffChatPlugin.failedText(both, [{ plugin: "Visual", error: " x is null " }])).toBe(
+      "Did not draw:\n\n- Visual: x is null",
+    )
+    expect(BuffChatPlugin.contextText(both, [{ plugin: "Map", text: "North" }])).toBe("The user set:\n\n- Map: North")
+    expect(BuffChatPlugin.failedText(both, [])).toBeUndefined()
+  })
   test("nothing set — nothing said", () => {
     expect(BuffChatPlugin.contextText(template, [])).toBeUndefined()
   })
@@ -225,7 +236,12 @@ describe("a plugin the model saves", () => {
     expect(BuffChatPlugin.folderOf(input)).toEqual({
       files: {
         "plugin.json": JSON.stringify(
-          { name: "Sales map", summary: "Sales by region on a map", description: "Shows sales on a map", blocks: ["sales-map"] },
+          {
+            name: "Sales map",
+            summary: "Sales by region on a map",
+            description: "Shows sales on a map",
+            blocks: ["sales-map"],
+          },
           null,
           2,
         ),
@@ -287,7 +303,10 @@ describe("a plugin the model saves", () => {
     )
     // Where it goes to the network is said before it is saved (#991).
     expect(
-      BuffChatPlugin.saveConfirmation({ ...input, scope: "user", hosts: ["cdn.example.com", "tiles.example.org"] }, ru)[3],
+      BuffChatPlugin.saveConfirmation(
+        { ...input, scope: "user", hosts: ["cdn.example.com", "tiles.example.org"] },
+        ru,
+      )[3],
     ).toBe("Загружает из сети: cdn.example.com, tiles.example.org")
   })
   test("libraries are kept in the description; a bad one is refused with the reason", () => {

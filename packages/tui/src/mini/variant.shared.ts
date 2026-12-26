@@ -8,6 +8,7 @@
 // variant and the persisted file.
 import { createSession, sessionVariant, type RunSession, type SessionMessages } from "./session.shared"
 import type { RunInput, RunProvider } from "./types"
+import { variantLabel } from "../util/model"
 import { cycleModelVariant, normalizeModelVariant } from "../model-preference"
 
 export function modelInfo(providers: RunProvider[] | undefined, model: NonNullable<RunInput["model"]>) {
@@ -24,7 +25,7 @@ export function formatModelLabel(
   providers?: RunProvider[],
 ): string {
   const names = modelInfo(providers, model)
-  const label = variant ? ` · ${variant}` : ""
+  const label = variant ? ` · ${variantLabel(variant)}` : ""
   return `${names.model} · ${names.provider}${label}`
 }
 

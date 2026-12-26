@@ -11,6 +11,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { Permission } from "../permission.js"
 import { AbsolutePath } from "../schema.js"
+import { SessionSchema } from "../session/schema.js"
 import { Skill } from "../skill.js"
 import { BuffChatPluginBuiltin } from "./chat-plugin/builtin/index.js"
 import { BuffChatPluginLibraries } from "./chat-plugin-libraries.js"
@@ -119,6 +120,15 @@ export function load(
     examples: names.flatMap((name) => EXAMPLE.exec(name)?.[1] ?? []),
     ...(problem ? { problem } : {}),
   }
+}
+
+/** Сообщения последнего ответа модели: между двумя последними сообщениями человека. */
+export function lastAnswer(messages: readonly { readonly id: string; readonly type: string }[]): string[] {
+  const asked = messages.findLastIndex((message) => message.type === "user")
+  const before = messages.slice(0, Math.max(asked, 0))
+  return before
+    .slice(before.findLastIndex((message) => message.type === "user") + 1)
+    .flatMap((message) => (message.type === "assistant" ? [message.id] : []))
 }
 
 export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Context, options: Options) {
@@ -269,6 +279,22 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
   const context = (session: string) =>
     BuffChatPlugin.contextText(contextTemplate, [...(states.get(session)?.values() ?? [])])
 
+  /** Чаты, где визуализация не нарисовалась (#1271): по рамке — плагин и ошибка его отрисовщика. */
+  const failures = new Map<string, Map<string, { readonly plugin: string; readonly error: string }>>()
+  /**
+   * Что сказать модели о ненарисованном: только о её последнем ответе. Клиент рисует чат заново при
+   * каждом открытии и снова сообщает о старых ошибках — исправленное и забытое модель не слышит.
+   */
+  const failed = Effect.fnUntraced(function* (session: string) {
+    const frames = failures.get(session)
+    if (!frames) return undefined
+    const answered = lastAnswer(yield* ctx.session.context({ sessionID: SessionSchema.ID.make(session) }))
+    return BuffChatPlugin.failedText(
+      contextTemplate,
+      [...frames].flatMap(([frame, failure]) => (answered.some((id) => frame.startsWith(`${id}:`)) ? [failure] : [])),
+    )
+  })
+
   const desk = BuffChatPluginTests.make()
 
   const refused =
@@ -335,6 +361,17 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
         }).pipe(refused(call)),
       context: (input, call) =>
         Effect.gen(function* () {
+          if (input.error !== undefined) {
+            const error = input.error.trim().slice(0, BuffChatPlugin.LIMITS.errorChars)
+            const failing = failures.get(input.session) ?? new Map<string, { plugin: string; error: string }>()
+            failing.delete(input.frame)
+            if (error) failing.set(input.frame, { plugin: (yield* find(input.id)).entry.name, error })
+            for (const frame of [...failing.keys()].slice(0, -BuffChatPlugin.LIMITS.contextFrames))
+              failing.delete(frame)
+            if (failing.size) failures.set(input.session, failing)
+            else failures.delete(input.session)
+            return undefined
+          }
           const text = input.text?.trim() ?? ""
           const frames = states.get(input.session) ?? new Map<string, { plugin: string; text: string }>()
           if (!text) {
@@ -386,13 +423,15 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
   changed = sync.pipe(Effect.andThen(registration.events.emit("changed", {})), Effect.ignore)
 
   yield* ctx.session.hook("context", (event) =>
-    system.pipe(
-      Effect.map((text) => {
-        if (text) event.system.push(SystemPart.make(text))
-        const told = context(event.sessionID)
-        if (told) event.system.push(SystemPart.make(told))
-      }),
-    ),
+    Effect.gen(function* () {
+      const text = yield* system
+      if (text) event.system.push(SystemPart.make(text))
+      const told = context(event.sessionID)
+      if (told) event.system.push(SystemPart.make(told))
+      // Чат не прочитался — ход идёт без подсказки об ошибке.
+      const broken = yield* failed(event.sessionID).pipe(Effect.orElseSucceed(() => undefined))
+      if (broken) event.system.push(SystemPart.make(broken))
+    }),
   )
 
   const known = (plugins: readonly Loaded[]) =>
@@ -413,6 +452,7 @@ export const register = Effect.fn("BuffChatPlugin.register")(function* (ctx: Con
     tools,
     system,
     context,
+    failed,
     all: all.pipe(Effect.map((plugins) => plugins.map(entryOf))),
     changed: Effect.suspend(() => changed),
   }

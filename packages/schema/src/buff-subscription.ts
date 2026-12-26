@@ -122,6 +122,8 @@ export interface Tier {
   readonly input: readonly string[]
   readonly outputs: readonly string[]
   readonly tools: boolean
+  /** Уровни размышлений на выбор, кроме «По умолчанию» (#1274); сервер старше поля их не называет. */
+  readonly levels: readonly string[]
 }
 
 /** Пределы большого запроса этой установки (их задаёт оператор): тело, часть, число частей, срок. */
@@ -162,6 +164,7 @@ export function models(reply: unknown): Models {
         input: input.length ? input : ["text"],
         outputs: outputs.length ? outputs : ["text"],
         tools: tier.tools !== false,
+        levels: strings(tier.levels),
       },
     ]
   })

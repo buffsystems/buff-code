@@ -94,6 +94,10 @@ export function ChatPlugins(props: {
         void live.current.rpc
           .context({ session: sessionID, frame, id: plugin.id, ...(text ? { text } : {}) }, at(directory))
           .catch(() => undefined),
+      setFailure: (frame, error, plugin) =>
+        void live.current.rpc
+          .context({ session: sessionID, frame, id: plugin.id, error: error ?? "" }, at(directory))
+          .catch(() => undefined),
       openLink: async (url) => {
         const t = live.current.t
         const agreed = await confirm(live.current.dialog, {

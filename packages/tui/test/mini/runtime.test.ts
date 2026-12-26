@@ -156,7 +156,7 @@ describe("run interactive runtime", () => {
       model: "Resolved Model · Test Provider",
       selection: { providerID: "test", modelID: "resolved" },
     })
-    expect(lifecycle.onCycleVariant?.()).toMatchObject({ status: "вариант low", variant: "low" })
+    expect(lifecycle.onCycleVariant?.()).toMatchObject({ status: "размышления: Низкие", variant: "low" })
     lifecycle.onAgentSelect?.("review")
     await ui.promptReady
     expect(ui.submit("hello")).toBe(true)
@@ -405,7 +405,7 @@ describe("run interactive runtime", () => {
     expect(titles).toEqual(["Resume"])
     expect(events).toContainEqual({
       type: "model",
-      model: "Little Frank · OpenAI · high",
+      model: "Little Frank · OpenAI · Высокие",
       selection: { providerID: "openai", modelID: "gpt-5" },
     })
   })

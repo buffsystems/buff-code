@@ -27,7 +27,10 @@ export function pluginOps(kit: Kit): Ops {
     "plugins.list": async (args) => ({
       plugins: ((await call<{ plugins: BuffChatPlugin.Entry[] } | undefined>(args, "list"))?.plugins ?? []).map(
         (entry) => {
-          const { labels: _labels, ...shown } = BuffChatPlugin.localized(entry, typeof args.lang === "string" ? args.lang : "en")
+          const { labels: _labels, ...shown } = BuffChatPlugin.localized(
+            entry,
+            typeof args.lang === "string" ? args.lang : "en",
+          )
           return shown
         },
       ),
@@ -74,6 +77,8 @@ export function pluginOps(kit: Kit): Ops {
         frame: str(args, "frame"),
         id: str(args, "id"),
         ...(text ? { text } : {}),
+        // Почему блок не нарисовался (#1271); пустая строка — нарисовался.
+        ...(typeof args.error === "string" ? { error: args.error.trim().slice(0, 2000) } : {}),
       })
       return {}
     },

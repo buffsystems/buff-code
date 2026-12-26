@@ -1,4 +1,5 @@
 /** @jsxImportSource @opentui/solid */
+import { BuffVariant } from "@opencode/schema/buff-variant"
 import { TextAttributes, type InputRenderable, type KeyEvent } from "@opentui/core"
 import { useKeyboard, useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
 import fuzzysort from "fuzzysort"
@@ -1056,7 +1057,7 @@ export function RunVariantSelectBody(props: {
     },
     ...props.variants().map((variant) => ({
       category: "",
-      display: variant,
+      display: BuffVariant.label(variant, t),
       footer: props.current() === variant ? t("current") : undefined,
       footerTone: "selection" as const,
       keywords: variant,
@@ -1074,7 +1075,7 @@ export function RunVariantSelectBody(props: {
 
   return (
     <PanelShell
-      title={t("Select variant")}
+      title={t(BuffVariant.TITLE)}
       layout={controller.layout()}
       query={controller.query()}
       count={controller.items().length}

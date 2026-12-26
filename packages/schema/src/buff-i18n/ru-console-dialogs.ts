@@ -40,7 +40,6 @@ export const consoleDialogs = {
   // Агент, модель, вариант, тема
   "Select agent": "Выбор агента",
   "Select model": "Выбор модели",
-  "Select variant": "Выбор варианта",
   "Manage models": "Управление моделями",
   "shown ✓": "показана ✓",
   hidden: "скрыта",

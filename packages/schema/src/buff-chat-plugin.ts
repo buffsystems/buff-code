@@ -55,6 +55,8 @@ export const LIMITS = {
   /** What one visual may tell the model about its state, and how many visuals of a chat are kept. */
   contextChars: 8000,
   contextFrames: 20,
+  /** How much of a failed visual's error the model is told. */
+  errorChars: 2000,
 } as const
 
 /**
@@ -208,6 +210,11 @@ export const Rpc = define({
           frame: Schema.String,
           id: Schema.String,
           text: Schema.optional(Schema.String),
+          /**
+           * Почему блок рамки не нарисовался, словами отрисовщика (#1271); пустая строка — нарисовался.
+           * Состояние рамки (`text`) при этом не трогается.
+           */
+          error: Schema.optional(Schema.String),
         }),
       ),
       output: Nothing,
@@ -343,10 +350,7 @@ export function manifestOf(
 /** Имя библиотеки — то, что вид пишет в `import … from "<name>"`. */
 const LIBRARY_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
 
-function librariesOf(
-  value: unknown,
-  t: BuffI18n.T,
-): { readonly list: Library[] } | { readonly problem: string } {
+function librariesOf(value: unknown, t: BuffI18n.T): { readonly list: Library[] } | { readonly problem: string } {
   if (value === undefined) return { list: [] }
   if (!Array.isArray(value)) return { problem: t("The plugin's libraries must be a list.") }
   if (value.length > LIMITS.libraries)
@@ -357,7 +361,9 @@ function librariesOf(
     const url = isRecord(raw) && typeof raw.url === "string" ? raw.url.trim() : ""
     const kind = isRecord(raw) && raw.kind === "script" ? "script" : "module"
     if (!LIBRARY_NAME.test(name))
-      return { problem: t("A library's name is what the view imports, for example three or d3: «{name}» is not.", { name }) }
+      return {
+        problem: t("A library's name is what the view imports, for example three or d3: «{name}» is not.", { name }),
+      }
     if (!/^https?:\/\/[^\s"'<>]+$/i.test(url))
       return { problem: t("The library «{name}» needs a web address to download it from.", { name }) }
     if (list.some((library) => library.name === name))
@@ -567,6 +573,8 @@ export const skillId = (id: string) => SKILL_PREFIX + id
 export const isPluginSkill = (id: string) => id.startsWith(SKILL_PREFIX)
 
 const ITEM = "---item---"
+const FAILED = "---failed---"
+const FAILED_ITEM = "---failed-item---"
 const HEADING = /^#{1,6}\s+(.*\S)\s*$/m
 
 /** Справочники папки плагина: имя и заголовок — что в нём искать. */
@@ -631,10 +639,26 @@ export function contextText(
   states: readonly { readonly plugin: string; readonly text: string }[],
 ): string | undefined {
   if (!states.length) return undefined
-  const [frame = "", item = ""] = template.split(ITEM)
-  return fill(frame.trim(), {
-    items: states.map((state) => fill(item.trim(), { plugin: state.plugin, text: state.text.trim() })).join("\n"),
-  })
+  return listed(template.split(FAILED)[0]!, ITEM, states)
+}
+
+/**
+ * Часть системного промпта о визуализациях, которые не нарисовались у человека (#1271): вторая
+ * половина того же шаблона. Без ошибок её нет.
+ */
+export function failedText(
+  template: string,
+  failures: readonly { readonly plugin: string; readonly error: string }[],
+): string | undefined {
+  if (!failures.length) return undefined
+  return listed(template.split(FAILED)[1] ?? "", FAILED_ITEM, failures)
+}
+
+function listed(template: string, marker: string, rows: readonly Readonly<Record<string, string>>[]): string {
+  const [frame = "", item = ""] = template.split(marker)
+  const trimmed = (row: Readonly<Record<string, string>>) =>
+    Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value.trim()]))
+  return fill(frame.trim(), { items: rows.map((row) => fill(item.trim(), trimmed(row))).join("\n") })
 }
 
 function fill(template: string, values: Record<string, string>): string {

@@ -8,6 +8,7 @@ import {
   type KeyEvent,
 } from "@opentui/core"
 import { BuffFirstRun } from "@opencode/schema/buff-first-run"
+import { variantLabel } from "../../util/model"
 import { contextCapLabel } from "../../util/session"
 import { BuffComposerParts } from "@opencode/schema/buff-composer-parts"
 import { createEffect, createMemo, onMount, createSignal, onCleanup, on, Show, Switch, Match, For } from "solid-js"
@@ -1913,7 +1914,7 @@ export function Prompt(props: PromptProps) {
                 auto={local.permission.mode === "autoaccept"}
                 model={promptDisplay().modelLabel}
                 provider={promptDisplay().providerLabel}
-                variant={promptDisplay().variant}
+                variant={variantLabel(promptDisplay().variant)}
                 limit={promptDisplay().limit}
                 muted={!!muted()}
                 highlight={highlight()}

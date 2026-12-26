@@ -22,6 +22,7 @@ import {
   resolveSessionInfo,
 } from "./runtime.boot"
 import { createRuntimeLifecycle } from "./runtime.lifecycle"
+import { variantLabel } from "../util/model"
 import { cycleVariant, formatModelLabel, resolveVariant } from "./variant.shared"
 import { verbosityPreset } from "./verbosity"
 import type {
@@ -304,7 +305,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       state.activeVariant = cycleVariant(state.activeVariant, state.variants)
       void input.host.preferences.saveVariant(model, state.activeVariant)
       return {
-        status: state.activeVariant ? t("variant {variant}", { variant: state.activeVariant }) : t("variant default"),
+        status: state.activeVariant ? t("variant {variant}", { variant: variantLabel(state.activeVariant) ?? "" }) : t("variant default"),
         modelLabel: formatModelLabel(model, state.activeVariant, state.providers),
         variant: state.activeVariant,
       }
@@ -364,7 +365,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       state.activeVariant = variant
       void input.host.preferences.saveVariant(model, state.activeVariant)
       return {
-        status: state.activeVariant ? t("variant {variant}", { variant: state.activeVariant }) : t("variant default"),
+        status: state.activeVariant ? t("variant {variant}", { variant: variantLabel(state.activeVariant) ?? "" }) : t("variant default"),
         modelLabel: formatModelLabel(model, state.activeVariant, state.providers),
         variant: state.activeVariant,
         variants: state.variants,

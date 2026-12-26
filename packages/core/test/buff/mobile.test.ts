@@ -131,8 +131,11 @@ describe("api", () => {
           ],
         }
       if (route === "/api/provider") return { data: [{ id: "claude-code", name: "Claude Code" }] }
-      if (route === "/api/rpc/buff.claude-code/status")
+      if (route === "/api/rpc/buff.claude-code/status") {
+        // The service refuses a request without an input (#1270).
+        expect(options?.body).toEqual({ input: {} })
         return { output: { state: signedOut ? "signed-out" : "signed-in", windows: [], apiKey: false } }
+      }
       return call(method, route, options)
     })
     expect((await claude.run(record, "models.list", { project: "p1", lang: "ru" })).models).toEqual([

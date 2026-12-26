@@ -180,7 +180,7 @@ export const consoleApp = {
   "Select only available options": "Выбирайте только из предложенных вариантов",
   "Must be at least {n} character|Must be at least {n} characters": "Не короче {n} символа|Не короче {n} символов|Не короче {n} символов",
   "Must be at most {n} character|Must be at most {n} characters": "Не длиннее {n} символа|Не длиннее {n} символов|Не длиннее {n} символов",
-  "Switched variant to {variant}": "Вариант модели: {variant}",
+  "Switched variant to {variant}": "Режим размышлений: {variant}",
   default: "по умолчанию",
   "Switched model to {model}": "Модель сменена на {model}",
 } as const

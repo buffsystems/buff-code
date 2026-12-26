@@ -24,7 +24,7 @@ describe("util.model", () => {
       { providerID: "anthropic", id: "sonnet", name: "Claude Sonnet" },
     ]
     expect(switchLabel({ providerID: "openai", id: "gpt-5.5-fast", variant: "high" }, models)).toBe(
-      "Модель сменена на GPT-5.5 Fast (high)",
+      "Модель сменена на GPT-5.5 Fast (Высокие)",
     )
     expect(switchLabel({ providerID: "anthropic", id: "sonnet" }, models)).toBe("Модель сменена на Claude Sonnet")
     expect(switchLabel({ providerID: "anthropic", id: "sonnet", variant: "default" }, models)).toBe(
@@ -38,9 +38,9 @@ describe("util.model", () => {
   test("distinguishes variant-only switches from model switches", () => {
     const previous = { providerID: "openai", id: "gpt-5.5", variant: "medium" }
 
-    expect(switchLabel({ ...previous, variant: "high" }, undefined, previous)).toBe("Вариант модели: high")
+    expect(switchLabel({ ...previous, variant: "high" }, undefined, previous)).toBe("Режим размышлений: Высокие")
     expect(switchLabel({ providerID: "openai", id: "gpt-5.5" }, undefined, previous)).toBe(
-      "Вариант модели: по умолчанию",
+      "Режим размышлений: по умолчанию",
     )
     expect(switchLabel({ providerID: "anthropic", id: "sonnet", variant: "high" }, undefined, previous)).toBe(
       "Модель сменена на anthropic/sonnet/high",

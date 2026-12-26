@@ -62,7 +62,6 @@ export const consoleMini = {
   delete: "удалить",
   "No pending prompts": "Очередь пуста",
   Default: "По умолчанию",
-  "Select variant": "Выбор варианта",
   Free: "Бесплатно",
   "Select model": "Выбор модели",
   "Models loading": "Модели загружаются",
@@ -192,8 +191,8 @@ export const consoleMini = {
   "starting new chat": "начинаю новый чат",
   "compacting chat": "сжимаю чат",
   // Сессия, модель и вариант.
-  "variant {variant}": "вариант {variant}",
-  "variant default": "вариант по умолчанию",
+  "variant {variant}": "размышления: {variant}",
+  "variant default": "размышления: по умолчанию",
   "model {model}": "модель {model}",
   "variant {variant} unavailable": "вариант {variant} недоступен",
   "startup {ms}ms": "запуск: {ms} мс",

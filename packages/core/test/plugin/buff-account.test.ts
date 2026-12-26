@@ -48,6 +48,7 @@ const TIERS = {
       input: ["text", "image"],
       output: ["text"],
       tools: true,
+      levels: ["low", "medium", "high"],
     },
   ],
   default: "optimal",
@@ -489,8 +490,10 @@ describe("BuffAccount (#966)", () => {
           name: "Продвинутая",
           capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
           cost: [],
-          variants: [],
+          // #1274: уровни размышлений называет сервер; «По умолчанию» — без варианта.
+          variants: ["low", "medium", "high"].map((id) => ({ id, settings: { reasoningEffort: id } })),
         })
+        expect(fast?.variants).toEqual([])
         expect(optimal?.limit.context).toBe(400_000)
         expect(fast).toMatchObject({ name: "Сбалансированная", limit: { context: 200_000, output: 16_384 } })
         // Пределы — те, что назвал сервер: своего потолка запроса Buff Code не добавляет.

@@ -2398,10 +2398,10 @@ test("direct variant panel renders current variant selector", async () => {
     const frame = app.captureCharFrame()
     const list = panelMenu(app.renderer.root)
 
-    expect(frame).toContain("Выбор варианта")
+    expect(frame).toContain("Режим размышлений")
     expect(frame).toContain("По умолчанию")
-    expect(frame).toContain("high")
-    expect(frame).toContain("minimal")
+    expect(frame).toContain("Высокие")
+    expect(frame).toContain("Минимальные")
     expect(frame).toContain("сейчас")
     expect(frame).not.toContain("┌")
     expect(frame).not.toContain("┃")

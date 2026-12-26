@@ -47,7 +47,11 @@ function server(html = "<div>view</div>") {
     return { output: null }
   }
   const api = mobileApi(call, undefined, {
-    machine: { home: HOME, cloud: false, limits: { uploadMaxBytes: 1, memoryMaxChars: 1, mcpServersMax: 1, importMaxBytes: 1000 } },
+    machine: {
+      home: HOME,
+      cloud: false,
+      limits: { uploadMaxBytes: 1, memoryMaxChars: 1, mcpServersMax: 1, importMaxBytes: 1000 },
+    },
   })
   const run = (op: string, args: Record<string, unknown> = {}) =>
     api.run(record, op, { lang: "en", ...args }) as Promise<Record<string, any>>
@@ -59,7 +63,9 @@ describe("a chat's state", () => {
   // The phone and the web client read a chat in snapshots; a plugin test that waits for the app
   // comes with the state of the working chat, from the chat's own directory.
   test("carries the plugin tests a running call is waiting for", async () => {
-    const tests = [{ call: "c1", id: "steps", version: "v1", name: "Steps", examples: [{ name: "morning", block: "steps" }] }]
+    const tests = [
+      { call: "c1", id: "steps", version: "v1", name: "Steps", examples: [{ name: "morning", block: "steps" }] },
+    ]
     const s = server()
     s.reply("/api/session/active", { data: { ses_1: {} } })
     s.reply("/api/rpc/buff.chat-plugin/tests", { output: { tests } })
@@ -152,6 +158,11 @@ describe("plugins.enable, plugins.example, plugins.context", () => {
     })
     await s.run("plugins.context", { session: "ses_1", frame: "msg_1:0", id: "charts" })
     expect(s.last("context")?.input).toEqual({ session: "ses_1", frame: "msg_1:0", id: "charts" })
+    // Why a block was not drawn (#1271), and that it is drawn after all.
+    await s.run("plugins.context", { session: "ses_1", frame: "msg_1:0", id: "charts", error: " x is null " })
+    expect(s.last("context")?.input).toMatchObject({ error: "x is null" })
+    await s.run("plugins.context", { session: "ses_1", frame: "msg_1:0", id: "charts", error: "" })
+    expect(s.last("context")?.input).toMatchObject({ error: "" })
   })
   test("what the app drew in a live test goes to the engine; an error is cut to a line the model can read", async () => {
     const s = server()

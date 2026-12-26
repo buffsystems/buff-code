@@ -27,6 +27,7 @@ const reply = {
       input: ["text", "image"],
       output: ["text"],
       tools: true,
+      levels: ["low", "medium", "high"],
     },
     { name: "без идентификатора" },
   ],
@@ -54,6 +55,7 @@ describe("уровни моделей подписки", () => {
         input: ["text"],
         outputs: ["text"],
         tools: true,
+        levels: [],
       },
       {
         id: "optimal",
@@ -62,6 +64,7 @@ describe("уровни моделей подписки", () => {
         input: ["text", "image"],
         outputs: ["text"],
         tools: true,
+        levels: ["low", "medium", "high"],
       },
     ])
     expect(models.default).toBe("optimal")

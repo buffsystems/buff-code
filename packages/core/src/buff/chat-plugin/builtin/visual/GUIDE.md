@@ -20,13 +20,19 @@ One visual per idea. The answer's reasoning stays in the text around the block; 
 
 In this order:
 
-1. One short `<style>` — layout and the drawing only.
+1. One short `<style>` — layout and the drawing only. Nothing is visible until it ends: the user sees a loading mark.
 2. The markup, complete and readable by itself.
 3. Scripts, last — only when the visual needs behaviour.
 
-The block is shown while it is still being written, as far as it has got and without its scripts; when it is whole it is drawn again and the scripts run in order. So everything a reader needs is in the markup: the first state of a widget is written out in HTML, and a script only changes it. A visual that is empty until its script runs shows nothing for the whole time the answer is written.
+The block is shown while it is still being written, as far as it has got and without its scripts; when it is whole it is drawn again and the scripts run in order. Until then taps in it do nothing and a "still writing" line stands under it. So everything a reader needs is in the markup: the first state of a widget is written out in HTML, and a script only changes it. A visual that is empty until its script runs shows nothing for the whole time the answer is written.
 
-Keep it compact: the fragment is written out as text, token by token. No comments, no repeated inline styles (use a class), no data the drawing does not show. A static visual needs no script at all.
+Write the fragment once, directly in the answer. In your thinking, plan it in a few lines — the parts, the state, what the script changes — and never draft its markup, CSS or script there: the user waits through every draft. Do not rehearse it in a file or with tools.
+
+Keep it short — it is written out token by token while the user waits:
+
+- The app's components (see "The look") instead of your own CSS for boxes, buttons, fields, tables and badges.
+- Repeated parts share one class; no repeated inline styles.
+- No comments, no data the drawing does not show. A static visual needs no script at all.
 
 Never write three backticks inside the fragment — they end the block.
 
@@ -48,7 +54,8 @@ Never write three backticks inside the fragment — they end the block.
 ## Size
 
 - The frame is as wide as the chat's text: 280 px on a phone, up to 760 px. Lay out fluidly — flex with wrapping, `grid-template-columns: repeat(auto-fit, minmax(200px, 1fr))`, percentages. Never a fixed pixel width; nothing may need a sideways scroll at 280 px.
-- Height follows the content; past about 700 px it scrolls inside the frame. Aim for one screen: under about 500 px.
+- Height follows the content: the frame grows to its full height and the chat scrolls; only past 2400 px does the frame scroll inside. Aim for one screen, about 500 px, when the content allows.
+- No `vh` units and no `height: 100%` on the outer element: the frame would chase its own height. Do not rely on `position: sticky`: the frame itself rarely scrolls.
 - An SVG with a `viewBox` shrinks its text together with its shapes. Draw it for the narrow case: a `viewBox` about 320 units wide with text of 12 units or more, `width: 100%`, and a `max-width` so it does not balloon on a wide screen. A diagram that needs more room goes vertical, or is built from HTML boxes that wrap, with SVG only for the lines.
 
 ## The look
@@ -88,7 +95,11 @@ Scripts see the whole markup and `window.buff`:
 - `buff.openLink(url)` — asks the user, then opens an http(s) address outside the app. A plain `<a href>` does nothing; the frame cannot navigate, open windows or submit forms.
 - `buff.host` — `{ theme, locale }`; use `locale` to format numbers and dates.
 
-An uncaught error in a script replaces the visual with its code and a failure note. Look elements up defensively only where they can really be missing, wrap what can fail (a load, a parse) in `try`/`catch`, and show a short message inside the visual instead of throwing. Never `console.error` an expected case.
+An uncaught error in a script replaces the visual with its code and a failure note. So:
+
+- A script relies only on elements the markup is sure to contain. Whatever a lookup may not find — an element present in only some of the parts — is checked for `null` before use.
+- Wrap what can fail (a load, a parse) in `try`/`catch` and show a short message inside the visual instead of throwing. Never `console.error` an expected case.
+- When a visual failed, its error text reaches you with the user's next message. Fix the cause it names and write the whole block again; do not simplify or shrink the visual on a guess.
 
 ## Libraries from the web
 

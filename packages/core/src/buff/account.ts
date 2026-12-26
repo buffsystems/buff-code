@@ -518,8 +518,12 @@ export const Plugin = define<Credential.Service | Scope.Scope>({
             context: tier.context ?? model.limit.context,
             output: tier.output ?? model.limit.output,
           }
-          // Умеет ли уровень думать, сервер не говорит: уровней мышления не предлагаем.
-          model.variants = []
+          // Какие уровни размышлений предложить, говорит сервер (#1274); «По умолчанию» — запрос без
+          // уровня: что он значит, решает оператор.
+          model.variants = tier.levels.map((level) => ({
+            id: Model.VariantID.make(level),
+            settings: { reasoningEffort: level },
+          }))
           // Расход покрывает подписка: цен за токены у уровня нет.
           model.cost = []
           model.time = { released: loaded.at }

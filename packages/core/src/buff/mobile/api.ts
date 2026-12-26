@@ -1227,7 +1227,7 @@ export function mobileApi(
             false,
             (text, params) => BuffI18n.t(args.lang === "ru" || args.lang === "en" ? args.lang : BuffLocale.current(), text, params),
             // Пока в Claude Code не вошли, подпись говорит об этом.
-            (await rpc<BuffClaudeCode.Status>(kit, p.canonical, "buff.claude-code", "status").catch(() => undefined))
+            (await rpc<BuffClaudeCode.Status>(kit, p.canonical, "buff.claude-code", "status", {}).catch(() => undefined))
               ?.state === "signed-out",
           )
         : undefined
