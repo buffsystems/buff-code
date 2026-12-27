@@ -19,7 +19,7 @@ export const load = Effect.fn("cli.app-assets.load")(function* () {
 
 const sourceAssets = Effect.fnUntraced(function* () {
   const fs = yield* FileSystem.FileSystem
-  const root = path.resolve(import.meta.dirname, "../../app/dist")
+  const root = path.resolve(import.meta.dirname, "../../app-react/dist")
   const files = yield* fs.readDirectory(root, { recursive: true })
   const assets = Object.fromEntries(
     (yield* Effect.forEach(

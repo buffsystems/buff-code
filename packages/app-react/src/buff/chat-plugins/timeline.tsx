@@ -1,10 +1,11 @@
 // Chat plugins in the developer timeline (#595, #981). The timeline's Markdown is patched in
 // place by its own controller, so the frames are mounted from outside it: after every paint the
 // code blocks are looked over, and each one a plugin draws gets a mount with the plugin's frame
-// in it. The code block itself stays in the page, hidden, and comes back if the plugin fails.
+// in it. The code block itself stays in the page, hidden, and comes back if the plugin fails —
+// under a line saying so (#1285).
 
 import "./chat-plugins.css"
-import { PluginFrame, useChatPlugins, type ChatPluginsHost } from "@buff/ui/react"
+import { PluginFrame, useChatPlugins, useWords, type ChatPluginsHost } from "@buff/ui/react"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
@@ -21,14 +22,15 @@ export function pluginSlots(root: HTMLElement, host: ChatPluginsHost | null): Sl
     // `named` is what the answer called the block; `language` is what the highlighter made of it.
     const name = wrapper.dataset.named ?? wrapper.dataset.language ?? ""
     const drawn = !!host && Object.hasOwn(host.blocks, name)
-    if (!drawn || wrapper.dataset.plugin === "failed") {
-      if (!drawn) delete wrapper.dataset.plugin
+    if (!drawn) {
+      delete wrapper.dataset.plugin
       mountOf(wrapper)?.remove()
       return
     }
     const mount = mountOf(wrapper) ?? wrapper.appendChild(document.createElement("div"))
     mount.setAttribute("data-component", MOUNT)
-    wrapper.dataset.plugin = "true"
+    // A failed frame stays where it is: it holds the note over the code.
+    if (wrapper.dataset.plugin !== "failed") wrapper.dataset.plugin = "true"
     slots.push({
       mount,
       wrapper,
@@ -53,6 +55,7 @@ const same = (left: Slot[], right: Slot[]) =>
  */
 export function usePluginFrames(textKey: string | undefined): { scan: (root: HTMLElement) => void; frames: ReactNode } {
   const host = useChatPlugins()
+  const words = useWords()
   const live = useRef(host)
   live.current = host
   const root = useRef<HTMLElement>(undefined)
@@ -80,11 +83,14 @@ export function usePluginFrames(textKey: string | undefined): { scan: (root: HTM
           block={{ name: slot.name, text: slot.text, complete: slot.complete }}
           {...(textKey ? { frameKey: `${textKey}:${n}` } : {})}
           onFailure={() => {
-            // The code block shows itself again; the next look-over takes the mount away.
+            // The code block shows itself again, under the note.
             slot.wrapper.dataset.plugin = "failed"
-            if (root.current) scan(root.current)
           }}
-          failure={() => null}
+          failure={(detail) => (
+            <p className="ui-plugin__note" title={detail}>
+              {words.pluginFailed.replace("{name}", plugin.name)}
+            </p>
+          )}
         />,
         slot.mount,
         `${slot.name}:${n}`,

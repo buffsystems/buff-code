@@ -14,7 +14,9 @@ import type { Server } from "../../core/servers"
 import { confirm } from "../../dialog/confirm"
 import { useDialog } from "../../dialog/dialogs"
 import { useI18n } from "../../i18n/provider"
+import { usePlatform } from "../../platform/context"
 import { showToast } from "../../shell/notifications/toast"
+import { frameUrl } from "../chat-plugins/frame-url"
 import { useOpenSession } from "../page"
 import { Problem } from "./kit"
 import { at, useBuffList } from "./rpc"
@@ -76,6 +78,7 @@ type Controller = ReturnType<typeof useController>
 function ExampleDialog(props: { entry: BuffChatPlugin.Entry; controller: Controller; onClose: () => void }) {
   const i18n = useI18n()
   const t = i18n.buff.t
+  const platform = usePlatform()
   const [shown, setShown] = useState(props.entry.examples[0])
   const [block, setBlock] = useState<{ name: string; text: string }>()
   const [problem, setProblem] = useState<string>()
@@ -94,6 +97,7 @@ function ExampleDialog(props: { entry: BuffChatPlugin.Entry; controller: Control
   }, [shown])
   const host: ChatPluginsHost = {
     blocks: {},
+    ...frameUrl(platform),
     locale: i18n.buff.locale,
     view: (plugin) => props.controller.view(plugin.id),
     // An example in settings talks to no chat.

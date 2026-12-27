@@ -35,13 +35,18 @@ function serveUI(request: HttpServerRequest.HttpServerRequest, url: URL, assets:
   if (request.method !== "GET" && request.method !== "HEAD")
     return Effect.succeed(HttpServerResponse.empty({ status: 405 }))
   const html = name === "index.html"
-  const revalidate = html || name === "sw.js" || name === "registerSW.js"
+  const revalidate = html || name === FRAME_PAGE || name === "sw.js" || name === "registerSW.js"
+  const policy = () => {
+    // Buff (#1284): the empty page of a chat plugin's frame. It has an origin of its own wherever it is
+    // opened, so the inline scripts the window forbids itself may run in it.
+    if (name === FRAME_PAGE) return "sandbox allow-scripts"
+    if (!html) return csp()
+    return `${cspForHtml(typeof file === "string" ? file : Buffer.from(file).toString())}; ${frames(request)}`
+  }
   const headers = {
     "content-type": FSUtil.mimeType(name),
     "cache-control": revalidate ? "no-cache" : "public, max-age=31536000, immutable",
-    "content-security-policy": html
-      ? cspForHtml(typeof file === "string" ? file : Buffer.from(file).toString())
-      : csp(),
+    "content-security-policy": policy(),
     "x-content-type-options": "nosniff",
   }
   return Effect.succeed(
@@ -55,14 +60,21 @@ function isRouteNotFound(error: unknown) {
   return error instanceof HttpServerError.HttpServerError && error.reason._tag === "RouteNotFound"
 }
 
+const FRAME_PAGE = "plugin-frame.html"
+
+/** A frame of the window holds what the window wrote into it or the empty page, and goes nowhere else. */
+function frames(request: HttpServerRequest.HttpServerRequest) {
+  const host = request.headers["host"] ?? ""
+  // An address the policy cannot spell (IPv6): the window's own pages, none of a stranger's.
+  return `frame-src blob: data: ${/^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `${host}/${FRAME_PAGE}` : "'self'"}`
+}
+
 function csp(hash = "") {
   return `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'${hash ? ` 'sha256-${hash}'` : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; media-src 'self' data:; connect-src * data: blob:`
 }
 
 function cspForHtml(body: string) {
-  const match = body.match(
-    /<script\b(?![^>]*\bsrc\s*=)[^>]*\bid=(["'])oc-theme-preload-script\1[^>]*>([\s\S]*?)<\/script>/i,
-  )
+  const match = body.match(/<script\b(?![^>]*\bsrc\s*=)[^>]*\bid=(["'])buff-theme-boot\1[^>]*>([\s\S]*?)<\/script>/i)
   return csp(match ? createHash("sha256").update(match[2]).digest("base64") : "")
 }
 

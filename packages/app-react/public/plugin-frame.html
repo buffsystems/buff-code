@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<script>
+if (self.origin === 'null' && parent !== self) {
+  addEventListener('message', function (event) {
+    if (event.source !== parent || !event.data || typeof event.data.page !== 'string') return
+    document.open()
+    document.write(event.data.page)
+    document.close()
+  })
+  parent.postMessage({ type: 'buff-frame-ready' }, '*')
+}
+</script>

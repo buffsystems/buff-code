@@ -1,13 +1,14 @@
 // The shell's actions and their commands (#584): Home toggles with the last tab, a new tab opens
 // a draft in the shown project, tabs close and reopen, the window goes back and forward.
 
-import { serverKey } from "../core/servers"
+import { serverKey, type ServerConnection } from "../core/servers"
 import { useCommandRegistration } from "../commands/provider"
 import { useI18n } from "../i18n/provider"
 import { usePlatform } from "../platform/context"
 import { useCore, useServers } from "../react/core"
 import { useNavigate, useRoute } from "../router/router"
 import { isMac } from "../commands/keybind"
+import { machineProjects } from "../home/model"
 import { adjacentHomeProject, openHomeProjects, useHomeSelection } from "../home/selection"
 import { useDirectoryPicker } from "./directory-picker/picker"
 import { useWindowHistory } from "./navigation"
@@ -23,6 +24,29 @@ export function useShellActions() {
   const route = useRoute()
   const current = useCurrentTab()
   const home = route.name === "home"
+  const pickDirectory = useDirectoryPicker()
+
+  /**
+   * A window that has opened no project yet (a browser on its first visit, #1284) starts in a
+   * project the machine knows; where there is none, the person names a folder.
+   */
+  const openFirstDraft = async (conn: ServerConnection) => {
+    const server = core.registry.ensure(conn)
+    const projects = core.serverState.projects(core.scope(serverKey(conn)))
+    const location = await server
+      .api()
+      .location.get()
+      .catch(() => undefined)
+    const known = machineProjects([], server.data.project.list(), {
+      closed: projects.recentlyClosed(),
+      home: location?.project.id,
+    })[0]
+    const directory = known?.worktree ?? (await pickDirectory(conn))[0]
+    if (!directory) return
+    projects.open(directory)
+    projects.touch(directory)
+    tabs.newDraft({ server: tabServer(serverKey(conn)), directory })
+  }
 
   const toggleHome = () => tabs.toggleHome(home, current)
 
@@ -44,7 +68,7 @@ export function useShellActions() {
     const projects = core.serverState.projects(core.scope(serverKey(conn)))
     const list = projects.list()
     const project = list.find((item) => item.worktree === projects.last()) ?? list[0]
-    if (!project) return
+    if (!project) return void openFirstDraft(conn)
     tabs.newDraft({ server: tabServer(serverKey(conn)), directory: project.worktree })
   }
 

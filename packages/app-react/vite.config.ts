@@ -1,10 +1,16 @@
 import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig } from "vite"
+import { icons } from "../app/vite.icons"
 import appReact from "./vite.plugin.ts"
 
 export default defineConfig({
-  plugins: [appReact, tailwindcss()],
+  // `buff serve` gives this page to a browser (#1284): its icon and its name on a home screen.
+  plugins: [
+    appReact,
+    tailwindcss(),
+    icons(process.env.OPENCODE_CHANNEL === "latest" ? "prod" : (process.env.OPENCODE_CHANNEL ?? "dev")),
+  ],
   resolve: {
     // Modules reused from the Solid app import each other through its "@/" alias.
     alias: { "@": fileURLToPath(new URL("../app/src", import.meta.url)) },

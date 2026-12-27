@@ -84,13 +84,16 @@ describe("the frames of a text in the developer timeline", () => {
     expect(mounts(root)).toHaveLength(0)
     expect(root.querySelector('[data-component="markdown-code"]')!.hasAttribute("data-plugin")).toBe(false)
   })
-  test("a block whose plugin failed stays code", () => {
+  test("a block whose plugin failed is code again, its frame's place kept for the note (#1285)", () => {
     const root = document.createElement("div")
     root.append(codeBlock("chart", "nonsense"))
     const [slot] = pluginSlots(root, host)
     slot!.wrapper.dataset.plugin = "failed"
-    expect(pluginSlots(root, host)).toEqual([])
+    expect(pluginSlots(root, host).map((next) => next.mount)).toEqual([slot!.mount])
+    expect(slot!.wrapper.dataset.plugin).toBe("failed")
+    pluginSlots(root, null)
     expect(mounts(root)).toHaveLength(0)
+    expect(slot!.wrapper.hasAttribute("data-plugin")).toBe(false)
   })
 })
 

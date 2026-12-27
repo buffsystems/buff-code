@@ -13,6 +13,7 @@ import { useI18n } from "../../i18n/provider"
 import { usePlatform } from "../../platform/context"
 import { useServerData } from "../../react/core"
 import { at, useBuffList } from "../settings/rpc"
+import { frameUrl } from "./frame-url"
 import { pendingTests, PluginTester } from "./tester"
 
 const empty: { plugins: readonly BuffChatPlugin.Entry[] } = { plugins: [] }
@@ -86,6 +87,7 @@ export function ChatPlugins(props: {
       blocks,
       locale: i18n.buff.locale,
       view,
+      ...frameUrl(platform),
       sendMessage: async (text) => {
         if (live.current.readOnly) throw new Error(live.current.t("This chat is only read."))
         await server.data.session.prompt({ sessionID, text })
@@ -118,7 +120,7 @@ export function ChatPlugins(props: {
       {tests.length > 0 && directory && (
         <PluginTester
           tests={tests}
-          host={{ view, locale: i18n.buff.locale }}
+          host={{ view, locale: i18n.buff.locale, ...frameUrl(platform) }}
           report={(input) =>
             void live.current.rpc.report({ session: sessionID, ...input }, at(directory)).catch(() => undefined)
           }

@@ -39,7 +39,7 @@ export function pendingTests(messages: readonly object[]): PendingTest[] {
 export function PluginTester(props: {
   tests: readonly PendingTest[]
   /** What the frames need of the window; the view is read by the plugin's id and version. */
-  host: Pick<ChatPluginsHost, "view" | "locale">
+  host: Pick<ChatPluginsHost, "view" | "locale" | "frameUrl">
   report: (input: { call: string; example: string; ok: boolean; error?: string; height?: number }) => void
 }) {
   // An example is answered for once, whatever the frame says after.
@@ -66,8 +66,7 @@ export function PluginTester(props: {
   }
   const host: ChatPluginsHost = {
     blocks: {},
-    locale: props.host.locale,
-    view: props.host.view,
+    ...props.host,
     // A test draws; it sends nothing anywhere.
     sendMessage: () => Promise.reject(new Error("A plugin under test sends no messages.")),
   }

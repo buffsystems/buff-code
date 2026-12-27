@@ -25,6 +25,8 @@
     "src",
     "component-tests",
     "playwright.components.config.ts",
+    "vite.icons.ts",
+    "manifest.json",
     "../storybook/playwright/*.ts",
     "package.json"
   ],

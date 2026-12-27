@@ -5,7 +5,8 @@ import { collectFiles } from "./files"
 
 export async function buildAppArchive(channel: string, options?: { skipBuild?: boolean }) {
   if (options?.skipBuild) return "{}"
-  const root = path.resolve(import.meta.dirname, "../../app")
+  // Buff (#1284): the browser gets the same window as the desktop program.
+  const root = path.resolve(import.meta.dirname, "../../app-react")
   await $`bun run build`
     .cwd(root)
     .env({ ...process.env, OPENCODE_CHANNEL: channel, VITE_OPENCODE_SERVER_MODE: "origin" })

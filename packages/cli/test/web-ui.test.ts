@@ -2,6 +2,7 @@ import { NodeFileSystem, NodeHttpServer } from "@effect/platform-node"
 import { afterAll, describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
+import { createHash } from "node:crypto"
 import { createServer } from "node:http"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -15,11 +16,12 @@ describe("web UI", () => {
   test("falls back from API routes to assets and the SPA index", async () => {
     const index = path.join(root, "index.html")
     const asset = path.join(root, "app.js")
-    await writeFile(index, "<html><body>embedded</body></html>")
+    await writeFile(index, `<html><script id="buff-theme-boot">boot()</script><body>embedded</body></html>`)
     await writeFile(asset, "console.log('embedded')")
     const assets = {
       "index.html": await Bun.file(index).text(),
       "_assets/app.js": await Bun.file(asset).text(),
+      "plugin-frame.html": "<script>frame</script>",
       "sw.js": "service worker",
       "registerSW.js": "registration",
       "font.woff2": new Uint8Array([0, 1, 2, 255]),
@@ -94,6 +96,19 @@ describe("web UI", () => {
           expect(yield* Effect.promise(() => fallback.text())).toContain("embedded")
           expect(fallback.headers.get("content-security-policy")).toContain("default-src 'self'")
           expect(fallback.headers.get("content-security-policy")).toContain("connect-src * data: blob:")
+
+          expect(fallback.headers.get("content-security-policy")).toContain(
+            `'sha256-${createHash("sha256").update("boot()").digest("base64")}'`,
+          )
+          // #1284: a frame of the window goes nowhere but the empty page, and only that page runs inline
+          // scripts — in an origin of its own.
+          expect(fallback.headers.get("content-security-policy")).toContain(
+            `; frame-src blob: data: ${new URL(origin).host}/plugin-frame.html`,
+          )
+          expect(fallback.headers.get("content-security-policy")).not.toMatch(/script-src[^;]*'unsafe-inline'/)
+          const frame = yield* Effect.promise(() => fetch(`${origin}/plugin-frame.html`))
+          expect(frame.headers.get("content-security-policy")).toBe("sandbox allow-scripts")
+          expect(frame.headers.get("cache-control")).toBe("no-cache")
 
           const dotted = yield* Effect.promise(() => fetch(`${origin}/workspace/example.js`))
           expect(dotted.status).toBe(200)
