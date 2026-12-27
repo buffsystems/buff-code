@@ -5,6 +5,7 @@ import "./index.css"
 import { authFromToken } from "@opencode/app/react-reuse/server-api"
 import pkg from "../package.json"
 import { mountApp } from "./mount"
+import { dropOldWindow } from "./platform/old-window"
 import { createWebPlatform } from "./platform/web"
 
 const root = document.getElementById("root")
@@ -29,3 +30,5 @@ mountApp(root, {
   canonicalLocalServer: web.currentServerUrl,
   history: { type: "browser" },
 })
+
+void dropOldWindow(globalThis.caches).catch(() => {})
