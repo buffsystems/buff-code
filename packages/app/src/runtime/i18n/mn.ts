@@ -92,7 +92,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} хугацаа {{timeout}}мс дараа дууссан",
   "desktop.wsl.error.failedPort": "Портыг авч чадсангүй",
   "desktop.picker.error.notSelected": "Файлыг сонгогч сонгоогүй",
-  "desktop.picker.error.sizeLimit": "Сонгосон хавсралтууд {{limit}} МБ хязгаараас хэтэрсэн",
   "command.category.suggested": "Санал болгосон",
   "command.category.view": "Харах",
   "command.category.project": "Төсөл",

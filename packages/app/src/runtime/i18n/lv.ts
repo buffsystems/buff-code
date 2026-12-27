@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} laiks beidzās pēc {{timeout}} ms",
   "desktop.wsl.error.failedPort": "Neizdevās iegūt portu",
   "desktop.picker.error.notSelected": "Fails netika izvēlēts ar atlasītāju",
-  "desktop.picker.error.sizeLimit": "Izvēlētie pielikumi pārsniedz {{limit}} MB ierobežojumu",
   "command.category.suggested": "Ieteikts",
   "command.category.view": "Skats",
   "command.category.project": "Projekts",

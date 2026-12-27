@@ -2,28 +2,31 @@ import { randomUUID } from "node:crypto"
 import { Effect, FileSystem } from "effect"
 import { nativeT } from "../native/translations"
 
-export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+/** A piece of a picked file: `length` bytes from `offset`, fewer at the file's end. */
+export type FilePiece = { offset: number; length: number }
 
+/** The window reads only the files its person picked, until it releases the selection. */
 export function createPickedFileAuthorizations(
-  read: (path: string, maxBytes: number) => Effect.Effect<ArrayBuffer, unknown>,
-  budget = MAX_ATTACHMENT_BYTES,
+  read: (path: string, piece: FilePiece) => Effect.Effect<Uint8Array<ArrayBuffer>, unknown>,
 ) {
-  const selections = new Map<string, { sender: number; paths: Set<string>; remaining: number }>()
+  const selections = new Map<string, { sender: number; paths: Set<string> }>()
 
   return {
     add(sender: number, paths: string[]) {
       const token = randomUUID()
-      selections.set(token, { sender, paths: new Set(paths), remaining: budget })
+      selections.set(token, { sender, paths: new Set(paths) })
       return token
     },
-    read: Effect.fn("DesktopFiles.readPickedFile")(function* (sender: number, token: string, path: string) {
+    read: Effect.fn("DesktopFiles.readPickedFile")(function* (
+      sender: number,
+      token: string,
+      path: string,
+      piece: FilePiece,
+    ) {
       const selection = selections.get(token)
-      if (selection?.sender !== sender || !selection.paths.delete(path))
+      if (selection?.sender !== sender || !selection.paths.has(path))
         throw new Error(nativeT("desktop.picker.error.notSelected"))
-      const bytes = yield* read(path, selection.remaining)
-      selection.remaining -= bytes.byteLength
-      if (selection.paths.size === 0) selections.delete(token)
-      return bytes
+      return yield* read(path, piece)
     }),
     release(sender: number, token: string) {
       if (selections.get(token)?.sender === sender) selections.delete(token)
@@ -31,29 +34,20 @@ export function createPickedFileAuthorizations(
   }
 }
 
-export function assertAttachmentBudget(files: { size: number }[]) {
-  const total = files.reduce((sum, file) => sum + file.size, 0)
-  if (total <= MAX_ATTACHMENT_BYTES) return
-  throw new Error(nativeT("desktop.picker.error.sizeLimit", { limit: MAX_ATTACHMENT_BYTES / 1024 / 1024 }))
-}
-
-export function readAttachment(filePath: string, maxBytes = MAX_ATTACHMENT_BYTES) {
+export function readFilePiece(filePath: string, piece: FilePiece) {
   return Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const file = yield* fs.open(filePath, { flag: "r" })
-      const info = yield* file.stat
-      if (info.size > FileSystem.Size(maxBytes))
-        throw new Error(nativeT("desktop.picker.error.sizeLimit", { limit: MAX_ATTACHMENT_BYTES / 1024 / 1024 }))
-
-      const bytes = new Uint8Array(Number(info.size))
-      let offset = 0
-      while (offset < bytes.byteLength) {
-        const read = Number(yield* file.read(bytes.subarray(offset)))
+      yield* file.seek(FileSystem.Size(piece.offset), "start")
+      const bytes = new Uint8Array(piece.length)
+      let filled = 0
+      while (filled < bytes.byteLength) {
+        const read = Number(yield* file.read(bytes.subarray(filled)))
         if (read === 0) break
-        offset += read
+        filled += read
       }
-      return bytes.buffer.slice(0, offset)
+      return bytes.slice(0, filled)
     }),
   )
 }

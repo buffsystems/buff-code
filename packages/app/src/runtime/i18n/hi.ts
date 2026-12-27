@@ -96,7 +96,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "पोर्ट प्राप्त नहीं किया जा सका",
 
   "desktop.picker.error.notSelected": "पिकर में फ़ाइल नहीं चुनी गई",
-  "desktop.picker.error.sizeLimit": "चुने गए अटैचमेंट {{limit}} MB की सीमा से अधिक हैं",
 
   "command.category.suggested": "सुझाए गए",
   "command.category.view": "दृश्य",

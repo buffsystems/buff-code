@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} ጊዜው አልፎበታል ከ{{timeout}}ሚሴ በኋላ",
   "desktop.wsl.error.failedPort": "ወደብ ማግኘት አልተሳካም",
   "desktop.picker.error.notSelected": "ፋይሉ በመራጭው አልተመረጠም",
-  "desktop.picker.error.sizeLimit": "የተመረጡት ዓባሪዎች ከ{{limit}}ሜባ ገደቡ በላይ",
   "command.category.suggested": "የሚመከር",
   "command.category.view": "እይታ",
   "command.category.project": "ፕሮጀክት",

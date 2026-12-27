@@ -46,8 +46,8 @@ export function createDesktopPlatform(
       putBlob: (blob) => blob.arrayBuffer().then(api.draftBlobPut),
       getBlob: (id) => api.draftBlobGet(id).then((data) => data && new Blob([data])),
     }),
-    openAttachmentPickerDialog: (options, onFile) =>
-      files.openAttachmentPickerDialog({ multiple: options.multiple, defaultPath: options.defaultPath }, onFile),
+    openAttachmentPickerDialog: (options, onPicked) =>
+      files.pickAttachments({ multiple: options.multiple, defaultPath: options.defaultPath }, onPicked),
     getPathForFile: files.getPathForFile,
     readClipboardImage: files.readClipboardImage,
     onDragCancel(callback) {

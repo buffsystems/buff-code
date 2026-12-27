@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} vypršalo po {{timeout}} ms",
   "desktop.wsl.error.failedPort": "Nepodarilo sa získať port",
   "desktop.picker.error.notSelected": "Súbor nebol vybraný v dialógu",
-  "desktop.picker.error.sizeLimit": "Vybrané prílohy presahujú limit {{limit}} MB",
   "command.category.suggested": "Navrhované",
   "command.category.view": "Zobrazenie",
   "command.category.project": "Projekt",

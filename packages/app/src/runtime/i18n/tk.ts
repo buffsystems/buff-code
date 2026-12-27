@@ -91,7 +91,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} {{timeout}}ms-den soň gutardy",
   "desktop.wsl.error.failedPort": "Port alyp bilmedi",
   "desktop.picker.error.notSelected": "Faýl saýlaýjy tarapyndan saýlanmady",
-  "desktop.picker.error.sizeLimit": "Saýlanan goşundylar {{limit}} MB çäginden ýokary",
   "command.category.suggested": "Teklip edilýär",
   "command.category.view": "Gör",
   "command.category.project": "Taslama",

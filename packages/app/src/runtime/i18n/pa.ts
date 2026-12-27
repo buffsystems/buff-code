@@ -95,7 +95,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "پورٹ نئیں مل سکی",
 
   "desktop.picker.error.notSelected": "چونکار ولوں فائل نئیں چنی گئی",
-  "desktop.picker.error.sizeLimit": "چنیاں منسلک فائلاں {{limit}} MB دی حد توں ودھ نیں",
 
   "command.category.suggested": "تجویز کیتا گیا",
   "command.category.view": "نظارہ",

@@ -91,7 +91,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} έληξε μετά από {{timeout}}ms",
   "desktop.wsl.error.failedPort": "Αποτυχία λήψης θύρας",
   "desktop.picker.error.notSelected": "Το αρχείο δεν επιλέχθηκε από τον επιλογέα",
-  "desktop.picker.error.sizeLimit": "Τα επιλεγμένα συνημμένα υπερβαίνουν το όριο των {{limit}} MB",
   "command.category.suggested": "Προτεινόμενο",
   "command.category.view": "Προβολή",
   "command.category.project": "Έργο",

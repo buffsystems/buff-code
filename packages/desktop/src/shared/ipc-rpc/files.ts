@@ -30,7 +30,7 @@ export const FilesOpenFilePicker = Rpc.make("FilesOpenFilePicker", {
   success: Schema.NullOr(PickedFiles),
 })
 export const FilesReadPickedFile = Rpc.make("FilesReadPickedFile", {
-  payload: { token: Schema.String, path: Schema.String },
+  payload: { token: Schema.String, path: Schema.String, offset: Schema.Number, length: Schema.Number },
   success: Transferable.Uint8Array,
 })
 export const FilesReleasePickedFiles = Rpc.make("FilesReleasePickedFiles", {

@@ -9,6 +9,15 @@ import type { Store } from "../core/store"
 // Solid app's Platform (packages/app/src/runtime/platform/platform.tsx) carries Solid accessors;
 // this is the same contract with plain values, growing with the screens that need each part.
 
+/** A file chosen in the native picker, not read yet: its bytes may be many and not needed (#1294). */
+export type PickedAttachment = {
+  path: string
+  name: string
+  size: number
+  /** The file's first bytes, enough to tell its type. */
+  head(): Promise<ArrayBuffer>
+  read(): Promise<File>
+}
 
 export type PlatformStorage = {
   getItem(key: string): string | null | Promise<string | null>
@@ -60,10 +69,10 @@ export type Platform = {
   openDirectoryPickerDialog?(options?: { title?: string; multiple?: boolean }): Promise<string | string[] | null>
   /** Composer drafts and prompt history with their images (web: IndexedDB; desktop: the main process). */
   draftStore?: DraftStore
-  /** A native attachment picker that reads the chosen files one by one (desktop only); the web uses a file input. */
+  /** A native attachment picker that hands over the chosen files one by one (desktop only); the web uses a file input. */
   openAttachmentPickerDialog?(
     options: { defaultPath?: string; multiple?: boolean; accept?: string[] },
-    onFile: (file: File) => Promise<unknown>,
+    onPicked: (picked: PickedAttachment) => Promise<unknown>,
   ): Promise<void>
   /** The native source path of a dropped or picked file (desktop only). */
   getPathForFile?(file: File): string

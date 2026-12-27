@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} დრო ამოიწურა {{timeout}}ms",
   "desktop.wsl.error.failedPort": "პორტის მიღება ვერ მოხერხდა",
   "desktop.picker.error.notSelected": "ფაილი არ იყო არჩეული ამომრჩევლის მიერ",
-  "desktop.picker.error.sizeLimit": "არჩეული დანართები აღემატება {{limit}} MB ლიმიტს",
   "command.category.suggested": "შემოთავაზებულია",
   "command.category.view": "ნახვა",
   "command.category.project": "პროექტი",

@@ -3,6 +3,7 @@ import type { RpcMessage } from "effect/unstable/rpc"
 import type { DesktopRpcClient } from "../shared/ipc-rpc"
 import type { DesktopEvent } from "../shared/ipc-rpc/events"
 import { IpcTransportPort } from "../shared/ipc-transport"
+import { defectError } from "./ipc-defect"
 import { wirePayload } from "./ipc-payload"
 
 // The main process serves Effect's RpcServer over a MessagePort; this side speaks its wire format
@@ -120,6 +121,6 @@ function failure(cause: ReadonlyArray<{ readonly _tag: string; readonly error?: 
   const failed = cause.find((item) => item._tag === "Fail")
   if (failed) return failed.error
   const died = cause.find((item) => item._tag === "Die")
-  if (died) return new Error("Desktop IPC handler failed", { cause: died.defect })
+  if (died) return defectError(died.defect)
   return new Error("Desktop IPC request interrupted")
 }

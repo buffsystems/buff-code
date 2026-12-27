@@ -1099,6 +1099,5 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "Komento {{command}} {{args}} aikakatkaistiin {{timeout}} ms:n jälkeen",
   "desktop.wsl.error.failedPort": "Portin noutaminen epäonnistui",
   "desktop.picker.error.notSelected": "Tiedostovalitsimessa ei valittu tiedostoa",
-  "desktop.picker.error.sizeLimit": "Valitut liitteet ylittävät {{limit}} Mt:n rajan",
   "command.logs.export": "Vie lokit",
 }

@@ -92,7 +92,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} s'ha esgotat després de {{timeout}}ms",
   "desktop.wsl.error.failedPort": "No s'ha pogut obtenir el port",
   "desktop.picker.error.notSelected": "El selector no ha seleccionat el fitxer",
-  "desktop.picker.error.sizeLimit": "Els fitxers adjunts seleccionats superen el límit de {{limit}} MB",
   "command.category.suggested": "Suggerit",
   "command.category.view": "Veure",
   "command.category.project": "Projecte",

@@ -96,7 +96,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Не удалось получить порт",
 
   "desktop.picker.error.notSelected": "В средстве выбора не выбран файл",
-  "desktop.picker.error.sizeLimit": "Размер выбранных вложений превышает лимит {{limit}} МБ",
 
   "command.category.suggested": "Предложено",
   "command.category.view": "Просмотр",

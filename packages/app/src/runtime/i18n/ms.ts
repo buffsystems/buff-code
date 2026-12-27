@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} tamat masa selepas {{timeout}}ms",
   "desktop.wsl.error.failedPort": "Gagal mendapatkan port",
   "desktop.picker.error.notSelected": "Fail tidak dipilih oleh pemilih",
-  "desktop.picker.error.sizeLimit": "Lampiran yang dipilih melebihi had {{limit}} MB",
   "command.category.suggested": "Dicadangkan",
   "command.category.view": "Paparan",
   "command.category.project": "Projek",

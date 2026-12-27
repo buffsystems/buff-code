@@ -91,7 +91,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} пас аз {{timeout}}мс ба охир расид",
   "desktop.wsl.error.failedPort": "Ба даст овардани порт муяссар нашуд",
   "desktop.picker.error.notSelected": "Файлро интихобкунанда интихоб накардааст",
-  "desktop.picker.error.sizeLimit": "Замимаҳои интихобшуда аз ҳадди {{limit}} МБ зиёданд",
   "command.category.suggested": "Тавсия дода мешавад",
   "command.category.view": "Намоиш",
   "command.category.project": "Лоиҳа",

@@ -50,6 +50,31 @@ describe("desktop attachment files", () => {
     ])
   })
 
+  test("a large file is handed over unread; reading it goes in pieces (#1294)", async () => {
+    const size = 20 * 1024 * 1024 + 1
+    const pieces: { offset: number; length: number }[] = []
+    const files = createDesktopFiles(
+      {
+        ...fileApi([]),
+        openFilePicker: async () => ({ token: "selection", files: [{ path: "C:\\part.prt", name: "part.prt", size }] }),
+        readPickedFile: async (_token: string, _path: string, piece: { offset: number; length: number }) => {
+          pieces.push(piece)
+          return new ArrayBuffer(Math.min(piece.length, size - piece.offset))
+        },
+      },
+      "windows",
+    )
+
+    await files.pickAttachments({}, async (picked) => {
+      expect(picked).toMatchObject({ path: "C:\\part.prt", name: "part.prt", size })
+      expect(pieces).toEqual([])
+      const file = await picked.read()
+      expect(file.size).toBe(size)
+      expect(files.getPathForFile(file)).toBe("C:\\part.prt")
+    })
+    expect(pieces.map((piece) => piece.offset)).toEqual([0, 8 * 1024 * 1024, 16 * 1024 * 1024])
+  })
+
   test("releases the token when a selected file callback fails", async () => {
     const events: string[] = []
     const files = createDesktopFiles(fileApi(events), "windows")

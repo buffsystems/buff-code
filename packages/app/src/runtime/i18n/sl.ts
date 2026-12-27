@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "Časovna omejitev {{command}} {{args}} je potekla po {{timeout}}ms",
   "desktop.wsl.error.failedPort": "Vrat ni bilo mogoče pridobiti",
   "desktop.picker.error.notSelected": "Izbirnik ni izbral datoteke",
-  "desktop.picker.error.sizeLimit": "Izbrane priloge presegajo omejitev {{limit}} MB",
   "command.category.suggested": "Predlagano",
   "command.category.view": "Pogled",
   "command.category.project": "Projekt",

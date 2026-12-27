@@ -90,7 +90,6 @@ export const dict: Record<string, string> = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} {{timeout}}msට පසුව කාලය අවසන් විය",
   "desktop.wsl.error.failedPort": "වරාය ලබා ගැනීමට අසමත් විය",
   "desktop.picker.error.notSelected": "ගොනුව තෝරන්නා විසින් තෝරාගෙන නොමැත",
-  "desktop.picker.error.sizeLimit": "තෝරාගත් ඇමුණුම් {{limit}} MB සීමාව ඉක්මවයි",
   "command.category.suggested": "යෝජනා කර ඇත",
   "command.category.view": "බලන්න",
   "command.category.project": "ව්යාපෘතිය",

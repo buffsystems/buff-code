@@ -99,7 +99,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Kunne ikke hente port",
 
   "desktop.picker.error.notSelected": "Ingen fil ble valgt i filvelgeren",
-  "desktop.picker.error.sizeLimit": "De valgte vedleggene overskrider grensen på {{limit}} MB",
 
   "command.category.suggested": "Foreslått",
   "command.category.view": "Visning",

@@ -199,11 +199,14 @@ test("the computer's calls to the gateway: its token, the bytes as they are, the
   })
   try {
     const io = parcelIo()
+    const going = new AbortController().signal
     const url = `${server.url.origin}/files/x`
-    expect(await io.put(`${url}/0`, "t", Buffer.from("abc"))).toEqual({ status: 200 })
-    expect(await io.post(`${url}/done`, "t", { pieces: 1 })).toEqual({ status: 200 })
-    expect(Buffer.from((await io.get(url, "t")).bytes).toString()).toBe("sealed")
+    expect(await io.put(`${url}/0`, "t", Buffer.from("abc"), going)).toEqual({ status: 200 })
+    expect(await io.post(`${url}/done`, "t", { pieces: 1 }, going)).toEqual({ status: 200 })
+    expect(Buffer.from((await io.get(url, "t", going)).bytes).toString()).toBe("sealed")
     expect(await io.del(url, "t")).toEqual({ status: 404 })
+    // #1293: a call given up on is cut, not left to hold the uplink.
+    await expect(io.put(`${url}/0`, "t", Buffer.from("x"), AbortSignal.abort())).rejects.toThrow()
     expect(seen.map((s) => `${s.method} ${s.url} ${s.token} ${s.body}`)).toEqual([
       "PUT /files/x/0 Bearer t abc",
       'POST /files/x/done Bearer t {"pieces":1}',

@@ -91,7 +91,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "Tidsgränsen för {{command}} {{args}} överskreds efter {{timeout}} ms",
   "desktop.wsl.error.failedPort": "Det gick inte att hämta porten",
   "desktop.picker.error.notSelected": "Ingen fil valdes i filväljaren",
-  "desktop.picker.error.sizeLimit": "De valda bilagorna överskrider gränsen på {{limit}} MB",
   "command.category.suggested": "Föreslagna",
   "command.category.view": "Visa",
   "command.category.project": "Projekt",

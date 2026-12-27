@@ -6,7 +6,7 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import type { DirectoryPickerOptions, FilePickerOptions, SaveFilePickerOptions } from "../../shared/ipc-contract"
 import { scoped } from "../native/logging"
 import { nativeT } from "../native/translations"
-import { assertAttachmentBudget, createPickedFileAuthorizations, readAttachment } from "./attachment-picker"
+import { createPickedFileAuthorizations, readFilePiece } from "./attachment-picker"
 import { resolveExternalURL, resolveLocalFilePath } from "./external-url"
 
 export type Interface = ReturnType<typeof make>
@@ -23,8 +23,8 @@ export const layer = Layer.effect(
 )
 
 function make(fs: FileSystem.FileSystem, path: Path.Path) {
-  const pickedFiles = createPickedFileAuthorizations((file, maxBytes) =>
-    readAttachment(file, maxBytes).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
+  const pickedFiles = createPickedFileAuthorizations((file, piece) =>
+    readFilePiece(file, piece).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
   )
 
   return {
@@ -57,7 +57,6 @@ function make(fs: FileSystem.FileSystem, path: Path.Path) {
         }),
         { concurrency: "unbounded" },
       )
-      assertAttachmentBudget(files)
       return { token: pickedFiles.add(sender, result.filePaths), files }
     }),
     readPickedFile: pickedFiles.read,

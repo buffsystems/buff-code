@@ -8,6 +8,7 @@ import type { BuffI18n } from "@opencode/schema/buff-i18n"
 import { createBlobReference } from "@opencode/app/react-reuse/drafts"
 import type { ImageAttachmentPart, PathAttachmentPart } from "@opencode/app/react-reuse/composer-schema"
 import { createStore } from "../../../core/store"
+import type { PickedAttachment } from "../../../platform/platform"
 import type { ComposerDraft } from "../draft/draft"
 import { uploads, type Upload } from "./uploads"
 
@@ -26,7 +27,7 @@ export type AttachmentsInput = {
   locale(): BuffI18n.Locale
   destination(): AttachmentDestination
   directory(): string
-  picker?(options: { defaultPath?: string; multiple?: boolean }, onFile: (file: File) => Promise<unknown>): Promise<void>
+  picker?(options: { defaultPath?: string; multiple?: boolean }, onPicked: (picked: PickedAttachment) => Promise<unknown>): Promise<void>
   getPathForFile?(file: File): string
   readClipboardImage?(): Promise<File | null>
   onDragCancel?(callback: () => void): () => void
@@ -62,6 +63,16 @@ export function createAttachments(input: AttachmentsInput) {
     if (destination.local && sourcePath) return addPath({ filename: file.name, mime, path: sourcePath, note }, file)
     void stage(file, mime, destination, note)
     return true
+  }
+
+  // #1294: a file too large to go inline reaches a server on this computer as its path, unread.
+  const addPicked = async (picked: PickedAttachment) => {
+    const destination = input.destination()
+    if (!destination.local || picked.size <= MAX_INLINE_BYTES) return add(await picked.read())
+    const mime = await attachmentMime(new File([await picked.head()], picked.name))
+    const reason = native(mime, destination.input) ? "size" : "type"
+    const note = BuffComposerParts.attachmentNote({ route: "file", mime, size: picked.size, reason })
+    return addPath({ filename: picked.name, mime, path: picked.path, note })
   }
 
   const addInline = async (file: File, mime: string, clipboard: boolean) => {
@@ -168,7 +179,7 @@ export function createAttachments(input: AttachmentsInput) {
     },
     pick(fallback: () => void) {
       if (!input.picker) return fallback()
-      void input.picker({ defaultPath: input.directory(), multiple: true }, (file) => add(file)).catch(input.onError)
+      void input.picker({ defaultPath: input.directory(), multiple: true }, addPicked).catch(input.onError)
     },
     /** Document-wide drag tracking while the composer is mounted; returns the cleanup. */
     mount() {

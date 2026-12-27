@@ -97,7 +97,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Nije uspjelo dohvaćanje porta",
 
   "desktop.picker.error.notSelected": "Datoteka nije odabrana u izborniku",
-  "desktop.picker.error.sizeLimit": "Odabrani prilozi premašuju ograničenje od {{limit}} MB",
 
   "command.category.suggested": "Predloženo",
   "command.category.view": "Prikaz",

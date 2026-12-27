@@ -97,7 +97,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Falha ao obter a porta",
 
   "desktop.picker.error.notSelected": "O arquivo não foi selecionado pelo seletor",
-  "desktop.picker.error.sizeLimit": "Os anexos selecionados excedem o limite de {{limit}} MB",
 
   "command.category.suggested": "Sugerido",
   "command.category.view": "Visualizar",

@@ -92,7 +92,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} {{timeout}}ms dan keyin vaqt tugadi",
   "desktop.wsl.error.failedPort": "Port olinmadi",
   "desktop.picker.error.notSelected": "Fayl tanlovchi tomonidan tanlanmagan",
-  "desktop.picker.error.sizeLimit": "Tanlangan biriktirmalar {{limit}} MB chegarasidan oshib ketadi",
   "command.category.suggested": "Tavsiya etilgan",
   "command.category.view": "Ko'rish",
   "command.category.project": "Loyiha",

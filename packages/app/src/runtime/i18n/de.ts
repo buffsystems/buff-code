@@ -1115,6 +1115,5 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "Zeitüberschreitung bei {{command}} {{args}} nach {{timeout}} ms",
   "desktop.wsl.error.failedPort": "Port konnte nicht abgerufen werden",
   "desktop.picker.error.notSelected": "Im Auswahldialog wurde keine Datei ausgewählt",
-  "desktop.picker.error.sizeLimit": "Die ausgewählten Anhänge überschreiten das Limit von {{limit}} MB",
   "command.logs.export": "Protokolle exportieren",
 } satisfies Partial<Record<Keys, string>>

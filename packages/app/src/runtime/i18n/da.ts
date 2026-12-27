@@ -1177,7 +1177,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Kunne ikke hente porten",
 
   "desktop.picker.error.notSelected": "Filen blev ikke valgt i filvælgeren",
-  "desktop.picker.error.sizeLimit": "De valgte vedhæftede filer overskrider grænsen på {{limit}} MB",
 
   "command.logs.export": "Eksportér logfiler",
 }

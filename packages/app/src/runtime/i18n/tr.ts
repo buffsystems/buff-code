@@ -101,7 +101,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Bağlantı noktası alınamadı",
 
   "desktop.picker.error.notSelected": "Dosya seçici tarafından dosya seçilmedi",
-  "desktop.picker.error.sizeLimit": "Seçilen ekler {{limit}} MB sınırını aşıyor",
 
   "command.category.suggested": "Önerilen",
   "command.category.view": "Görünüm",

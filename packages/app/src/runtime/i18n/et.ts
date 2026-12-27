@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} aegus {{timeout}} ms pärast",
   "desktop.wsl.error.failedPort": "Pordi hankimine ebaõnnestus",
   "desktop.picker.error.notSelected": "Valija ei valinud faili",
-  "desktop.picker.error.sizeLimit": "Valitud manused ületavad {{limit}} MB piirangut",
   "command.category.suggested": "Soovitatud",
   "command.category.view": "Vaade",
   "command.category.project": "Projekt",

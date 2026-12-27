@@ -97,7 +97,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Gagal mendapatkan porta",
 
   "desktop.picker.error.notSelected": "Berkas tidak dipilih melalui pemilih",
-  "desktop.picker.error.sizeLimit": "Lampiran yang dipilih melebihi batas {{limit}} MB",
 
   "command.category.suggested": "Disarankan",
   "command.category.view": "Tampilan",

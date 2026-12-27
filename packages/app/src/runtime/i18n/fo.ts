@@ -90,7 +90,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} tíðaravmarkað eftir {{timeout}}ms",
   "desktop.wsl.error.failedPort": "Tað eydnaðist ikki at fáa havn",
   "desktop.picker.error.notSelected": "Fíla varð ikki vald av veljaranum",
-  "desktop.picker.error.sizeLimit": "Valdar viðheftir fara upp um {{limit}} MB markið",
   "command.category.suggested": "Tillagað",
   "command.category.view": "Vís",
   "command.category.project": "Verkætlan",

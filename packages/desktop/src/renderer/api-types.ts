@@ -53,7 +53,7 @@ export type ElectronAPI = {
   onDeepLink(cb: (urls: string[]) => void): () => void
   openDirectoryPicker(opts?: DirectoryPickerOptions): Promise<string | string[] | null>
   openFilePicker(opts?: FilePickerOptions): Promise<PickedFiles | null>
-  readPickedFile(token: string, path: string): Promise<ArrayBuffer>
+  readPickedFile(token: string, path: string, piece: { offset: number; length: number }): Promise<ArrayBuffer>
   releasePickedFiles(token: string): Promise<void>
   getPathForFile(file: File): string
   saveFile(opts: SaveFilePickerOptions, content: string): Promise<boolean>

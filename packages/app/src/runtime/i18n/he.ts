@@ -91,7 +91,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "תם הזמן הקצוב של {{command}} {{args}} לאחר {{timeout}}ms",
   "desktop.wsl.error.failedPort": "לא ניתן להקצות יציאה",
   "desktop.picker.error.notSelected": "לא נבחר קובץ",
-  "desktop.picker.error.sizeLimit": "הקבצים המצורפים שנבחרו חורגים ממגבלת ה-{{limit}} MB",
   "command.category.suggested": "מוצע",
   "command.category.view": "הצג",
   "command.category.project": "פרויקט",

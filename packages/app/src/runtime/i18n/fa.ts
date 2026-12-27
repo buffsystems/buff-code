@@ -91,7 +91,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "زمان {{command}} {{args}} پس از {{timeout}}ms تمام شد",
   "desktop.wsl.error.failedPort": "پورت دریافت نشد",
   "desktop.picker.error.notSelected": "فایل توسط انتخاب کننده انتخاب نشده است",
-  "desktop.picker.error.sizeLimit": "پیوست های انتخابی بیش از حد مجاز {{limit}} مگابایت است",
   "command.category.suggested": "پیشنهاد شده است",
   "command.category.view": "مشاهده کنید",
   "command.category.project": "پروژه",

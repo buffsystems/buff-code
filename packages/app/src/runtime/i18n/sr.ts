@@ -91,7 +91,6 @@ export const dict = {
   "desktop.wsl.error.commandTimeout": "{{command}} {{args}} истекло је после {{timeout}}мс",
   "desktop.wsl.error.failedPort": "није успело преузимање порта",
   "desktop.picker.error.notSelected": "Бирач није изабрао датотеку",
-  "desktop.picker.error.sizeLimit": "Изабрани прилози премашују ограничење од {{limit}} МБ",
   "command.category.suggested": "Предложено",
   "command.category.view": "Приказ",
   "command.category.project": "Пројекат",

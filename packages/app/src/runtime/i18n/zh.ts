@@ -99,7 +99,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "无法获取端口",
 
   "desktop.picker.error.notSelected": "文件选择器未选择文件",
-  "desktop.picker.error.sizeLimit": "所选附件超过 {{limit}} MB 的限制",
 
   "command.category.suggested": "建议",
   "command.category.view": "视图",

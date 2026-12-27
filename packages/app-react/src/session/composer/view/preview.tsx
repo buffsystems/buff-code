@@ -82,7 +82,7 @@ function PathPreview(props: { part: PathAttachmentPart; onClose(): void }) {
             <Media src={src} kind={kind} title={props.part.filename} />
           ) : (
             <span className="buff-billing__note">
-              {file ? t("This file type is not shown here.") : t("The preview is available until the window restarts.")}
+              {file || !kind ? t("This file type is not shown here.") : t("The preview is available until the window restarts.")}
             </span>
           )}
         </div>

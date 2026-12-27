@@ -97,7 +97,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "پورٹ حاصل نہیں ہو سکی",
 
   "desktop.picker.error.notSelected": "فائل چنندہ میں کوئی فائل منتخب نہیں کی گئی",
-  "desktop.picker.error.sizeLimit": "منتخب منسلکات {{limit}} MB کی حد سے زیادہ ہیں",
 
   "command.category.suggested": "تجویز کردہ",
   "command.category.view": "دیکھیں",

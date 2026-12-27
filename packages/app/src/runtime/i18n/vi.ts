@@ -96,7 +96,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Không lấy được cổng",
 
   "desktop.picker.error.notSelected": "Không có tệp nào được chọn trong bộ chọn tệp",
-  "desktop.picker.error.sizeLimit": "Các tệp đính kèm đã chọn vượt quá giới hạn {{limit}} MB",
 
   "command.category.suggested": "Đề xuất",
   "command.category.view": "Xem",

@@ -95,7 +95,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "فشل الحصول على المنفذ",
 
   "desktop.picker.error.notSelected": "لم يحدد منتقي الملفات ملفًا",
-  "desktop.picker.error.sizeLimit": "تتجاوز المرفقات المحددة الحد البالغ {{limit}} MB",
 
   "command.category.suggested": "مقترح",
   "command.category.view": "عرض",
