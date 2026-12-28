@@ -6,17 +6,21 @@
 // (проверяется настоящий путь, как у `send_file`). Настроек и переписки Buff Code в доме нет
 // (#1053): они лежат в служебной папке машины, вне его. Скрытое в самом доме — кэши и настройки
 // программ, которые ставил агент (.npm, .cache, .local): в списке дома их нет никогда.
+import { createHash } from "node:crypto"
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile, open } from "node:fs/promises"
 import path from "node:path"
 import type { BuffArtifacts } from "@opencode/schema/buff-artifacts"
 import { BuffSendFile } from "@opencode/schema/buff-send-file"
 import { Effect } from "effect"
+import { FSUtil } from "@opencode/util/fs-util"
 import * as Photon from "../../image/photon.js"
 import { isProjectOf, rpc, str, within, type Kit, type MachineLimits, type Ops } from "./api-kit.js"
 import { projectOfDirectory } from "./api-chats.js"
 import { cutFile, inline, type IsText } from "./file-parts.js"
 import { FILE_ID, tokenOf, type FilesDoor } from "./files-door.js"
 import { phoneRefusal } from "./refusal.js"
+import { rarePicture, shownType } from "./picture-type.js"
+import { orientationOf, SCREEN_WORTH, screenPicture } from "./screen-picture.js"
 
 /** Абсолютный путь внутри `home` для того, что назвал клиент; undefined — путь из дома выходит. */
 export function insideHome(home: string, given: string): string | undefined {
@@ -145,7 +149,10 @@ async function makeSmall(at: string, side: number, picture: SmallOf, load: () =>
   const normalize = await resizer
   const content = { uri: picture.name, content: await load(), encoding: "base64" as const, mime: picture.mime }
   if ((content.content.length * 3) / 4 > (picture.limits?.thumbSourceMaxBytes || THUMB_SOURCE_MAX) + 2) return undefined
-  const small = await Effect.runPromise(
+  // Снимок, повёрнутый по EXIF (#1296): уменьшение EXIF теряет, и в ленте он лежал бы на боку.
+  const own = Buffer.from(content.content, "base64")
+  const upright = orientationOf(own) === 1 ? undefined : await screenPicture(own, { side, bytes: (THUMB_BASE64 * 3) / 4 })
+  const small = upright ? { mime: upright.mime, content: upright.base64 } : await Effect.runPromise(
     normalize(picture.name, content, { autoResize: true, maxWidth: side, maxHeight: side, maxBase64Bytes: THUMB_BASE64 }),
   ).catch(() => undefined)
   if (!small) return undefined
@@ -156,6 +163,56 @@ async function makeSmall(at: string, side: number, picture: SmallOf, load: () =>
     kept.delete(old)
   }
   return made
+}
+
+/** The last pictures made for a screen, by their file and its version: one looked at again is ready. */
+const SCREENS_KEPT = 6
+const screens = new Map<string, Promise<{ mime: string; base64: string } | undefined>>()
+
+/**
+ * A picture asked for by a screen (`screen`, #1296): a light copy in one reply, the file's own size
+ * beside it. Undefined — the file is light itself, is no picture or one that cannot be read: the
+ * caller answers with the file, as ever.
+ */
+export async function screenCopy(
+  key: string,
+  file: { path: string; mime: string; size: number },
+  args: Record<string, unknown>,
+  limits: MachineLimits | undefined,
+  load: () => Promise<Uint8Array>,
+) {
+  if (args.screen !== true || !file.mime.startsWith("image/") || (file.size <= SCREEN_WORTH && !rarePicture(file.mime))) return undefined
+  if (file.size > (limits?.thumbSourceMaxBytes || THUMB_SOURCE_MAX)) return undefined
+  const copy = screens.get(key) ?? inTurn(async () => screenPicture(await load()))
+  screens.delete(key)
+  screens.set(key, copy)
+  for (const old of screens.keys()) {
+    if (screens.size <= SCREENS_KEPT) break
+    screens.delete(old)
+  }
+  const made = await copy.catch(() => undefined)
+  return made && { ...file, from: 0, ...made, screen: true as const }
+}
+
+/** The same for a public link's page: the copy's own bytes. */
+export async function shareScreen(key: string, { file, bytes }: { file: { mime: string; size: number }; bytes: Uint8Array }) {
+  // Файл могли переписать: копия — этих байтов, а не прежних.
+  const version = createHash("sha256").update(bytes).digest("hex")
+  const copy = await screenCopy(["share", key, version].join("\n"), { path: "", ...file }, { screen: true }, undefined, async () => bytes)
+  return copy && { mime: copy.mime, bytes: new Uint8Array(Buffer.from(copy.base64, "base64")) }
+}
+
+/** The same for a file on the disk. */
+export async function screenOfFile(
+  whole: string,
+  file: { path: string; mime: string },
+  args: Record<string, unknown>,
+  limits: MachineLimits | undefined,
+) {
+  if (args.screen !== true) return undefined
+  const info = await stat(whole).catch(() => undefined)
+  if (!info?.isFile()) return undefined
+  return screenCopy([whole, versionOf(info)].join("\0"), { ...file, size: info.size }, args, limits, () => readFile(whole))
 }
 
 /** A chat's file by its path inside the chat's folder; a path or a link that leaves it is refused. */
@@ -235,6 +292,9 @@ export function storageOps(
     },
     "storage.read": async (args) => {
       const whole = await place(args)
+      const file = { path: shown(whole), mime: shownType(FSUtil.mimeType(whole)) }
+      const copy = await screenOfFile(whole, file, args, kit.machine.limits)
+      if (copy) return copy
       if (kit.door && args.via === "gateway")
         return handOver(kit.door, tokenOf(args), whole, shown(whole), args, extra.isText)
       return readPart(whole, shown(whole), args, extra.part, extra.isText)

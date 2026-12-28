@@ -6,7 +6,7 @@ import { mkdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { FSUtil } from "@opencode/util/fs-util"
-import type { DeviceRecord, Parcels, Reply } from "@buff/mobile-protocol"
+import { pack, withoutHeld, type DeviceRecord, type Parcels, type Reply } from "@buff/mobile-protocol"
 import { BuffSchedule } from "@opencode/schema/buff-schedule"
 import { BuffBackground } from "@opencode/schema/buff-background"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
@@ -22,6 +22,7 @@ import { BuffLongChat } from "@opencode/schema/buff-long-chat"
 import { BuffPermissionMode } from "@opencode/schema/buff-permission-mode"
 import { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
 import { BuffSetup } from "@opencode/schema/buff-setup"
+import { parcelGiven } from "./offers.js"
 import { replyParcels } from "./reply-parcels.js"
 import { inLanguage, phoneRefusal } from "./refusal.js"
 import { explain, failedTurn } from "./failure.js"
@@ -31,16 +32,20 @@ import { chatPush, foldersAtWork, projectLine, projectPush, putAway, waitingChat
 import { importedOf, machineOf, machineOps, runOf } from "./api-machine.js"
 import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
+import { CLIP } from "./clip.js"
+import type { History, PageQuery } from "./history.js"
 import { admitted, fileAt, withoutBytes, withSmallPictures } from "./message-files.js"
-import { handOver, insideFolder, insideHome, readPart, storageOps, thumbnail } from "./api-storage.js"
+import { handOver, insideFolder, insideHome, readPart, screenCopy, screenOfFile, storageOps, thumbnail } from "./api-storage.js"
 import { cutBytes, cutFile, filePart, READ_PART } from "./file-parts.js"
 import { FILE_ID, filesDoorOf, tokenOf, type FilesDoor } from "./files-door.js"
+import { shownType } from "./picture-type.js"
 import { memoryOps } from "./api-memory.js"
 import { claudeOps } from "./api-claude.js"
 import { importOps } from "./api-imports.js"
 import { harnessOps } from "./api-harness.js"
 import { mcpOps } from "./api-mcp.js"
 import { pluginOps } from "./api-plugins.js"
+import { Uploads } from "./uploads.js"
 
 export { sessionOrigin } from "./api-kit.js"
 
@@ -197,7 +202,10 @@ export interface Terminals {
 
 /** Подписки телефонов на сессии: события сессии уходят им снимком состояния. */
 export interface Watches {
-  watch(device: string, session: string): void
+  /** `patch` — телефон принимает разницу, а не сообщения целиком (#1296). */
+  watch(device: string, session: string, patch?: boolean): void
+  /** Состояние, которое уходит ответом на watch; ответ телефону, принимающему разницу, — с номером. */
+  answered(device: string, session: string, state: SessionState): { rev: number } | undefined
   unwatch(device: string, session: string): void
 }
 
@@ -235,6 +243,9 @@ export interface SessionState {
   subagents: { id: string; title: string; agent?: string; running: boolean }[]
   // Очередь сообщений (#811): что пользователь отправил во время работы агента и что ждёт конца хода.
   queued: { id: string; text: string; files: number }[]
+  // Отправленное в текущий ход (#1297), пока агент его не прочитал: в истории оно появится на
+  // границе шага, с тем же id.
+  sending: { id: string; text: string; files: number }[]
   /** Длинный чат (#1145): перед сменой режима, начатой человеком, телефон и веб предупреждают. */
   longChat?: true
   /**
@@ -248,7 +259,6 @@ export interface SessionState {
 // (#903) — открыв карточку, телефон спрашивает сообщение целиком (session.message). Всё, что
 // написано, чтобы его читали, — ответ модели, её размышления, сообщение человека, изменения —
 // идёт целиком при любой длине (#937): обрезанный текст — потолок, а потолки запрещены.
-const CLIP = 4_000
 const clip = (value: unknown): unknown => {
   if (typeof value === "string") return value.length > CLIP ? `${value.slice(0, CLIP)}…` : value
   if (Array.isArray(value)) return value.map(clip)
@@ -316,6 +326,8 @@ const LARGE_REPLY = 48 * 1024
  * по замерам ответ меньше этого быстрее отдать по каналу, а больше — канал встаёт вместе с живым чатом.
  */
 const LARGE_SEALED_REPLY = 192 * 1024
+/** То же для канала, который сжимает (#1296): сжатый ответ меньше этого идёт по каналу. */
+const LARGE_PACKED_REPLY = 96 * 1024
 
 /** Чаты, которые идут за диалогами Claude Code (#1198), — как их знает служба слежения. */
 export interface ClaudeChats {
@@ -327,6 +339,10 @@ export interface ClaudeChats {
 
 /** Имя чата, как его даёт движок: по нему повтор команды узнаёт уже созданный чат (#1218). */
 const CHAT_NAME = /^ses_[0-9A-Za-z]{26}$/
+/** Сколько держать файл сообщения после последней его части. */
+const FILE_KEPT_MS = 30_000
+/** Сообщений на странице — не больше, чем отдаёт и сам сервер. */
+const PAGE_MOST = 200
 const firstMessage = (chat: string) => chat.replace(/^ses_/, "msg_")
 
 export function mobileApi(
@@ -350,6 +366,8 @@ export function mobileApi(
     namedMs?: number
     /** Чаты, которые идут за диалогами Claude Code (#1198); без этого таких чатов нет. */
     claudeChats?: ClaudeChats
+    /** Переписка прямо из базы (#1296), без байтов файлов; без этого — через сервер, целиком. */
+    history?: History
   },
 ): MobileApi {
   const machine = extra?.machine ?? machineOf(process.env, process.env.OPENCODE_TEST_HOME ?? os.homedir())
@@ -571,8 +589,20 @@ export function mobileApi(
     (typeof args.owner === "string" && args.owner) || str(args, "session")
 
   const state = async (session: string): Promise<SessionState> => {
-    const [messages, active, held, permissions, forms, goal, info, inbox] = await Promise.all([
-      call("GET", `/api/session/${session}/message`, { query: { limit: 6, order: "desc" } }),
+    // Раньше сообщений (#1297): прочитанное агентом между двумя чтениями видно тогда в обоих, а не
+    // ни в одном; клиент узнаёт его по id.
+    const inbox = await call("GET", `/api/session/${session}/inbox`)
+      .then((r) => {
+        const items = Array.isArray(r) ? r : data<unknown>(r)
+        return Array.isArray(items) ? (items as InboxItem[]) : []
+      })
+      .catch(() => [] as InboxItem[])
+    const waiting = (delivery: "queue" | "steer") =>
+      inbox
+        .filter((item) => item.type === "user" && item.delivery === delivery)
+        .map((item) => ({ id: item.id, text: item.payload?.text ?? "", files: item.payload?.files?.length ?? 0 }))
+    const [messages, active, held, permissions, forms, goal, info] = await Promise.all([
+      pageOf(session, { limit: 6, order: "desc" }),
       call("GET", "/api/session/active").then(
         (r) => Object.keys(data<Record<string, unknown>>(r) ?? {}),
         () => [] as string[],
@@ -595,12 +625,6 @@ export function mobileApi(
       call("GET", `/api/session/${session}`)
         .then((r) => data<SessionInfo>(r))
         .catch(() => undefined),
-      call("GET", `/api/session/${session}/inbox`)
-        .then((r) => {
-          const items = Array.isArray(r) ? r : data<unknown>(r)
-          return Array.isArray(items) ? (items as InboxItem[]) : []
-        })
-        .catch(() => [] as InboxItem[]),
     ])
     // Субагенты сессии (#762) — её дочерние сессии, и какие из них работают (фоновые тоже).
     const children = await call("GET", "/api/session", {
@@ -702,20 +726,19 @@ export function mobileApi(
       mode: BuffPermissionMode.modeOf(info?.permissions, plan) ?? "custom",
       plan,
       subagents,
-      queued: inbox
-        .filter((item) => item.type === "user" && item.delivery === "queue")
-        .map((item) => ({ id: item.id, text: item.payload?.text ?? "", files: item.payload?.files?.length ?? 0 })),
+      queued: waiting("queue"),
+      sending: waiting("steer"),
     }
   }
 
   // Файлы с телефона (#652): приходят чанками (как у установок) и уходят в промпт сессии целиком.
-  const uploads = new Map<string, { name: string; mime: string; parts: string[]; of: number; at: number }>()
+  // Повтор может идти частями другого размера (#1296: посылками — крупными, через ретранслятор —
+  // мелкими), поэтому части копятся порознь, по их числу; годится набор, собравшийся целиком.
+  const uploads = new Uploads()
   // Целиком загруженный файл, один раз: что не догрузилось — отказ.
   const uploaded = (id: unknown) => {
-    const u = uploads.get(String(id ?? ""))
-    if (!u || u.parts.filter((x) => x !== undefined).length !== u.of)
-      throw phoneRefusal("The file did not upload completely — attach it again")
-    uploads.delete(String(id))
+    const u = uploads.take(String(id ?? ""))
+    if (!u) throw phoneRefusal("The file did not upload completely — attach it again")
     return u
   }
   // Файл из шлюза файлов (#1080): воркер кладёт его в папку вложений тома, отсюда он уходит в
@@ -760,8 +783,25 @@ export function mobileApi(
   const directoryOf = async (session: string) =>
     data<{ location: { directory: string } }>(await call("GET", `/api/session/${session}`)).location.directory
 
-  const messageOf = async (args: Record<string, unknown>) =>
-    data<unknown>(await call("GET", `/api/session/${str(args, "session")}/message/${str(args, "message")}`))
+  const pageOf = (session: string, query: PageQuery): Promise<unknown> =>
+    extra?.history?.page(session, query) ?? call("GET", `/api/session/${session}/message`, { query: { ...query } })
+  const messageOf = async (args: Record<string, unknown>) => {
+    const [session, id] = [str(args, "session"), str(args, "message")]
+    return extra?.history?.message(session, id) ?? data<unknown>(await call("GET", `/api/session/${session}/message/${id}`))
+  }
+  // Файл сообщения уходит частями (#1296): пока его качают, он под рукой, а не поднимается со всем
+  // сообщением на каждую часть.
+  let reading: { key: string; file: Promise<ReturnType<typeof fileAt>>; drop: ReturnType<typeof setTimeout> } | undefined
+  const fileOf = (args: Record<string, unknown>) => {
+    const key = [str(args, "session"), str(args, "message"), Number(args.index)].join(" ")
+    const file = reading?.key === key ? reading.file : messageOf(args).then((message) => fileAt(message, args.index))
+    if (reading) clearTimeout(reading.drop)
+    const drop = setTimeout(() => (reading = undefined), FILE_KEPT_MS)
+    drop.unref?.()
+    reading = { key, file, drop }
+    file.catch(() => reading?.file === file && (reading = undefined))
+    return file
+  }
 
   // Имена провайдеров для людей (#929) — по каталогу, один раз: отказ хода называет провайдера так,
   // как его видит окно. Не прочиталось — назовём по id и спросим в следующий раз.
@@ -809,12 +849,11 @@ export function mobileApi(
     const refs = (files as { name?: unknown; mime?: unknown; data?: unknown; mark?: unknown }[]).flatMap((f, i) => {
       if (typeof f?.data !== "string") return []
       const upload = `kept_${Date.now().toString(36)}_${i}_${Math.random().toString(36).slice(2, 8)}`
-      uploads.set(upload, {
+      uploads.of(upload, {
         name: typeof f.name === "string" ? f.name : "file",
         mime: typeof f.mime === "string" ? f.mime : "application/octet-stream",
         parts: [f.data],
         of: 1,
-        at: Date.now(),
       })
       // #1146: its mark in the text comes along, as the phone's own upload would carry it.
       return [{ upload_id: upload, ...(typeof f.mark === "string" ? { mark: f.mark } : {}) }]
@@ -992,6 +1031,8 @@ export function mobileApi(
         const given = str(args, "path")
         const whole = given.startsWith("/") ? insideHome(machine.home, given) : await insideFolder(where, given)
         if (!whole) throw phoneRefusal("Only inside your storage")
+        const copy = await screenOfFile(whole, { path: given, mime: shownType(FSUtil.mimeType(whole)) }, args, machine.limits)
+        if (copy) return copy
         return handOver(
           door,
           tokenOf(args),
@@ -1011,7 +1052,9 @@ export function mobileApi(
       const path = str(args, "path").replace(/^\.?\/+/, "")
       if (path.split("/").includes("..")) throw phoneRefusal("Only inside the project")
       const whole = await insideFolder(where, path)
-      const file = { path, mime: FSUtil.mimeType(whole), from: args.from }
+      const file = { path, mime: shownType(FSUtil.mimeType(whole)), from: args.from }
+      const copy = await screenOfFile(whole, { path, mime: file.mime }, args, machine.limits)
+      if (copy) return copy
       return filePart((length) => cutFile(whole, file, length), args, { parcels, isText: BuffMobileText.isText })
     },
     // Картинка чата маленькой (#1033): лента показывает её превью, не читая файл целиком. Те же
@@ -1109,6 +1152,8 @@ export function mobileApi(
         body: { model: { id, providerID, ...(variant ? { variant } : {}) } },
       })
     },
+    // Дойдёт ли до шлюза посылка, которую телефон уже ждёт (#1296).
+    "parcel.given": async (args) => ({ given: await parcelGiven(args.id) }),
     attachment_upload: async (args) => {
       const id = str(args, "id")
       const seq = Number(args.seq)
@@ -1117,14 +1162,12 @@ export function mobileApi(
         throw phoneRefusal("A wrong part of the file")
       const sent = args.parcel === undefined ? undefined : await parcels?.take(args.parcel)
       if (args.parcel !== undefined && !sent) throw phoneRefusal("The file could not be transferred — try again")
-      for (const [key, u] of uploads) if (Date.now() - u.at > 30 * 60_000) uploads.delete(key)
-      const u = uploads.get(id) ?? {
+      const u = uploads.of(id, {
         name: String(args.name ?? "file"),
         mime: String(args.mime ?? "application/octet-stream"),
         parts: [],
         of,
-        at: Date.now(),
-      }
+      })
       // Часть пришла посылкой (#1212) или прямо в команде.
       u.parts[seq] = sent ? Buffer.from(sent).toString("base64") : typeof args.data === "string" ? args.data : ""
       // Предел — машины (#969): на облачной его задаёт оператор. Части идут в base64: три байта в четырёх знаках.
@@ -1132,10 +1175,9 @@ export function mobileApi(
       // Все части, кроме последней, одной длины (#971): по первой видно, что файл не влезет, — отказ сразу.
       const least = seq < of - 1 ? (u.parts[seq]!.length * (of - 1) * 3) / 4 : 0
       if (least > max + 2 || (u.parts.reduce((n, x) => n + (x?.length ?? 0), 0) * 3) / 4 > max + 2) {
-        uploads.delete(id)
+        uploads.drop(id)
         throw phoneRefusal("The file is larger than {n} MB", { n: Math.floor(max / 1024 / 1024) })
       }
-      uploads.set(id, u)
       return {}
     },
     // Команды и навыки, которые есть у сессии (её каталог), — для «/» в композере.
@@ -1170,8 +1212,12 @@ export function mobileApi(
     // Следить за сессией: пока телефон смотрит её, изменения приходят сами, данными.
     "session.watch": async (args, record) => {
       const session = str(args, "session")
-      watches?.watch(record.device, session)
-      return state(session)
+      watches?.watch(record.device, session, args.patch === true)
+      const now = await state(session).catch((err: unknown) => {
+        watches?.unwatch(record.device, session)
+        throw err
+      })
+      return { ...now, ...watches?.answered(record.device, session, now) }
     },
     // Остановить фоновую задачу чата (#1226); задача чужого чата или уже оконченная — `stopped: false`.
     "session.background.stop": async (args) => {
@@ -1292,7 +1338,10 @@ export function mobileApi(
     },
     // Файл, приложенный к сообщению (#1212), — по частям, как файл папки.
     "message.file": async (args) => {
-      const { bytes, ...file } = fileAt(await messageOf(args), args.index)
+      const { bytes, ...file } = await fileOf(args)
+      const key = [str(args, "session"), str(args, "message"), Number(args.index)].join("\0")
+      const copy = await screenCopy(key, { ...file, size: bytes.length }, args, machine.limits, async () => bytes)
+      if (copy) return copy
       return filePart(async (length) => cutBytes(bytes, { ...file, from: args.from }, length), args, {
         parcels,
         isText: BuffMobileText.isText,
@@ -1305,13 +1354,9 @@ export function mobileApi(
         await extra?.claudeChats?.follows(str(args, "session")).catch(() => undefined)
       return phonePage(
         str(args, "session"),
-        await call("GET", `/api/session/${str(args, "session")}/message`, {
-          query: {
-            limit: Number(args.limit ?? 50),
-            ...(typeof args.cursor === "string"
-              ? { cursor: args.cursor }
-              : { order: args.order === "asc" ? "asc" : "desc" }),
-          },
+        await pageOf(str(args, "session"), {
+          limit: Math.min(PAGE_MOST, Math.max(1, Math.trunc(Number(args.limit ?? 50)) || 50)),
+          ...(typeof args.cursor === "string" ? { cursor: args.cursor } : { order: args.order === "asc" ? "asc" : "desc" }),
         }),
       )
     },
@@ -1448,15 +1493,26 @@ export function mobileApi(
             "This chat was started in Claude Code and continues only there. To continue here, make a branch or start a new chat.",
           )
         const result = await handler(input, record)
-        const reply = { ok: true, ...(typeof result === "object" && result !== null ? (result as object) : { result }) }
+        const whole = { ok: true, ...(typeof result === "object" && result !== null ? (result as object) : { result }) }
+        // Что у телефона уже есть (#1296), снова не идёт: вместо такого — его метка.
+        const reply = withoutHeld(whole, input.have) as typeof whole
         // Большой ответ — мимо канала (#1080): клиент, у которого есть шлюз файлов, забирает его по HTTP.
         // Спаренному телефону (#1210) — посылками; часть файла байтами (`raw`) уже сама посылка.
         const past = input.via === "gateway" && !("file_id" in reply) ? door : undefined
-        const sealed = input.via === "parcel" && input.raw !== true && parcels?.ready() ? parcels : undefined
+        // Картинка для экрана (#1296) — одним ответом канала: лёгкой её для того и сделали.
+        const file = input.raw === true || input.screen === true
+        const sealed = input.via === "parcel" && !file && parcels?.ready() ? parcels : undefined
         if (!past && !sealed) return reply
         const bytes = new TextEncoder().encode(JSON.stringify(reply))
+        // Телефону, чей канал сжимает (#1296), решает сжатый размер, и посылки уходят сжатыми.
+        const packed = input.z === true ? pack(bytes) : undefined
+        if (packed && packed.length < LARGE_PACKED_REPLY) return reply
         if (bytes.length < (sealed ? LARGE_SEALED_REPLY : LARGE_REPLY)) return reply
-        if (sealed) return (await replyParcels(bytes, sealed)) ?? reply
+        if (sealed && packed) {
+          const parts = await replyParcels(packed, sealed, input)
+          return parts ? { ...parts, packed: true } : reply
+        }
+        if (sealed) return (await replyParcels(bytes, sealed, input)) ?? reply
         if (!past) return reply
         const kept = await past.put(tokenOf(input), bytes, `${op}.json`, "application/json")
         return { ok: true, reply_file: kept.id, size: kept.size }

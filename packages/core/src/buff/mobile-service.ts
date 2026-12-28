@@ -4,20 +4,21 @@ import os from "node:os"
 import path from "node:path"
 import { Context, Effect, Layer, Stream } from "effect"
 import type { Scope } from "effect"
-import { filesBase, openParcels, RefusalError, type DeviceRecord, type PairingView, type RelayConn, type Reply } from "@buff/mobile-protocol"
+import { filesBase, openParcels, RefusalError, type DeviceRecord, type PairingView, type Parcels, type RelayConn, type Reply } from "@buff/mobile-protocol"
 import { connect as natsConnect } from "nats.ws"
 import { Global } from "@opencode/util/global"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Bus } from "../bus.js"
+import { Database } from "../database/database.js"
 import { MobileAgent, type AgentStatus, type Phone } from "./mobile/agent.js"
 import { HARNESS_STREAM, harnessRecord } from "./mobile/harness-push.js"
 import { BuffClaudeMirror } from "./claude-mirror-service.js"
 import { BuffHarnessImportService } from "./harness-import-service.js"
 import { ancestry } from "./mobile/ancestors.js"
-import { sentMessages } from "./mobile/delta.js"
+import { historyOf } from "./mobile/history.js"
 import { peerLog } from "./mobile/log.js"
 import { inLanguage, phoneRefusal } from "./mobile/refusal.js"
-import { mobileApi, type Call, type MobileApi, type Terminals } from "./mobile/api.js"
+import { mobileApi, type Call, type MobileApi, type SessionState, type Terminals } from "./mobile/api.js"
 import { machineOf } from "./mobile/api-machine.js"
 import { filesDoorOf } from "./mobile/files-door.js"
 import { parcelIo } from "./mobile/parcel-io.js"
@@ -27,6 +28,8 @@ import { chatsPusher } from "./mobile/chats-push.js"
 import { goalNoticeOf, machineNotice, noticeKindOf, noticeTarget, type NoticeKind } from "./mobile/notify.js"
 import { fileMutes } from "./mobile/mutes.js"
 import { fileStore } from "./mobile/store.js"
+import { watchNetwork } from "./mobile/network.js"
+import { watching } from "./mobile/watching.js"
 import { prefsFile, readPrefs } from "./model-prefs.js"
 import { BuffLocale } from "./locale.js"
 import { BuffServerAuth } from "@opencode/schema/buff-server-auth"
@@ -140,29 +143,10 @@ const connect = (host: string) => async (token: string): Promise<RelayConn> =>
     token,
     name: "buff-code-machine",
     reconnect: false,
-    pingInterval: 20_000,
-    maxPingOut: 3,
+    // Связь, умершую молча, видно за полминуты (#1296): было — за минуту с лишним.
+    pingInterval: 10_000,
+    maxPingOut: 2,
   })) as unknown as RelayConn
-
-/** Кто из телефонов смотрит какую сессию. */
-function watchers(sent: ReturnType<typeof sentMessages>) {
-  const by = new Map<string, Set<string>>()
-  return {
-    // Открыл сессию заново — ответ на watch несёт её целиком, дальше — только изменения (#908).
-    watch: (device: string, session: string) => {
-      sent.forget(device, session)
-      by.set(session, (by.get(session) ?? new Set()).add(device))
-    },
-    unwatch: (device: string, session: string) => {
-      sent.forget(device, session)
-      by.get(session)?.delete(device)
-      if (by.get(session)?.size === 0) by.delete(session)
-    },
-    of: (session: string) => [...(by.get(session) ?? [])],
-    /** Anyone watching any session: only then is a helper's parent worth looking up. */
-    any: () => by.size > 0,
-  }
-}
 
 /** Сопряжённые телефоны и что на них выключено. */
 const phonesDir = () => path.join(Global.secretDir(), "mobile")
@@ -215,13 +199,23 @@ const make = Effect.gen(function* () {
   const harness = yield* BuffHarnessImportService.Service
   const claudeChats = yield* BuffClaudeMirror.Service
   const log = yield* peerLog
+  const { db } = yield* Database.Service
+  const history = historyOf(db)
+  /** Кто пользуется той же сетью, что и связь со шлюзом: её молчаливая смерть касается и их (#1296). */
+  const parcelled = new Set<Parcels>()
   let agent: MobileAgent | null = null
   let shares: ShareBridge | null = null
   let improve: ImproveBridge | null = null
-  const sent = sentMessages()
-  const watches = watchers(sent)
-  const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let api: MobileApi | null = null
+  // Изменение сессии уходит смотрящим её телефонам данными — без «перечитай».
+  const watches = watching<SessionState>({
+    state: (session) => (api ? api.state(session) : Promise.reject(new Error("the service is not up"))),
+    push: (device, record) => agent?.push(device, { kind: "event", stream: "bc.session", record }),
+    behind: (device) => agent?.behind(device) ?? null,
+    reached: (device) => agent?.reached(device) ?? false,
+    onError: (session, err) => log.warn("mobile: session state not sent", { session, err: String(err) }),
+    settleMs: SETTLE_MS,
+  })
   let loop: Call | null = null
   // Уведомления телефонам (#636): по сессии и виду — не чаще раза в минуту; смотрящему — нет.
   // Когда (#1005): нужен человек или работа кончилась — не конец помощника и не итерация цели.
@@ -268,30 +262,6 @@ const make = Effect.gen(function* () {
   }
   // Что модель пишет прямо сейчас (#969): в снимок сессии подставляется написанное к этому моменту.
   const live = liveText()
-  // Изменение сессии уходит смотрящим её телефонам данными — без «перечитай».
-  const changedOwn = (session: string) => {
-    if (!watches.of(session).length || timers.has(session)) return
-    timers.set(
-      session,
-      setTimeout(() => {
-        timers.delete(session)
-        const devices = watches.of(session)
-        if (!agent || !api || !devices.length) return
-        void api.state(session).then(
-          // Только изменившиеся сообщения (#908): телефон сливает их со своими по id.
-          (record) =>
-            devices.forEach((device) =>
-              agent?.push(device, {
-                kind: "event",
-                stream: "bc.session",
-                record: { ...record, messages: sent.fresh(device, session, record.messages) },
-              }),
-            ),
-          (err: unknown) => log.warn("mobile: session state not sent", { session, err: String(err) }),
-        )
-      }, SETTLE_MS),
-    )
-  }
   // Помощник — своя сессия, а его вопрос виден в чате, что его запустил (#969): изменение
   // помощника уходит и смотрящим этот чат — вверх по цепочке.
   const parents = ancestry((session) =>
@@ -303,9 +273,9 @@ const make = Effect.gen(function* () {
       : Promise.resolve(undefined),
   )
   const changed = (session: string) => {
-    changedOwn(session)
+    watches.changed(session)
     if (!watches.any()) return
-    void parents(session).then((up) => up.forEach(changedOwn))
+    void parents(session).then((up) => up.forEach(watches.changed))
   }
   const sessionOf = (data: unknown): string | undefined => {
     const id = (data as { sessionID?: unknown } | null)?.sessionID
@@ -326,6 +296,8 @@ const make = Effect.gen(function* () {
     return agent
   }
   return {
+    /** Переписка прямо из базы (#1296) — её же показывают публичные ссылки. */
+    history,
     status: async (): Promise<AgentStatus & { running: boolean }> => {
       if (!agent) return { gateway: gatewayHost(), connected: false, problem: null, phones: 0, running: false }
       return { ...agent.status((await agent.phones()).length), running: true }
@@ -369,6 +341,8 @@ const make = Effect.gen(function* () {
       /** Имя машины на шлюзе и её токен (#1237): с ним она кладёт файлы в файловый шлюз. */
       id: (): string | null => agent?.id ?? null,
       token: (): string | null => agent?.token() ?? null,
+      settled: (): Promise<void> => agent?.settled() ?? Promise.resolve(),
+      parcels: (parcels: Parcels): void => void parcelled.add(parcels),
       release: (): Promise<void> => agent?.release() ?? Promise.resolve(),
       problem: (): string | null => agent?.status(0).problem ?? null,
       running: (): boolean => agent !== null,
@@ -380,22 +354,24 @@ const make = Effect.gen(function* () {
           const call = loopback(server.url, server.password)
           loop = call
           const machine = machineOf(process.env, Global.Path.home)
+          const parcels = machine.cloud
+            ? undefined
+            : openParcels({
+                base: filesBase(host),
+                io: parcelIo(),
+                token: () => agent?.token() ?? null,
+                settled: () => agent?.settled() ?? Promise.resolve(),
+                now: () => Date.now(),
+              })
+          if (parcels) parcelled.add(parcels)
           api = mobileApi(call, watches, {
             machine,
             // #1080: on a cloud machine the worker's files door is told by the environment.
             door: filesDoorOf(process.env),
             // #1212: a paired computer passes parts of files through the gateway by its relay token.
-            ...(machine.cloud
-              ? {}
-              : {
-                  parcels: openParcels({
-                    base: filesBase(host),
-                    io: parcelIo(),
-                    token: () => agent?.token() ?? null,
-                    now: () => Date.now(),
-                  }),
-                }),
+            ...(parcels ? { parcels } : {}),
             mutes,
+            history,
             writing: (messages) => live.apply(messages),
             // #1198: chats that follow a Claude Code dialog — watched here, continued there.
             claudeChats: { follows: claudeChats.follows, working: claudeChats.working },
@@ -412,6 +388,10 @@ const make = Effect.gen(function* () {
             connect: connect(host),
             gatewayHost: host,
             display: () => os.hostname(),
+            // Связь умерла молча — посылки в пути, скорее всего, тоже (#1296).
+            onDead: () => parcelled.forEach((parcels) => parcels.renew()),
+            // Файлы занимают линию — ответ шлюза стоит за ними, а не пропал.
+            moving: () => [...parcelled].some((parcels) => parcels.moving()),
             // Сбой команды телефона — в журнал службы: на телефон он уходит без подробностей.
             // Зритель шлюза (#816) и команды ссылок с телефона идут в службу ссылок, не в API телефона;
             // отказ ссылок телефону — на его языке (#929), как у API телефона (тот переводит сам).
@@ -445,12 +425,14 @@ const make = Effect.gen(function* () {
             changed(change.sessionID)
             chats.event("session.updated", change.sessionID)
           })
-          return { agent, unwatch, unfollow }
+          const unwatchNetwork = watchNetwork(() => pushing.networkChanged())
+          return { agent, unwatch, unfollow, unwatchNetwork }
         }),
-        ({ agent: a, unwatch, unfollow }) =>
+        ({ agent: a, unwatch, unfollow, unwatchNetwork }) =>
           Effect.sync(() => {
             unwatch()
             unfollow()
+            unwatchNetwork()
           }).pipe(
             Effect.andThen(Effect.promise(() => a.stop().catch(() => undefined))),
             Effect.andThen(Effect.sync(() => void (agent = null))),
@@ -512,5 +494,5 @@ const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: Service,
   layer,
-  deps: [Bus.node, BuffHarnessImportService.node, BuffClaudeMirror.node],
+  deps: [Bus.node, Database.node, BuffHarnessImportService.node, BuffClaudeMirror.node],
 })

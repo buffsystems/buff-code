@@ -3,7 +3,7 @@ export * as BuffShareService from "./share-service.js"
 import path from "node:path"
 import { Context, Effect, Layer, Stream } from "effect"
 import type { Scope } from "effect"
-import { RefusalError } from "@buff/mobile-protocol"
+import { filesBase, openParcels, RefusalError } from "@buff/mobile-protocol"
 import { Global } from "@opencode/util/global"
 import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import { BuffServerAuth } from "@opencode/schema/buff-server-auth"
@@ -15,6 +15,8 @@ import { ShareLinks, type CreateInput, type ShareView, type UpdateInput } from "
 import { phoneCommand } from "./share/phone.js"
 import { fileShareStore } from "./share/store.js"
 import type { PluginEntry, StoredMessage } from "./share/document.js"
+import { shareScreen } from "./mobile/api-storage.js"
+import { parcelIo } from "./mobile/parcel-io.js"
 import { peerLog } from "./mobile/log.js"
 import { phoneRefusal } from "./mobile/refusal.js"
 
@@ -27,8 +29,6 @@ import { phoneRefusal } from "./mobile/refusal.js"
 
 /** Как часто служба доносит до шлюза, что не дошло (объявления, отзывы), пока есть что доносить. */
 const SYNC_MS = 60_000
-/** Сообщений сессии за один запрос к серверу — страницами до конца. */
-const PAGE = 200
 
 const data = <T>(reply: unknown): T => (reply as { data: T }).data
 
@@ -59,7 +59,18 @@ const make = Effect.gen(function* () {
       Effect.acquireRelease(
         Effect.promise(async () => {
           const call = loopback(server.url, server.password)
+          // Свои посылки, не телефонные (#1296): страница, которую открыли многие, не ставит в очередь файлы телефона.
+          const parcels = openParcels({
+            base: filesBase(mobile.gateway.host()),
+            io: parcelIo(),
+            token: mobile.gateway.token,
+            settled: mobile.gateway.settled,
+            now: () => Date.now(),
+          })
+          mobile.gateway.parcels(parcels)
           const made = new ShareLinks({
+            parcels,
+            screen: shareScreen,
             store: fileShareStore(path.join(Global.secretDir(), "share")),
             gatewayHost: mobile.gateway.host(),
             publish: async (id, expiresAt) =>
@@ -83,7 +94,11 @@ const make = Effect.gen(function* () {
                 throw err
               }
             },
-            messages: (session) => allMessages(call, session),
+            // #1296: straight from the database, without the bytes of the files — a chat with drawings
+            // is tens of megabytes, and a live page asks for it again and again.
+            messages: async (session) => (await mobile.history.whole(session)) as StoredMessage[],
+            message: async (session, id) =>
+              (await mobile.history.message(session, id).catch(() => null)) as StoredMessage | null,
             // Chat plugins of the session's folder (#992): what draws its blocks, as the window sees it.
             plugins: {
               list: async (session) =>
@@ -209,22 +224,6 @@ async function pluginRpc<T>(
   })
   if (!res.ok) throw new Error(`plugins ${method}: ${res.status}`)
   return ((await res.json()) as { output: T }).output
-}
-
-/** Все сообщения сессии по порядку: сервер отдаёт страницами по курсору. */
-async function allMessages(call: Call, session: string): Promise<StoredMessage[]> {
-  const out: StoredMessage[] = []
-  let cursor: string | undefined
-  for (;;) {
-    const page = (await call("GET", `/api/session/${session}/message`, {
-      query: { limit: PAGE, ...(cursor ? { cursor } : { order: "asc" }) },
-    })) as { data?: StoredMessage[]; cursor?: { next?: string } } | StoredMessage[]
-    const items = Array.isArray(page) ? page : (page.data ?? [])
-    out.push(...items)
-    const next = Array.isArray(page) ? undefined : page.cursor?.next
-    if (!next || items.length < PAGE) return out
-    cursor = next
-  }
 }
 
 type Made = Effect.Success<typeof make>

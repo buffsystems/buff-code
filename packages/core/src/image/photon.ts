@@ -27,29 +27,31 @@ export const keepsJpeg = (area: number): boolean => area >= JPEG_AREA_KEPT
 /** The same, once the lossless copy is there and only its optimising — the longest step — is left. */
 export const optimisingLoses = (png: number, jpeg: number): boolean => png * OPTIMISED_AT_LEAST >= jpeg
 
+/** Buff (#1296): the library itself — a picture for the phone's screen is made with it directly. */
+// A runtime without a photon wasm artifact (#photon-wasm resolves to the
+// empty string on workerd) has no resizer, by declaration: fail typed
+// before touching URLs or module loading. The path resolution and import
+// for runtimes that DO have an artifact stay inside the guard too — a
+// throw outside it (workerd's undefined import.meta.url was one) is a
+// defect that escapes the ResizerUnavailableError handling and turns any
+// image-bearing prompt into a 500 instead of degrading to passthrough.
+export const load =
+  photonWasm === ""
+    ? Effect.fail(new ResizerUnavailableError())
+    : Effect.tryPromise({
+        try: async () => {
+          ;(
+            globalThis as typeof globalThis & { __OPENCODE_PHOTON_WASM_PATH?: string }
+          ).__OPENCODE_PHOTON_WASM_PATH = path.isAbsolute(photonWasm)
+            ? photonWasm
+            : fileURLToPath(new URL(photonWasm, import.meta.url))
+          return await import("@silvia-odwyer/photon-node")
+        },
+        catch: () => new ResizerUnavailableError(),
+      })
+
 export const make = Effect.gen(function* () {
-  const loadPhoton = yield* Effect.cached(
-    // A runtime without a photon wasm artifact (#photon-wasm resolves to the
-    // empty string on workerd) has no resizer, by declaration: fail typed
-    // before touching URLs or module loading. The path resolution and import
-    // for runtimes that DO have an artifact stay inside the guard too — a
-    // throw outside it (workerd's undefined import.meta.url was one) is a
-    // defect that escapes the ResizerUnavailableError handling and turns any
-    // image-bearing prompt into a 500 instead of degrading to passthrough.
-    photonWasm === ""
-      ? Effect.fail(new ResizerUnavailableError())
-      : Effect.tryPromise({
-          try: async () => {
-            ;(
-              globalThis as typeof globalThis & { __OPENCODE_PHOTON_WASM_PATH?: string }
-            ).__OPENCODE_PHOTON_WASM_PATH = path.isAbsolute(photonWasm)
-              ? photonWasm
-              : fileURLToPath(new URL(photonWasm, import.meta.url))
-            return await import("@silvia-odwyer/photon-node")
-          },
-          catch: () => new ResizerUnavailableError(),
-        }),
-  )
+  const loadPhoton = yield* Effect.cached(load)
   const loadOptimizer = yield* Effect.cached(Effect.promise(PngOptimize.load))
   // A decoder that does not load refuses the one photo, not every picture.
   const loadHeic = yield* Effect.cached(Effect.tryPromise({ try: Heic.load, catch: () => new ResizerUnavailableError() }))

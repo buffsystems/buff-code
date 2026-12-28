@@ -10,12 +10,11 @@ import {
   parseShareViewArgs,
   ProtocolError,
   RefusalError,
-  SHARE_FILE_CHUNK,
   sharePluginFile,
   type ShareDocument,
-  type ShareFileChunk,
   SHARE_FILE,
   SHARE_VIEW,
+  type Parcels,
   type PeerLog,
   type Reply,
   type ShareRefusal,
@@ -25,16 +24,14 @@ import { BuffChatPlugin } from "@opencode/schema/buff-chat-plugin"
 import {
   allItems,
   buildDocument,
-  fileChunk,
+  attachedFile,
   pluginsOf,
   sentFile,
   type PluginEntry,
   type StoredMessage,
 } from "./document.js"
+import { SharedFiles, type WholeFile } from "./files.js"
 import { hashPassword, verifyPassword, type ShareRecord, type ShareStore } from "./store.js"
-
-/** Сколько байты переданного файла ждут следующей части (#897). */
-const HELD_MS = 60_000
 
 export interface LinkPorts {
   store: ShareStore
@@ -48,6 +45,12 @@ export interface LinkPorts {
   session(id: string): Promise<{ title: string; active?: boolean; parent?: string } | null>
   /** Все сообщения сессии по порядку. */
   messages(session: string): Promise<StoredMessage[]>
+  /** Сообщение с байтами его файлов (#1296): `messages` их не несёт; null — его нет в сессии. */
+  message?(session: string, id: string): Promise<StoredMessage | null>
+  /** Копия тяжёлой картинки размером с экран (#1296); undefined — файл и сам лёгок или копии не сделать. */
+  screen?(key: string, whole: WholeFile): Promise<{ mime: string; bytes: Uint8Array } | undefined>
+  /** Файловый шлюз: части файлов мимо канала телефонов. */
+  parcels?: Parcels
   /** Байты файла из каталога сессии (#892: файл, переданный агентом); null — его нет или он вне каталога. */
   read?(session: string, file: string): Promise<Uint8Array | null>
   /**
@@ -111,9 +114,11 @@ const silent: PeerLog = { info() {}, warn() {}, error() {} }
 export class ShareLinks {
   readonly p: LinkPorts
   private readonly log: PeerLog
+  private readonly files: SharedFiles
 
   constructor(ports: LinkPorts) {
     this.p = ports
+    this.files = new SharedFiles(ports.parcels)
     this.log = ports.log ?? silent
   }
 
@@ -229,62 +234,38 @@ export class ShareLinks {
       const a = parsed(parseShareFileArgs, args)
       const opened = await this.open(a.id, a.pass)
       if ("refused" in opened) return refused(opened.refused)
-      const held = this.heldFile(a.id, a.file)
-      if (held) return { ok: true, chunk: held(a.from) }
-      const messages = await this.p.messages(opened.record.session)
-      const plugin = a.file.startsWith(sharePluginFile("")) ? a.file.slice(sharePluginFile("").length) : null
-      if (plugin !== null) {
-        const chunk = await this.pluginChunk(opened.record, messages, plugin, a.from)
-        if (!chunk) throw phoneRefusal("No such file")
-        return { ok: true, chunk }
-      }
-      const chunk =
-        fileChunk(opened.record, messages, a.file, a.from) ??
-        (await this.sentChunk(opened.record, messages, a.file, a.from))
+      const key = `${a.id}\n${a.file}${a.screen ? "\nscreen" : ""}`
+      const chunk = await this.files.chunk(key, a, () => this.fileOf(opened.record, a.file, a.screen === true))
       if (!chunk) throw phoneRefusal("No such file")
       return { ok: true, chunk }
     }
     throw phoneRefusal("Not available to the link viewer: {op}", { op })
   }
 
-  /**
-   * Переданный файл, который сейчас качают (#897): его байты держим между частями — иначе каждая
-   * часть заново читала всю сессию и весь файл, и 8 МБ шли минуту. Один файл, недолго; пароль
-   * ссылки проверен до обращения сюда.
-   */
-  private held?: { key: string; until: number; chunk: (from: number) => ShareFileChunk }
-
-  private heldFile(id: string, file: string): ((from: number) => ShareFileChunk) | null {
-    const held = this.held
-    if (!held || held.key !== `${id}\n${file}` || held.until <= this.p.now()) return null
-    held.until = this.p.now() + HELD_MS
-    return held.chunk
+  /** Файл ссылки с байтами: вид плагина, вложение сообщения или файл, переданный агентом. */
+  private async fileOf(record: ShareRecord, file: string, screen: boolean): Promise<WholeFile | null> {
+    const messages = await this.p.messages(record.session)
+    if (file.startsWith(sharePluginFile(""))) return this.pluginView(record, messages, file.slice(sharePluginFile("").length))
+    const whole = (await this.attached(record, messages, file)) ?? (await this.sent(record, messages, file))
+    if (!whole || !screen) return whole
+    // #1296: странице — копия размером с экран; сам файл — когда его открывают или скачивают.
+    const copy = await this.p.screen?.(`${record.session}\n${file}`, whole)
+    return copy ? { file: { ...whole.file, mime: copy.mime, size: copy.bytes.length }, bytes: copy.bytes } : whole
   }
 
-  /** Часть файла, который агент передал человеку (#892): с диска, из каталога сессии. */
-  private async sentChunk(
-    record: ShareRecord,
-    messages: StoredMessage[],
-    file: string,
-    from: number,
-  ): Promise<ShareFileChunk | null> {
+  /** Вложение сообщения: байты — у него самого, список их не несёт (#1296). */
+  private async attached(record: ShareRecord, messages: StoredMessage[], file: string): Promise<WholeFile | null> {
+    const id = file.slice(0, Math.max(0, file.lastIndexOf(":")))
+    if (!messages.some((m) => m.id === id && m.files?.length)) return null
+    const itself = await this.p.message?.(record.session, id)
+    return attachedFile(record, itself ? [itself] : messages, file)
+  }
+
+  /** Файл, который агент передал человеку (#892): с диска, из каталога сессии. */
+  private async sent(record: ShareRecord, messages: StoredMessage[], file: string): Promise<WholeFile | null> {
     const sent = sentFile(record, messages, file)
     const bytes = sent && this.p.read ? await this.p.read(record.session, sent.path) : null
-    if (!sent || !bytes) return null
-    const info = { id: file, name: sent.name, mime: sent.mime, size: bytes.length }
-    const chunk = (at: number): ShareFileChunk => {
-      const part = bytes.subarray(at, at + SHARE_FILE_CHUNK)
-      return {
-        file: info,
-        data: Buffer.from(part).toString("base64"),
-        from: at,
-        next: at + part.length < bytes.length ? at + part.length : null,
-      }
-    }
-    // A file of one chunk is done with this answer: nothing to hold.
-    if (bytes.length > SHARE_FILE_CHUNK)
-      this.held = { key: `${record.id}\n${file}`, until: this.p.now() + HELD_MS, chunk }
-    return chunk(from)
+    return sent && bytes ? { file: { id: file, name: sent.name, mime: sent.mime, size: bytes.length }, bytes } : null
   }
 
   /** Плагины, что рисуют блоки страницы (#992): владелец их знает, странице — их имена и версии. */
@@ -306,31 +287,13 @@ export class ShareLinks {
    * Страница отрисовщика как файл ссылки (#992) — только плагина, чьи блоки есть в том, что
    * ссылка показывает: остальные плагины владельца зрителю не видны.
    */
-  private async pluginChunk(
-    record: ShareRecord,
-    messages: StoredMessage[],
-    id: string,
-    from: number,
-  ): Promise<ShareFileChunk | null> {
+  private async pluginView(record: ShareRecord, messages: StoredMessage[], id: string): Promise<WholeFile | null> {
     const entries = (await this.pluginList(record.session)).filter((entry) => entry.enabled && !entry.problem)
     const needed = pluginsOf(allItems(record, messages), owners(entries), entries).find((plugin) => plugin.id === id)
     const html = needed && this.p.plugins ? await this.p.plugins.view(record.session, id) : null
     if (!needed || html === null) return null
     const bytes = Buffer.from(html, "utf8")
-    const file = sharePluginFile(id)
-    const info = { id: file, name: `${id}.html`, mime: "text/html", size: bytes.length }
-    const chunk = (at: number): ShareFileChunk => {
-      const part = bytes.subarray(at, at + SHARE_FILE_CHUNK)
-      return {
-        file: info,
-        data: part.toString("base64"),
-        from: at,
-        next: at + part.length < bytes.length ? at + part.length : null,
-      }
-    }
-    if (bytes.length > SHARE_FILE_CHUNK)
-      this.held = { key: `${record.id}\n${file}`, until: this.p.now() + HELD_MS, chunk }
-    return chunk(from)
+    return { file: { id: sharePluginFile(id), name: `${id}.html`, mime: "text/html", size: bytes.length }, bytes }
   }
 
   /**

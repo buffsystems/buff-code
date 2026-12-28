@@ -37,7 +37,11 @@ const run = <A>(body: (engine: ClaudeEngine.Interface) => Effect.Effect<A, unkno
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* body(yield* ClaudeEngine.Service)
-    }).pipe(Effect.provide(ClaudeEngine.layer), Effect.provideService(KV.Service, kv), Effect.scoped) as Effect.Effect<A>,
+    }).pipe(
+      Effect.provide(ClaudeEngine.layer),
+      Effect.provideService(KV.Service, kv),
+      Effect.scoped,
+    ) as Effect.Effect<A>,
   )
 
 const input = (asked: string[], messages: string[]): ClaudeEngine.StepInput => ({
@@ -58,6 +62,16 @@ const input = (asked: string[], messages: string[]): ClaudeEngine.StepInput => (
 
 const collect = (stream: Stream.Stream<LLMEvent, unknown>) =>
   Stream.runCollect(stream).pipe(Effect.map((chunk) => Array.from(chunk)))
+
+/** Ход до его последнего ответа: оба инструмента исполнены, итога ещё нет. */
+const tools = (engine: ClaudeEngine.Interface, sessionID: string) =>
+  Effect.gen(function* () {
+    for (const messages of [["жди"], []]) {
+      const events = yield* collect(engine.step({ ...input([], messages), sessionID }))
+      const call = events.find((event) => event.type === "tool-call")
+      yield* engine.result(sessionID, call?.type === "tool-call" ? call.id : "")
+    }
+  })
 
 describe("движок Claude Code", () => {
   test("ход из трёх ответов модели — три шага; результаты инструментов приходят между шагами", async () => {
@@ -99,6 +113,41 @@ describe("движок Claude Code", () => {
         expect(last.type === "step-finish" && last.reason.normalized).toBe("stop")
         // Лимит подписки пришёл с ходом.
         expect(Object.keys(yield* engine.limits)).toContain("seven_day")
+      }),
+    )
+  }, 30_000)
+
+  // #1298: сообщение, пришедшее на конец хода, Claude Code откладывает и отвечает на него следующим
+  // ходом. Чат закрывал свой ход на итоге первого, и этот ответ в него не попадал.
+  test("ответ на сообщение, отложенное до конца хода, приходит в тот же ход чата", async () => {
+    await run((engine) =>
+      Effect.gen(function* () {
+        const at = { sessionID: "ses_late" }
+        yield* tools(engine, at.sessionID)
+        const last = yield* collect(engine.step({ ...input([], ["и ещё"]), ...at }))
+        const said = last.flatMap((event) => (event.type === "text-delta" ? [event.text] : [])).join("")
+        expect(said).toContain("LATE ANSWER")
+        expect(last.filter((event) => event.type === "step-finish")).toHaveLength(1)
+        // Всё прочитано: продолжать нечего.
+        expect(yield* engine.unread("ses_late", 0)).toBe(false)
+        yield* engine.close("ses_late")
+      }),
+    )
+  }, 30_000)
+
+  test("остановка останавливает и ход, которым Claude Code ответил бы на отложенное сообщение", async () => {
+    await run((engine) =>
+      Effect.gen(function* () {
+        const at = { sessionID: "ses_late_stop" }
+        yield* tools(engine, at.sessionID)
+        const second = yield* collect(engine.step({ ...input([], ["и ещё"]), ...at })).pipe(Effect.forkChild)
+        yield* Effect.sleep("50 millis")
+        yield* Fiber.interrupt(second)
+        yield* Effect.sleep("500 millis")
+        expect(yield* engine.unread("ses_late_stop", 0)).toBe(false)
+        const idle = yield* collect(engine.step({ ...input([], []), ...at })).pipe(Effect.flip)
+        expect(String(idle)).toContain("no turn to continue")
+        yield* engine.close("ses_late_stop")
       }),
     )
   }, 30_000)

@@ -5,7 +5,7 @@ import { mkdtemp, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { RefusalError, SHARE_FILE, SHARE_VIEW, type ShareDocument, type ShareFileChunk } from "@buff/mobile-protocol"
-import { buildDocument, fileChunk, sentFile, type StoredMessage } from "../../src/buff/share/document"
+import { attachedFile, buildDocument, sentFile, type StoredMessage } from "../../src/buff/share/document"
 import { ShareLinks, type LinkPorts } from "../../src/buff/share/links"
 import {
   fileShareStore,
@@ -275,16 +275,12 @@ describe("document", () => {
     expect(second.next).toBeNull()
   })
 
-  test("a file comes in chunks from its message; a message outside the selection has no files", () => {
-    const first = fileChunk(record(), messages, "u1:0", 0)!
-    expect(first.file.name).toBe("shot.png")
-    expect(first.next).toBe(96 * 1024)
-    const rest = fileChunk(record(), messages, "u1:0", first.next!)!
-    expect(rest.next).toBeNull()
-    expect(Buffer.from(first.data, "base64").length + Buffer.from(rest.data, "base64").length).toBe(100 * 1024)
-    expect(fileChunk(record({ messages: ["a1"] }), messages, "u1:0", 0)).toBeNull()
-    expect(fileChunk(record(), messages, "u1:9", 0)).toBeNull()
-    expect(fileChunk(record(), messages, "nope", 0)).toBeNull()
+  test("a file is read from its message; a message outside the selection has no files", () => {
+    const { file, bytes } = attachedFile(record(), messages, "u1:0")!
+    expect([file.name, file.size, bytes.length]).toEqual(["shot.png", 100 * 1024, 100 * 1024])
+    expect(attachedFile(record({ messages: ["a1"] }), messages, "u1:0")).toBeNull()
+    expect(attachedFile(record(), messages, "u1:9")).toBeNull()
+    expect(attachedFile(record(), messages, "nope")).toBeNull()
   })
 })
 
@@ -445,6 +441,45 @@ describe("links", () => {
     const gone = rig({ messages: async () => handedMessages, read: async () => null })
     await gone.links.create({ session: "s1", title: "Разбор" })
     await expect(gone.links.serve(SHARE_FILE, { id: ID, file: "a9:s0" })).rejects.toBeInstanceOf(RefusalError)
+  })
+
+  test("an attachment's bytes are read from its message, once, and only when asked for (#1296)", async () => {
+    const bytes = Buffer.alloc(100 * 1024, 7)
+    const file = { name: "housing.step", mime: "model/step" }
+    const light: StoredMessage[] = [{ id: "u7", type: "user", text: "Вот", files: [{ ...file, size: bytes.length }], time: { created: 1 } }]
+    const asked: string[] = []
+    const r = rig({
+      messages: async () => light,
+      message: async (_session, id) => (asked.push(id), { ...light[0]!, files: [{ ...file, data: bytes.toString("base64") }] }),
+    })
+    await r.links.create({ session: "s1", title: "Разбор" })
+    const doc = (await r.links.serve(SHARE_VIEW, { id: ID })).document as ShareDocument
+    expect(doc.items[0]!.parts[1]).toEqual({ kind: "file", file: { id: "u7:0", ...file, size: bytes.length } })
+    expect(asked).toEqual([])
+    const first = (await r.links.serve(SHARE_FILE, { id: ID, file: "u7:0" })).chunk as ShareFileChunk
+    const rest = (await r.links.serve(SHARE_FILE, { id: ID, file: "u7:0", from: first.next! })).chunk as ShareFileChunk
+    expect(Buffer.concat([first, rest].map((c) => Buffer.from(c.data, "base64"))).equals(bytes)).toBe(true)
+    expect(asked).toEqual(["u7"])
+    // A message the link does not show gives nothing away.
+    await r.links.update(ID, { messages: ["a1"] } as never)
+    await expect(r.links.serve(SHARE_FILE, { id: ID, file: "u8:0" })).rejects.toBeInstanceOf(RefusalError)
+  })
+
+  test("the page's picture is a screen's copy, the opened one — the file itself (#1296)", async () => {
+    const keys: string[] = []
+    const r = rig({
+      screen: async (key) => (keys.push(key), { mime: "image/jpeg", bytes: new Uint8Array([1, 2, 3]) }),
+    })
+    await r.links.create({ session: "s1", title: "Разбор" })
+    const get = async (args: object) => (await r.links.serve(SHARE_FILE, { id: ID, file: "u1:0", ...args })).chunk as ShareFileChunk
+    expect(await get({ screen: true })).toEqual({
+      file: { id: "u1:0", name: "shot.png", mime: "image/jpeg", size: 3 },
+      data: "AQID",
+      from: 0,
+      next: null,
+    })
+    expect((await get({})).file).toMatchObject({ mime: "image/png", size: 100 * 1024 })
+    expect(keys).toEqual(["s1\nu1:0"])
   })
 
   describe("one answer is several records — its handed files go with the chosen one (#899)", () => {

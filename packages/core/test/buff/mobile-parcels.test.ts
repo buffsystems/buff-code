@@ -8,21 +8,31 @@ import { PARCEL_BYTES, type DeviceRecord, type Parcels } from "@buff/mobile-prot
 import * as Photon from "@silvia-odwyer/photon-node"
 import { mobileApi, type Call } from "../../src/buff/mobile/api"
 import { smallPicture } from "../../src/buff/mobile/api-storage"
+import type { History } from "../../src/buff/mobile/history"
 import { parcelIo } from "../../src/buff/mobile/parcel-io"
 
 const record: DeviceRecord = { peer: "m", device: "phone", dh: "x", display: "Phone", pairId: "P1", created: 1, login: "owner", org: null }
 const RELAY_PART = 93 * 1024
 
-async function rig(options: { gives?: boolean; parcels?: boolean; message?: unknown; history?: unknown[] } = {}) {
+async function rig(options: { gives?: boolean; arrives?: Promise<boolean>; parcels?: boolean; message?: unknown; history?: unknown[]; historyOf?: History } = {}) {
   const folder = await realpath(await mkdtemp(path.join(os.tmpdir(), "mobile-parcels-")))
   const kept = new Map<string, Uint8Array>()
   const parcels: Parcels = {
     ready: () => options.gives !== false,
+    renew: () => undefined,
+    moving: () => false,
+    drop: () => undefined,
     give: async (bytes) => {
       if (options.gives === false) return null
       const id = `p${kept.size + 1}`
       kept.set(id, bytes)
       return { id, key: "k" }
+    },
+    offer: async (bytes) => {
+      if (options.gives === false) return null
+      const id = `p${kept.size + 1}`
+      kept.set(id, bytes)
+      return { ref: { id, key: "k", wait: true }, given: options.arrives ?? Promise.resolve(true) }
     },
     take: async (ref) => kept.get((ref as { id: string }).id) ?? null,
   }
@@ -42,6 +52,7 @@ async function rig(options: { gives?: boolean; parcels?: boolean; message?: unkn
   const api = mobileApi(call, undefined, {
     machine: { home: "/home/x", cloud: false, limits },
     ...(options.parcels === false ? {} : { parcels }),
+    ...(options.historyOf ? { history: options.historyOf } : {}),
   })
   const run = (op: string, args: Record<string, unknown> = {}) =>
     api.run(record, op, { lang: "en", session: "s1", ...args }) as Promise<Record<string, any>>
@@ -72,6 +83,31 @@ describe("a file of the project by parts", () => {
     expect(Buffer.from(r.kept.get("p1")!)).toEqual(file.subarray(0, PARCEL_BYTES))
     const last = await r.run("files.read", { path: "a.bin", raw: true, via: "parcel", from: first.next })
     expect(Buffer.from(last.base64, "base64")).toEqual(file.subarray(PARCEL_BYTES))
+  })
+
+  test("to a phone whose channel packs, what is left of a file comes in one reply when it is not much (#1296)", async () => {
+    const r = await rig()
+    const file = bytesOf(PARCEL_BYTES + 300 * 1024)
+    await writeFile(path.join(r.folder, "a.bin"), file)
+    const asked = { path: "a.bin", raw: true, via: "parcel", z: true }
+    const first = await r.run("files.read", asked)
+    expect(first.parcel).toBeDefined()
+    const last = await r.run("files.read", { ...asked, from: first.next })
+    expect(Buffer.from(last.base64, "base64")).toEqual(file.subarray(PARCEL_BYTES))
+    // An older phone's channel spells it in text twice over: a parcel, as before.
+    expect((await r.run("files.read", { ...asked, z: undefined, from: first.next })).parcel).toBeDefined()
+  })
+
+  test("a parcel is named before it is there, and whether it will be is answered (#1296)", async () => {
+    let arrive = (_: boolean): void => undefined
+    const r = await rig({ arrives: new Promise((done) => (arrive = done)) })
+    await writeFile(path.join(r.folder, "a.bin"), bytesOf(PARCEL_BYTES * 2))
+    const part = await r.run("files.read", { path: "a.bin", raw: true, via: "parcel", z: true, early: true })
+    expect(part).toMatchObject({ parcel: { id: "p1", wait: true }, next: PARCEL_BYTES })
+    const word = r.run("parcel.given", { id: "p1" })
+    arrive(false)
+    expect((await word).given).toBe(false)
+    expect((await r.run("parcel.given", { id: "unknown" })).given).toBe(false)
   })
 
   test("the gateway does not take it, or there is none: the relay's part", async () => {
@@ -113,6 +149,19 @@ describe("an attachment's chunks", () => {
     expect((await r.run("machine.info")).parcels).toBe(true)
   })
 
+  test("started again in parts of another size, the file is the one set that is whole (#1296)", async () => {
+    const r = await rig()
+    const b64 = (text: string) => Buffer.from(text).toString("base64")
+    const file = { id: "u", name: "a.txt", mime: "text/plain" }
+    await r.run("attachment_upload", { ...file, seq: 0, of: 2, data: b64("abc") })
+    for (const [seq, part] of ["ab", "cd", "e"].entries())
+      await r.run("attachment_upload", { ...file, seq, of: 3, data: Buffer.from(part).toString("base64").replace(/=+$/, "") })
+    await r.run("attachment_upload", { ...file, seq: 0, of: 2, data: b64("abc") })
+    await r.run("session.prompt", { text: "look", attachments: [{ upload_id: "u" }] })
+    expect(r.prompts).toHaveLength(1)
+    await expect(r.run("session.prompt", { text: "again", attachments: [{ upload_id: "u" }] })).rejects.toThrow(/did not upload/)
+  })
+
   test("one that did not come is refused, so the phone sends it over the relay", async () => {
     const r = await rig()
     const chunk = { id: "u", seq: 0, of: 1, name: "a", mime: "m", parcel: { id: "gone", key: "k" } }
@@ -149,6 +198,65 @@ describe("files of a message", () => {
     expect(heic).toEqual(message.files[3])
     // Not asked small — whole, as ever.
     expect((await r.run("session.message", { message: "m1" })).message.files).toEqual(message.files)
+  })
+
+  test("a large picture that cannot be made small is a card by its size, not megabytes in the feed (#1296)", async () => {
+    const scan = { mime: "image/tiff", name: "scan.tiff", data: Buffer.alloc(600 * 1024, 1).toString("base64") }
+    const r = await rig({ message: { id: "m1", type: "user", text: "", files: [...message.files, scan] } })
+    const { files } = (await r.run("session.message", { message: "m1", small: true })).message
+    expect(files.at(-1)).toEqual({ mime: "image/tiff", name: "scan.tiff", size: 600 * 1024, withheld: true })
+  })
+
+  test("a file read by parts is taken out of its message once; a failed reading is not kept (#1296)", async () => {
+    const file = bytesOf(RELAY_PART * 2 + 5)
+    const whole = { id: "m1", type: "user", files: [{ mime: "model/step", name: "a.step", data: file.toString("base64") }] }
+    let reads = 0
+    const history = {
+      page: async () => ({ data: [], cursor: {} }),
+      whole: async () => [],
+      message: async () => {
+        if (++reads === 1) throw new Error("the database is busy")
+        return whole
+      },
+    }
+    const r = await rig({ historyOf: history })
+    const read = (from: number) => r.run("message.file", { message: "m1", index: 0, raw: true, from })
+    await expect(read(0)).rejects.toThrow(/busy/)
+    const parts: Buffer[] = []
+    for (let from: number | undefined = 0; from !== undefined; ) {
+      const part = await read(from)
+      parts.push(Buffer.from(part.base64, "base64"))
+      from = part.next
+    }
+    expect(Buffer.concat(parts)).toEqual(file)
+    expect([parts.length, reads]).toEqual([3, 2])
+  })
+
+  test("for the screen a heavy picture is a light copy, a light one is itself, the rest is as ever (#1296)", async () => {
+    const dots = new Uint8Array(900 * 700 * 4).map((_, i) => (i % 4 === 3 ? 255 : (Math.imul(i, 2654435761) >>> 24) & 255))
+    const heavy = Buffer.from(new Photon.PhotonImage(dots, 900, 700).get_bytes())
+    expect(heavy.length).toBeGreaterThan(512 * 1024)
+    const files = [
+      { mime: "image/png", name: "render.png", data: heavy.toString("base64") },
+      { mime: "image/png", name: "small.png", data: large },
+      { mime: "image/svg+xml", name: "plan.svg", data: Buffer.from(`<svg>${" ".repeat(600 * 1024)}</svg>`).toString("base64") },
+      { mime: "model/step", name: "a.step", data: Buffer.alloc(600 * 1024, 65).toString("base64") },
+    ]
+    const r = await rig({ message: { id: "m1", type: "user", text: "", files } })
+    for (const [i, file] of files.entries()) await writeFile(path.join(r.folder, file.name), Buffer.from(files[i]!.data, "base64"))
+    for (const read of [
+      (n: number) => r.run("files.read", { path: files[n]!.name, screen: true, via: "parcel", z: true }),
+      (n: number) => r.run("message.file", { message: "m1", index: n, screen: true, via: "parcel", z: true }),
+    ]) {
+      const copy = await read(0)
+      expect(copy).toMatchObject({ mime: "image/jpeg", size: heavy.length, screen: true })
+      expect(copy.next).toBeUndefined()
+      const image = Photon.PhotonImage.new_from_byteslice(Buffer.from(copy.base64, "base64"))
+      expect([image.get_width(), image.get_height()]).toEqual([900, 700])
+      const itself = await read(1)
+      expect([itself.screen, itself.next, itself.base64]).toEqual([undefined, undefined, large])
+      for (const n of [2, 3]) expect((await read(n)).screen).toBeUndefined()
+    }
   })
 
   test("a message sent or sent again does not bring its files back in the answer", async () => {
@@ -203,7 +311,9 @@ test("the computer's calls to the gateway: its token, the bytes as they are, the
     const url = `${server.url.origin}/files/x`
     expect(await io.put(`${url}/0`, "t", Buffer.from("abc"), going)).toEqual({ status: 200 })
     expect(await io.post(`${url}/done`, "t", { pieces: 1 }, going)).toEqual({ status: 200 })
-    expect(Buffer.from((await io.get(url, "t", going)).bytes).toString()).toBe("sealed")
+    let heard = 0
+    expect(Buffer.from((await io.get(url, "t", going, () => heard++, false)).bytes).toString()).toBe("sealed")
+    expect(heard).toBeGreaterThan(0)
     expect(await io.del(url, "t")).toEqual({ status: 404 })
     // #1293: a call given up on is cut, not left to hold the uplink.
     await expect(io.put(`${url}/0`, "t", Buffer.from("x"), AbortSignal.abort())).rejects.toThrow()
@@ -213,6 +323,63 @@ test("the computer's calls to the gateway: its token, the bytes as they are, the
       "GET /files/x Bearer t ",
       "DELETE /files/x Bearer t ",
     ])
+  } finally {
+    await server.stop(true)
+  }
+})
+
+test("after a failure, and when asked again, no connection kept from earlier is trusted; the new one is kept (#1296)", async () => {
+  const over: [boolean | undefined, number | undefined][] = []
+  let down = false
+  const io = parcelIo((async (_url: string, init: RequestInit & { tls?: { sessionTimeout?: number } }) => {
+    over.push([init.keepalive, init.tls?.sessionTimeout])
+    if (down) throw new Error("network")
+    return new Response("sealed")
+  }) as unknown as typeof fetch)
+  const get = (again: boolean) => io.get("http://gateway/files/x", "t", new AbortController().signal, () => undefined, again)
+  await get(false)
+  await get(true)
+  down = true
+  // Cut together, they are one failure.
+  expect((await Promise.allSettled([get(false), get(false)])).map((r) => r.status)).toEqual(["rejected", "rejected"])
+  down = false
+  await get(false)
+  io.renew?.("http://gateway")
+  await get(false)
+  expect(over).toEqual([[undefined, undefined], [false, undefined], [undefined, undefined], [undefined, undefined], [undefined, 301], [undefined, 302]])
+  // A refusal's own words are not the file's bytes: nothing of it has come.
+  let heard = 0
+  const gone = parcelIo((async () => new Response('{"error":"not_found"}', { status: 404 })) as unknown as typeof fetch)
+  expect((await gone.get("http://gateway/files/x", "t", new AbortController().signal, () => heard++, false)).status).toBe(404)
+  expect(heard).toBe(0)
+})
+
+/** Ключ и сертификат на один запуск: в репозитории их нет. */
+async function selfSigned() {
+  const { $ } = await import("bun")
+  const out = await $`openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout - -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost`.quiet().text()
+  const part = (name: string) => out.match(new RegExp(`-----BEGIN ${name}-----[^]*?-----END ${name}-----`))![0]
+  return { privateKey: part("PRIVATE KEY"), certificate: part("CERTIFICATE") }
+}
+
+test.skipIf(!Bun.which("openssl"))("Bun keeps connections apart by the TLS session term: what `parcelIo` renews them by (#1296)", async () => {
+  const { privateKey, certificate } = await selfSigned()
+  const ports: number[] = []
+  const server = Bun.serve({
+    port: 0,
+    tls: { key: privateKey, cert: certificate },
+    fetch: (req, own) => (ports.push(own.requestIP(req)!.port), new Response("ok")),
+  })
+  const io = parcelIo(((url: string, init: RequestInit & { tls?: object }) =>
+    fetch(url, { ...init, tls: { ...init.tls, ca: certificate } })) as unknown as typeof fetch)
+  const put = () => io.put(`https://localhost:${server.port}/files/x/0`, "t", Buffer.from("x"), new AbortController().signal)
+  try {
+    await put()
+    await put()
+    io.renew?.("")
+    await put()
+    await put()
+    expect([ports[1] === ports[0], ports[2] === ports[1], ports[3] === ports[2]]).toEqual([true, false, true])
   } finally {
     await server.stop(true)
   }

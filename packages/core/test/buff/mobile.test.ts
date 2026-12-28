@@ -512,6 +512,7 @@ describe("api", () => {
     const watched: string[] = []
     const watchingApi = mobileApi(call, {
       watch: (device, session) => void watched.push(`${device}:${session}`),
+      answered: () => undefined,
       unwatch: () => {},
     })
     const got = (await watchingApi.run(record, "session.watch", { session: "b" })) as Record<string, unknown>
@@ -1384,6 +1385,33 @@ describe("message queue from the phone (#811)", () => {
   test("the session state lists the user's queued messages only", async () => {
     const got = (await api.run(record, "session.watch", { session: "s1" })) as Record<string, unknown>
     expect(got.queued).toEqual([{ id: "q1", text: "и ещё тесты", files: 1 }])
+  })
+
+  // #1297: «сейчас» took the message out of the queue, and until the agent's next step it was
+  // neither there nor in the chat — nothing said it had been sent.
+  test("a message sent into the running turn is told until the agent reads it", async () => {
+    const got = (await api.run(record, "session.watch", { session: "s1" })) as Record<string, unknown>
+    expect(got.sending).toEqual([{ id: "q2", text: "уже уходит", files: 0 }])
+  })
+
+  test("a message read by the agent meanwhile is never missing from both lists", async () => {
+    let read = false
+    const racing = mobileApi(async (_method, route) => {
+      if (route === "/api/session/s1/inbox") {
+        const items = read ? [] : [{ id: "q2", type: "user", delivery: "steer", payload: { text: "уже уходит" } }]
+        read = true
+        return { data: items }
+      }
+      if (route === "/api/session/s1/message")
+        return { data: read ? [{ id: "q2", type: "user", text: "уже уходит", time: { created: 1 } }] : [] }
+      return { data: [] }
+    })
+    const got = (await racing.run(record, "session.watch", { session: "s1" })) as unknown as {
+      sending: { id: string }[]
+      messages: { id: string }[]
+    }
+    expect([...got.sending, ...got.messages].map((item) => item.id)).toContain("q2")
+    expect(got.messages.map((item) => item.id)).toEqual(["q2"])
   })
 
   test("a queued message can be dropped or sent at once", async () => {

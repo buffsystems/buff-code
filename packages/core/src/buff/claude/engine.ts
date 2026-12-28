@@ -12,6 +12,7 @@
 // сообщения (в ответвлении — отдельной сессией Claude Code, исходная не трогается).
 export * as ClaudeEngine from "./engine.js"
 
+import { randomUUID } from "node:crypto"
 import { AIError, InvalidProviderOutputError, LLMEvent, type Usage } from "@opencode/ai"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Cause, Context, Deferred, Effect, Exit, Layer, Option, Queue, Schedule, Schema, Scope, Stream } from "effect"
@@ -119,7 +120,8 @@ type Raw =
 
 type Item =
   | { readonly type: "event"; readonly event: Record<string, unknown> }
-  | { readonly type: "result"; readonly result: ClaudeProtocol.Result }
+  /** `more` — следом Claude Code ответит на сообщение, которое отложил до конца этого хода. */
+  | { readonly type: "result"; readonly result: ClaudeProtocol.Result; readonly more: boolean }
   | { readonly type: "exit"; readonly code: number | null; readonly stderr: string }
 
 interface Channel {
@@ -148,6 +150,8 @@ interface Channel {
   consumed: number
   /** Шаг Buff Code сейчас читает ход. */
   reading: boolean
+  /** Сообщения, посланные в идущий ход, которые Claude Code отложил и ещё не взял (#1298). */
+  readonly postponed: Set<string>
   /** Прерванный ход доделывается: его остаток никому не нужен. */
   settling: Deferred.Deferred<void> | undefined
   /** Категория отказа, названная в сообщении модели. */
@@ -287,6 +291,9 @@ export const layer = Layer.effect(
       ClaudeTasks.emit({ type: "finished", parent: task.channel.owner, task: task.info, status, summary })
     })
 
+    const stop = (channel: Channel) =>
+      channel.proc.write(ClaudeProtocol.control(`buff-${++channel.seq}`, { subtype: "interrupt" }))
+
     const dispatch = Effect.fn("ClaudeEngine.dispatch")(function* (channel: Channel, item: ClaudeProtocol.Output) {
       channel.touched = Date.now()
       switch (item.type) {
@@ -299,6 +306,8 @@ export const layer = Layer.effect(
             channel.started++
             // Ход, которого никто не читает и не ждёт, начал сам Claude Code.
             if (!channel.reading && !channel.settling) ClaudeTasks.emit({ type: "turn", parent: channel.owner })
+            // Человек остановил чат, а Claude Code взялся за отложенное сообщение: остановить и это.
+            if (channel.settling) stop(channel)
           }
           if (item.subtype === "task_started") yield* launch(channel, item)
           if (item.subtype === "task_notification") {
@@ -346,11 +355,16 @@ export const layer = Layer.effect(
           }
           if (channel.settling) {
             channel.consumed = channel.ended
+            if (channel.postponed.size > 0) return
             yield* Deferred.succeed(channel.settling, undefined)
             channel.settling = undefined
             return
           }
-          yield* Queue.offer(channel.items, { type: "result", result: item })
+          yield* Queue.offer(channel.items, { type: "result", result: item, more: channel.postponed.size > 0 })
+          return
+        case "command_lifecycle":
+          if (item.state === "queued") channel.postponed.add(item.command_uuid)
+          else channel.postponed.delete(item.command_uuid)
           return
         case "rate_limit_event":
           for (const [name, window] of Object.entries(item.rate_limit_info.unifiedWindows ?? {}))
@@ -426,6 +440,7 @@ export const layer = Layer.effect(
         ended: 0,
         consumed: 0,
         reading: false,
+        postponed: new Set(),
         settling: undefined,
         failure: undefined,
         tasks: new Map(),
@@ -479,7 +494,7 @@ export const layer = Layer.effect(
         yield* Deferred.succeed(waiting, INTERRUPTED)
         channel.results.delete(id)
       }
-      channel.proc.write(ClaudeProtocol.control(`buff-${++channel.seq}`, { subtype: "interrupt" }))
+      stop(channel)
     })
 
     /** Процесс чата, стоящий там же, где история; иначе — новый, поднятый с якоря истории. */
@@ -514,7 +529,9 @@ export const layer = Layer.effect(
             return yield* invalid("Claude Code has no turn to continue")
           // Пока Claude Code в ходу, сообщение уходит ему на ближайшую границу, иначе начинает новый ход.
           for (const message of withMissed(input.messages, channel.missed))
-            channel.proc.write(ClaudeProtocol.user(message, channel.started > channel.ended ? "next" : undefined))
+            channel.proc.write(
+              ClaudeProtocol.user(message, channel.started > channel.ended ? { uuid: randomUUID() } : undefined),
+            )
           if (input.messages.length > 0) {
             channel.failure = undefined
             channel.missed = undefined
@@ -554,6 +571,8 @@ export const layer = Layer.effect(
               if (item.type === "exit") return yield* ClaudeErrors.exited(item.code, item.stderr)
               if (item.type === "result") {
                 channel.consumed++
+                // Отложенному ходу начаться ещё предстоит: он объявляется чуть позже этого итога (#1298).
+                const more = item.more || channel.started > channel.consumed
                 if (item.result.is_error)
                   return yield* ClaudeErrors.from({
                     text: item.result.result ?? item.result.errors?.join("\n") ?? "",
@@ -568,8 +587,8 @@ export const layer = Layer.effect(
                   yield* Queue.offer(out, LLMEvent.textEnd({ id: "result" }))
                 }
                 // Следом уже идёт ещё один ход (сообщение пришлось на самый конец этого): шаг его дочитает.
-                if (!held && !spoke && !item.result.result && channel.started > channel.consumed) continue
-                if (channel.started > channel.consumed && held) {
+                if (!held && !spoke && !item.result.result && more) continue
+                if (more && held) {
                   held = undefined
                   message = ClaudeTranslate.message()
                   continue

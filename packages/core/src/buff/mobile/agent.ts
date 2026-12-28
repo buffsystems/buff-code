@@ -6,6 +6,7 @@
 import {
   fromB64u,
   PairingEngine,
+  PULSE_MS,
   RefusalError,
   RelayHost,
   RelayLink,
@@ -42,6 +43,10 @@ export interface AgentPorts {
   display(): string
   exec(record: DeviceRecord, op: string, args: unknown): Promise<Reply>
   now(): number
+  /** Связь со шлюзом умерла молча. */
+  onDead?(): void
+  /** Файлы идут по той же линии прямо сейчас. */
+  moving?(): boolean
   log?: PeerLog
 }
 
@@ -81,6 +86,8 @@ export class MobileAgent {
       exec: (record, op, args) =>
         op === HOME_OP ? Promise.resolve({ ok: true, home: null }) : exec(record, op, args),
       publish: (subject, bytes) => this.link?.publish(subject, bytes),
+      // Телефон, которому мы должны, молчит (#1296): мёртвой могла стать наша связь — её проверяют.
+      onSilent: () => void this.link?.doubt(),
       log: ports.log,
     })
     this.engine = new PairingEngine({
@@ -99,6 +106,7 @@ export class MobileAgent {
   }
 
   async stop(): Promise<void> {
+    this.host.stop()
     await this.link?.stop()
     this.link = null
   }
@@ -117,6 +125,11 @@ export class MobileAgent {
   async release(): Promise<void> {
     const phones = (await this.p.store.devices()).some((d) => !d.revoked)
     if (!phones && !this.engine.offers(OWNER).length) await this.stop()
+  }
+
+  /** Сеть компьютера сменилась (#1296): связь проверяют сразу, а потерянную поднимают без паузы. */
+  networkChanged(): void {
+    this.link?.networkChanged()
   }
 
   get connected(): boolean {
@@ -230,6 +243,18 @@ export class MobileAgent {
     if (this.local) this.host.push(this.local.identity.id, device, payload)
   }
 
+  /** Есть ли с телефоном сессия, и сколько байтов в пути он ещё не подтвердил (null — не скажет). */
+  reached(device: string): boolean {
+    return this.host.sessionList().some((s) => s.device === device)
+  }
+  /** Связь со шлюзом встала (или не поднимается сейчас): файлы пропускают её вперёд. */
+  settled(): Promise<void> {
+    return this.link?.settled() ?? Promise.resolve()
+  }
+  behind(device: string): number | null {
+    return this.local ? this.host.behind(this.local.identity.id, device) : null
+  }
+
   private request(command: string, body: object): Promise<Reply> {
     return this.link?.request(command, body) ?? Promise.resolve({ ok: false, error: BuffLocale.t("The machine is not connected to the gateway") })
   }
@@ -250,6 +275,10 @@ export class MobileAgent {
       connect: (t) => this.p.connect(t),
       host: this.host,
       engine: this.engine,
+      // Умершую молча связь видно за секунды, даже когда телефону ничего не должны (#1296).
+      pulseMs: PULSE_MS,
+      onDead: () => this.p.onDead?.(),
+      moving: () => this.p.moving?.() ?? false,
       now: this.p.now,
       log: this.p.log,
     })

@@ -2,14 +2,14 @@
 // контракте протокола (`ShareDocument`). Чистые функции: выбор сообщений, фильтр инструментов,
 // страница по `after`/`limit`, вложения как файлы (байты — отдельной командой, частями).
 import {
-  SHARE_FILE_CHUNK,
   type ShareDocument,
   type SharePlugin,
   type ShareFile,
-  type ShareFileChunk,
   type ShareItem,
   type SharePart,
 } from "@buff/mobile-protocol"
+import { shownType } from "../mobile/picture-type.js"
+import type { WholeFile } from "./files.js"
 import type { ShareRecord } from "./store.js"
 
 /** Сообщение сессии в кодировке сервера: что нужно документу. */
@@ -18,7 +18,8 @@ export interface StoredMessage {
   type: string
   text?: string
   description?: string
-  files?: { data?: string; mime?: string; name?: string }[]
+  /** `size` — у файла, чьи байты не прочитаны (#1296): они отдаются отдельно, по запросу. */
+  files?: { data?: string; mime?: string; name?: string; size?: number }[]
   content?: StoredContent[]
   time?: { created?: number | string }
   /** Ход, упавший с ошибкой. */
@@ -89,7 +90,7 @@ function sentOf(c: Extract<StoredContent, { type: "tool" }>) {
   return {
     path: sent.file,
     name: sent.name,
-    mime: sent.mime,
+    mime: shownType(sent.mime),
     size: sent.bytes,
     ...(typeof sent.note === "string" && sent.note ? { note: sent.note } : {}),
   }
@@ -121,41 +122,29 @@ export function sentFile(
 /** Файл ссылки — вложение сообщения: `<id сообщения>:<номер>`. */
 export const fileId = (message: string, index: number): string => `${message}:${index}`
 
-/** Часть файла по его id — из вложений выбранных сообщений; null — нет такого файла. */
-export function fileChunk(
-  record: ShareRecord,
-  messages: StoredMessage[],
-  file: string,
-  from: number,
-): ShareFileChunk | null {
+/** Вложение по его id — у выбранных сообщений; null — нет такого файла или его байтов. */
+export function attachedFile(record: ShareRecord, messages: StoredMessage[], file: string): WholeFile | null {
   const sep = file.lastIndexOf(":")
   if (sep <= 0) return null
   const [message, index] = [file.slice(0, sep), Number(file.slice(sep + 1))]
   if (record.messages.length && !record.messages.includes(message)) return null
-  const m = messages.find((x) => x.id === message)
-  const f = m?.files?.[index]
-  if (!m || !f || typeof f.data !== "string") return null
+  const f = messages.find((x) => x.id === message)?.files?.[index]
+  if (!f || typeof f.data !== "string") return null
   const bytes = Buffer.from(f.data, "base64")
-  const part = bytes.subarray(from, from + SHARE_FILE_CHUNK)
-  return {
-    file: fileOf(message, index, f, bytes.length),
-    data: part.toString("base64"),
-    from,
-    next: from + part.length < bytes.length ? from + part.length : null,
-  }
+  return { file: fileOf(message, index, f, bytes.length), bytes }
 }
 
 function fileOf(
   message: string,
   index: number,
-  f: { mime?: string; name?: string; data?: string },
+  f: { mime?: string; name?: string; data?: string; size?: number },
   size?: number,
 ): ShareFile {
   return {
     id: fileId(message, index),
     name: f.name || `file-${index + 1}`,
-    mime: f.mime || "application/octet-stream",
-    size: size ?? (f.data ? Buffer.byteLength(f.data, "base64") : 0),
+    mime: shownType(f.mime || "application/octet-stream"),
+    size: size ?? f.size ?? (f.data ? Buffer.byteLength(f.data, "base64") : 0),
   }
 }
 

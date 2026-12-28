@@ -146,7 +146,18 @@ const ControlResponse = Schema.Struct({
   }),
 })
 
+/**
+ * Судьба сообщения, посланного в идущий ход (#1298): `queued` — отложено, `started` — модель его
+ * получила. Версии без этого события о сообщении молчат.
+ */
+const Lifecycle = Schema.Struct({
+  type: Schema.tag("command_lifecycle"),
+  command_uuid: Schema.String,
+  state: Schema.String,
+})
+
 export const Output = Schema.Union([
+  Lifecycle,
   Init,
   TaskStarted,
   TaskNotification,
@@ -188,13 +199,14 @@ export type ContentBlock =
 
 /**
  * Сообщение человека. `priority: "next"` — доставить на ближайшей границе между вызовами
- * инструментов, а не после всего хода: так Claude Code принимает сообщение, набранное на ходу.
+ * инструментов, а не после всего хода: так Claude Code принимает сообщение, набранное на ходу;
+ * под именем `uuid` он говорит, что с сообщением стало.
  */
-export const user = (content: ReadonlyArray<ContentBlock>, priority?: "next") =>
+export const user = (content: ReadonlyArray<ContentBlock>, next?: { readonly uuid: string }) =>
   JSON.stringify({
     type: "user",
     message: { role: "user", content },
-    ...(priority ? { priority } : {}),
+    ...(next ? { priority: "next", uuid: next.uuid } : {}),
   })
 
 export type Control =

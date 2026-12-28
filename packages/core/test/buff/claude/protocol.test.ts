@@ -40,10 +40,11 @@ describe("строки вывода claude", () => {
   })
 
   test("сообщение, набранное на ходу, уходит с пометкой доставить на ближайшей границе", () => {
-    expect(JSON.parse(ClaudeProtocol.user([{ type: "text", text: "стой" }], "next"))).toEqual({
+    expect(JSON.parse(ClaudeProtocol.user([{ type: "text", text: "стой" }], { uuid: "u1" }))).toEqual({
       type: "user",
       message: { role: "user", content: [{ type: "text", text: "стой" }] },
       priority: "next",
+      uuid: "u1",
     })
   })
 })

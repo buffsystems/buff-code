@@ -10,6 +10,9 @@ import { markOf } from "../chat-import/build.js"
 import { foldersAtWork, waitingChats } from "./chat-row.js"
 import { data, heldOf, isChatFolder, rpc, unreadOf, type Kit, type Machine, type MachineLimits, type Ops, type TierWords } from "./api-kit.js"
 
+/** Подставляется при сборке. */
+declare const OPENCODE_VERSION: string
+
 /** Уровень API машины: 2 — команды веб-клиента (#969), 3 — плагины чатов `plugins.*` (#595), 4 — импорт переписок `imports.*` (#973), 5 — `session.export` в PDF и с работой агента (#1122), 6 — перенос настроек Claude Code и Codex `harness.*` (#1138), 7 — откат к сообщению: предпросмотр `buff.turn.preview` и `session.undo` с `files` (#1159). */
 export const API_LEVEL = 7
 /** Папка проектов в доме машины. */
@@ -154,6 +157,8 @@ export function machineOps(kit: Kit): Ops {
       const tiers = kit.machine.tiers ?? (kit.machine.cloud ? undefined : await accountTiers(kit, home.directory))
       return {
         api: API_LEVEL,
+        // Какой это выпуск (#1296) — для журнала, который человек присылает с телефона.
+        ...(typeof OPENCODE_VERSION === "string" ? { version: OPENCODE_VERSION } : {}),
         cloud: kit.machine.cloud,
         home,
         projectsRoot: projectsRoot(kit.machine),
