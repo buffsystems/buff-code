@@ -79,7 +79,7 @@
     }
   },
   "dependencies": {
-    "@buff/ui": "git+https://github.com/buffsystems/buff-ui.git#v0.31.0",
+    "@buff/ui": "git+https://github.com/buffsystems/buff-ui.git#v0.31.1",
     "@opencode/client": "workspace:*",
     "@opencode/core": "workspace:*",
     "@opencode/latex": "workspace:*",
