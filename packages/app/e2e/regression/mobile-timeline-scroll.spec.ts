@@ -50,7 +50,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
         await setupTimeline(page, { messages, viewport: { width: 390, height: 844 } })
         await page.evaluate((direction) => (document.documentElement.dir = direction), direction)
         const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true })
+        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true }).first()
         await page.evaluate(() => document.fonts.ready)
         await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()
         await expect(page.getByText("Answer 39.", { exact: false })).toBeInViewport()
@@ -128,7 +128,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
       })
       const scroller = page
         .locator('[data-slot="session-timeline-scroll"]')
-        .getByRole("region", { name: "scrollable content", exact: true })
+        .getByRole("region", { name: "scrollable content", exact: true }).first()
       const part = page.locator(`[data-timeline-part-id="${renderedPartID(partID)}"]`)
       const anchor = part.getByText("Reading earlier output 59.", { exact: true })
       await page.evaluate(() => document.fonts.ready)
@@ -435,7 +435,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
             viewport: { width, height: 900 },
           })
           const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-          const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true })
+          const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true }).first()
           const tail = page.getByText("Read output 59.", { exact: true })
           await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()
           await expect(tail).toBeInViewport()
@@ -547,7 +547,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
           viewport: { width: 390, height: 844 },
         })
         const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true })
+        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true }).first()
         await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()
         await expect(page.getByText("Reading 59.", { exact: true })).toBeInViewport()
         await page.evaluate(() => document.fonts.ready)
@@ -714,7 +714,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
           viewport: { width: 390, height: 844 },
         })
         const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true })
+        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true }).first()
         await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()
         await expect(page.getByText("Part 79.", { exact: true })).toBeInViewport()
         await page.evaluate(() => document.fonts.ready)
@@ -819,7 +819,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
           viewport: { width: 390, height: 844 },
         })
         const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true })
+        const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true }).first()
         const heading = page.locator(`[data-timeline-part-id="${renderedPartID("prt_target_heading")}"]`)
         await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()
         await expect(heading).toBeInViewport()
@@ -889,7 +889,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
         viewport: { width: 700, height: 844 },
       })
       const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-      const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true })
+      const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true }).first()
       await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()
       const tail = page.getByText("Section 39.", { exact: false })
       await expect(tail).toBeInViewport()
@@ -948,7 +948,7 @@ for (const hidden of ["translateY(-500px)", "scale(0)"]) {
     await page.evaluate(() => document.fonts.ready)
     const prompt = timeline.locator('[data-timeline-row="UserMessage"]')
     await expect(prompt).toBeInViewport()
-    const view = (await timeline.getByRole("region", { name: "scrollable content", exact: true }).boundingBox())!
+    const view = (await timeline.getByRole("region", { name: "scrollable content", exact: true }).first().boundingBox())!
     const frames = [(await page.screenshot({ type: "jpeg" })).toString("base64")]
     // Negative control: a captured disappearance must fail even if the layout recovers.
     await prompt.evaluate((element, transform) => (element.style.transform = transform), hidden)
@@ -963,7 +963,7 @@ for (const hidden of ["translateY(-500px)", "scale(0)"]) {
 
 async function readFrom(page: Page, text: string) {
   const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-  const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true })
+  const scroller = timeline.getByRole("region", { name: "scrollable content", exact: true }).first()
   await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await scroller.evaluate((element) => {

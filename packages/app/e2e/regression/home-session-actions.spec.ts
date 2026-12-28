@@ -51,8 +51,9 @@ test("renames, exports, and deletes a home session from its context menu", async
   await row.click({ button: "right", position: { x: 48, y: 12 } })
   await expect(page).toHaveURL("/")
   await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible()
-  // Buff (#468): session export is switched off by the owner's decision, behind one flag.
-  await expect(page.getByRole("menuitem", { name: "Export…" })).toHaveCount(BuffFeatures.sessionTransfer ? 1 : 0)
+  // Buff: «Export…» saves the chat as a document (Markdown, JSON, PDF) and is always there; upstream's
+  // transfer of a session is a second item behind the flag (#468).
+  await expect(page.getByRole("menuitem", { name: "Export…" })).toHaveCount(BuffFeatures.sessionTransfer ? 2 : 1)
   await expect(page.getByRole("menuitem", { name: "Delete…" })).toBeVisible()
   const menuBox = await page.locator('[data-component="menu-v2-content"]').boundingBox()
   expect(Math.abs((menuBox?.x ?? 0) - (rowBox?.x ?? 0) - 48)).toBeLessThan(4)
@@ -102,11 +103,11 @@ test("renames, exports, and deletes a home session from its context menu", async
   await renamedRow.click({ button: "right" })
   await page.getByRole("menuitem", { name: "Delete…" }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText('Delete session "Renamed from Home"?')
+  await expect(dialog).toContainText('Delete chat "Renamed from Home"?')
   const removed = page.waitForRequest(
     (request) => request.method() === "DELETE" && new URL(request.url()).pathname.endsWith(`/${fixture.targetID}`),
   )
-  await dialog.getByRole("button", { name: "Delete session" }).click()
+  await dialog.getByRole("button", { name: "Delete chat" }).click()
   await removed
   await expect(renamedRow).toBeHidden()
 })

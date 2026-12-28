@@ -2,7 +2,7 @@
 // MobilePanelDrawer — closed by its ×, the backdrop, Escape, or dragging its handle down.
 
 import { Drawer, DrawerBody } from "@buff/ui/react"
-import { useRef, type HTMLAttributes, type PointerEvent } from "react"
+import { useRef, type HTMLAttributes, type PointerEvent, type RefObject } from "react"
 import type { Server } from "../core/servers"
 import { useI18n } from "../i18n/provider"
 import { SessionSummaryPanel } from "./panel"
@@ -22,7 +22,7 @@ export function SummaryDrawer(props: {
   onOpenChange: (open: boolean) => void
   onReview: () => void
   /** Where the focus goes back when the sheet closes (the menu button that opened it). */
-  returnFocus?: () => HTMLElement | null | undefined
+  returnFocus?: RefObject<HTMLElement | null>
 }) {
   const i18n = useI18n()
   const drag = useRef<{ id: number; start: number; sheet: HTMLElement } | undefined>(undefined)
@@ -46,14 +46,8 @@ export function SummaryDrawer(props: {
       title={i18n.t("session.summary.title")}
       closeLabel={i18n.t("common.close")}
       overlayProps={slot("mobile-drawer-overlay")}
-      contentProps={Object.assign(slot("mobile-drawer-content"), {
-        onCloseAutoFocus: (event: Event) => {
-          const target = props.returnFocus?.()
-          if (!target) return
-          event.preventDefault()
-          target.focus()
-        },
-      })}
+      contentProps={slot("mobile-drawer-content")}
+      {...(props.returnFocus ? { returnFocus: props.returnFocus } : {})}
       handleProps={{
         ...slot("mobile-drawer-handle"),
         className: "touch-none",

@@ -107,7 +107,8 @@ test("opens and searches project files inline", async ({ page }) => {
   await expect(openFileTab.getByText("Open file", { exact: true }).locator("..")).not.toHaveClass(/italic/)
   await expect(openFileTabClose).toHaveAttribute("data-variant", "ghost-muted")
   await expect(openFileTabClose).toHaveCSS("opacity", "1")
-  await expect(sidebarToggle).toBeDisabled()
+  // Buff (#705): no tree here, so no toggle either.
+  await expect(sidebarToggle).toHaveCount(0)
   await expect(sidebar).toBeVisible()
   await contextButton.click()
   await expect(panel.getByRole("tab", { name: "Context", selected: true })).toBeVisible()
@@ -176,7 +177,8 @@ test("opens and searches project files inline", async ({ page }) => {
   await panel.getByRole("button", { name: "Open file" }).click()
   await expect(panel.getByRole("tab", { name: "nested.ts" })).toHaveCount(1)
   await expect(panel.getByRole("tab", { name: "Open file", selected: true })).toBeVisible()
-  await expect(sidebarToggle).toBeDisabled()
+  // Buff (#705): no tree here, so no toggle either.
+  await expect(sidebarToggle).toHaveCount(0)
   await panel.locator("#session-side-panel-review-tab").click()
   await expect(sidebarToggle).toBeEnabled()
   await panel.getByRole("tab", { name: "Open file" }).click()

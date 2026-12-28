@@ -59,7 +59,7 @@ for (const shared of [true, false]) {
     await page.goto(`/server/${base64Encode(server)}/session/${sessionID}`)
     await expectSessionTitle(page, title)
     await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeEditable()
-    await page.getByRole("button", { name: "Session details", exact: true }).click()
+    await page.getByRole("button", { name: "Chat details", exact: true }).click()
     await page.getByRole("button", { name: "MCP", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "MCP", exact: true })
     await expect(dialog.getByText("figma-desktop", { exact: true })).toBeVisible()
@@ -143,7 +143,7 @@ for (const surface of ["popover", "dialog"] as const) {
     await expectSessionTitle(page, title)
     await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeEditable()
     if (surface === "popover") {
-      await page.getByRole("button", { name: "Session details", exact: true }).click()
+      await page.getByRole("button", { name: "Chat details", exact: true }).click()
       await page.getByRole("button", { name: "MCP", exact: true }).click()
     }
     if (surface === "dialog") await page.keyboard.press("Control+;")
@@ -180,8 +180,8 @@ for (const surface of ["popover", "dialog"] as const) {
     await expect(toast).toBeHidden()
     state.fail = false
     if (surface === "popover") {
-      await expect(page.getByRole("dialog", { name: "Session details", exact: true })).toBeHidden()
-      await page.getByRole("button", { name: "Session details", exact: true }).click()
+      await expect(page.getByRole("dialog", { name: "Chat details", exact: true })).toBeHidden()
+      await page.getByRole("button", { name: "Chat details", exact: true }).click()
       await page.getByRole("button", { name: "MCP", exact: true }).click()
     }
     if (surface === "dialog") await page.keyboard.press("Control+;")

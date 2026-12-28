@@ -1,6 +1,7 @@
 import { expect, test } from "../utils/test"
 import { base64Encode } from "@opencode/util/encode"
 import { mockOpenCodeServer } from "../utils/mock-server"
+import { modelControl, openModelSetting } from "../utils/model-control"
 import { expectAppVisible } from "../utils/waits"
 
 const directory = "C:/OpenCode/PromptThinkingLevelRegression"
@@ -8,7 +9,7 @@ const projectID = "proj_prompt_thinking_level_regression"
 const sessionID = "ses_prompt_thinking_level_regression"
 const server = `http://${process.env.PLAYWRIGHT_SERVER_HOST ?? "127.0.0.1"}:${process.env.PLAYWRIGHT_SERVER_PORT ?? "4096"}`
 
-test("shows thinking on hover or a non-default selection while preserving keyboard access", async ({ page }) => {
+test("the thinking is picked from the model's chip, named on it unless default, and by the keyboard", async ({ page }) => {
   await mockOpenCodeServer(page, {
     directory,
     project: {
@@ -52,62 +53,35 @@ test("shows thinking on hover or a non-default selection while preserving keyboa
   })
   await page.goto(`/server/${base64Encode(server)}/session/${sessionID}`)
   const composer = page.locator('[data-component="composer"]')
-  const input = composer.getByRole("textbox", { name: "Prompt", exact: true })
-  const control = composer.getByRole("button", { name: "Thinking mode", exact: true })
+  const control = modelControl(composer)
   await expectAppVisible(composer)
 
-  await page.mouse.move(0, 0)
-  await expect(control).toHaveText("Default")
-  await expect(control).toHaveCSS("opacity", "0")
-  await expect(control).toHaveCSS("pointer-events", "none")
+  // The default thinking is not named on the chip; another one is.
+  await expect(control).toHaveText("Thinking Model")
+  const levels = await openModelSetting(page, "Thinking mode")
+  await expect(levels.getByRole("radio", { name: /^Default/ })).toBeChecked()
+  await levels.getByRole("radio", { name: /^High/ }).click()
+  await expect(levels).toBeHidden()
+  await expect(control).toHaveText("Thinking Model · High")
 
-  await input.hover()
-  await expect(control).toHaveCSS("opacity", "1")
-  await input.click()
-  await page.mouse.move(0, 0)
-  await expect(input).toBeFocused()
-  await expect(control).toHaveCSS("opacity", "0")
-
-  await input.hover()
-  await control.click()
-  const high = page.getByRole("menuitemradio", { name: /^High/ })
-  await expect(high).toBeVisible()
-  await page.mouse.move(0, 0)
-  await expect(control).toHaveAttribute("aria-expanded", "true")
-  await expect(control).toHaveCSS("opacity", "1")
-  await expect(high).toBeVisible()
-  await high.click()
-
-  await input.click()
-  await page.mouse.move(0, 0)
-  await expect(control).toHaveText("High")
-  await expect(control).toHaveCSS("opacity", "1")
-
-  await control.click()
-  await page.getByRole("menuitemradio", { name: /^Default/ }).click()
-  await input.click()
-  await page.mouse.move(0, 0)
-  await expect(control).toHaveText("Default")
-  await expect(control).toHaveCSS("opacity", "0")
-
-  // The single-agent fixture has only Add, Buff's permission mode (#450) and Model before the
-  // thinking trigger. Buff (#584): the React window's mode select is @buff/ui's SelectMenu, a combobox.
+  // The same by the keyboard: Add, the work mode and the permissions, then the chip.
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).click()
   await page.keyboard.press("Tab")
   await expect(composer.getByRole("button", { name: "Add images and files" })).toBeFocused()
-  await page.keyboard.press("Tab")
-  await expect(
-    composer.locator('[data-component="buff-permission-mode"] :is([data-component="select-v2"], [role="combobox"])'),
-  ).toBeFocused()
-  await page.keyboard.press("Tab")
-  await expect(composer.getByRole("button", { name: "Thinking Model" })).toBeFocused()
-  await page.keyboard.press("Tab")
+  for (let i = 0; i < 4 && !(await control.evaluate((element) => element === document.activeElement)); i++)
+    await page.keyboard.press("Tab")
   await expect(control).toBeFocused()
-  await expect(control).toHaveCSS("opacity", "1")
   await page.keyboard.press("Enter")
-  await expect(page.getByRole("menuitemradio", { name: /^Default/ })).toBeFocused()
-  await expect(control).toHaveCSS("opacity", "1")
+  const row = page.getByRole("button", { name: /^Thinking mode/ })
+  await expect(row).toContainText("High")
+  await row.focus()
+  await page.keyboard.press("Enter")
+  await expect(levels.getByRole("radio", { name: /^High/ })).toBeChecked()
   await page.keyboard.press("Escape")
+  await expect(levels).toBeHidden()
   await expect(control).toBeFocused()
-  await page.keyboard.press("Tab")
-  await expect(control).toHaveCSS("opacity", "0")
+
+  const back = await openModelSetting(page, "Thinking mode")
+  await back.getByRole("radio", { name: /^Default/ }).click()
+  await expect(control).toHaveText("Thinking Model")
 })

@@ -2,13 +2,14 @@ import { expect, test } from "../utils/test"
 import { fixture } from "../performance/timeline/session-timeline-stress.fixture"
 import { installStressSessionTabs, stressSessionHref } from "../performance/timeline/timeline-test-helpers"
 import { mockOpenCodeServer } from "../utils/mock-server"
+import { modelControl as modelChip, openModelSetting } from "../utils/model-control"
 import { expectAppVisible } from "../utils/waits"
 
 const directory = "C:/OpenCode/NewProject"
 
 test("creates a session in a new project and selects its model", async ({ page }) => {
   // An empty draft must remain usable when the file viewer is unavailable.
-  await page.route(/(?:\/_assets\/file-(?!icon-)[^/]+\.js|\/session-ui\/src\/components\/file\.tsx)(?:\?|$)/, (route) =>
+  await page.route(/(?:\/_assets\/file-(?!icon-|text-)[^/]+\.js|\/session-ui\/src\/components\/file\.tsx)(?:\?|$)/, (route) =>
     route.abort(),
   )
   await mockOpenCodeServer(page, {
@@ -96,20 +97,16 @@ test("creates a session in a new project and selects its model", async ({ page }
   await page.locator('[data-action="home-new-session"]').click()
   await expectAppVisible(page.locator('[data-component="composer"]'))
 
-  const modelControl = page.locator('[data-action="composer-model"]')
+  const modelControl = modelChip(page)
   await expect(modelControl).toContainText("Go Model 1")
   await modelControl.click()
-  const modelSearch = page.getByPlaceholder("Search models", { exact: true })
-  await expect(modelSearch).toBeFocused()
-  await modelSearch.press("ArrowDown")
-  await modelSearch.press("Enter")
+  const models = page.getByRole("radiogroup", { name: "Model", exact: true })
+  await expect(models.getByRole("radio", { name: /^Go Model 1/ })).toBeChecked()
+  await models.getByRole("radio", { name: /^Free Model/ }).click()
   await expect(modelControl).toContainText("Free Model")
 
   await modelControl.click()
-  await expect(modelSearch).toBeFocused()
-  await modelSearch.press("ArrowUp")
-  await modelSearch.press("Enter")
-
+  await models.getByRole("radio", { name: /^Go Model 1/ }).click()
   await expect(modelControl).toContainText("Go Model 1")
 })
 
@@ -152,21 +149,17 @@ test("restores each existing session's model and variant when switching tabs", a
   const hrefB = stressSessionHref(sessions[1]!.id)
   await page.goto(hrefA)
   const composer = page.locator('[data-component="composer"]')
-  const modelControl = composer.locator('[data-action="composer-model"]')
-  const variant = composer.getByRole("button", { name: "Thinking mode", exact: true })
-  await expect(modelControl).toHaveText("Model A")
-  await expect(variant).toHaveText("balanced")
-  await variant.click()
-  await page.getByRole("menuitemradio", { name: /^High/ }).click()
-  await expect(variant).toHaveText("High")
+  const modelControl = modelChip(composer)
+  await expect(modelControl).toHaveText("Model A · balanced")
+  const levels = await openModelSetting(page, "Thinking mode")
+  await levels.getByRole("radio", { name: /^High/ }).click()
+  await expect(modelControl).toHaveText("Model A · High")
 
   await page.locator(`[data-titlebar-tab-link][href="${hrefB}"]`).click()
   await expect(page).toHaveURL(hrefB)
-  await expect(modelControl).toHaveText("Model B")
-  await expect(variant).toHaveText("balanced")
+  await expect(modelControl).toHaveText("Model B · balanced")
 
   await page.locator(`[data-titlebar-tab-link][href="${hrefA}"]`).click()
   await expect(page).toHaveURL(hrefA)
-  await expect(modelControl).toHaveText("Model A")
-  await expect(variant).toHaveText("High")
+  await expect(modelControl).toHaveText("Model A · High")
 })

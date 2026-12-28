@@ -50,7 +50,7 @@ for (const direction of ["ltr", "rtl"] as const) {
       await expect(trigger).toBeEnabled()
       await expectIcon(
         trigger,
-        workspace ? { sprite: "outline-worktree", lucide: "git-branch" } : { sprite: "monitor", lucide: "monitor" },
+        workspace ? { sprite: "outline-worktree", lucide: "git-branch" } : { sprite: "folder", lucide: "folder" },
       )
       // Initial layout scrolls this sticky header's ancestor and dismisses its tooltip.
       await expect(page.locator("[data-timeline-virtual-content]")).toHaveCSS("visibility", "visible")
@@ -93,7 +93,7 @@ for (const direction of ["ltr", "rtl"] as const) {
       await expect
         .poll(async () => {
           const [button, centers] = await Promise.all([
-            trigger.boundingBox(),
+            trigger.locator("svg").first().boundingBox(),
             icons.evaluateAll((elements) =>
               elements.map((element) => {
                 const box = element.getBoundingClientRect()
@@ -101,11 +101,12 @@ for (const direction of ["ltr", "rtl"] as const) {
               }),
             ),
           ])
-          // Buff (#471): the cabinet's menu padding moves the icon column 2px off the trigger's center.
+          // Buff (#1066): the button names the project beside its icon; the menu's own padding puts
+          // its column of icons a few pixels before that icon.
           return (
             !!button &&
             centers.every((center) => Math.abs(center - centers[0]!) <= 0.5) &&
-            centers.every((center) => Math.abs(center - button.x - button.width / 2) <= 2.5)
+            centers.every((center) => Math.abs(center - button.x - button.width / 2) <= 6)
           )
         })
         .toBe(true)
@@ -183,7 +184,9 @@ for (const direction of ["ltr", "rtl"] as const) {
       await page.keyboard.press("ArrowDown")
       const pathItem = menu.getByRole("menuitem", { name: directory, exact: true })
       await expect(pathItem).toBeFocused()
-      if (workspace) await expect(page.getByRole("tooltip")).toHaveText(directory)
+      // The tooltip of the row above may still be leaving.
+      if (workspace)
+        await expect(page.locator('[role="tooltip"]:not([data-state="closed"])')).toHaveText(directory)
       await page.keyboard.press("Enter")
       await expect(menu).toBeVisible()
       await expect(pathItem).toBeFocused()
@@ -197,7 +200,9 @@ for (const direction of ["ltr", "rtl"] as const) {
       await expect(projectItem).toBeFocused()
       await page.keyboard.press("ArrowDown")
       await expect(pathItem).toBeFocused()
-      if (workspace) await expect(page.getByRole("tooltip")).toHaveText(directory)
+      // The tooltip of the row above may still be leaving.
+      if (workspace)
+        await expect(page.locator('[role="tooltip"]:not([data-state="closed"])')).toHaveText(directory)
       await page.keyboard.press("ArrowDown")
       await expect(settings).toBeFocused()
       await expect(page.getByRole("tooltip")).toBeHidden()

@@ -104,8 +104,8 @@ for (const direction of ["ltr", "rtl"] as const) {
     await expect
       .poll(() => modified.locator("[data-code]").evaluate((element) => Math.abs(element.scrollLeft)))
       .toBeGreaterThan(0)
-    const navigation = page.getByRole("tablist", { name: "Session view", exact: true })
-    await navigation.getByRole("tab", { name: "Session", exact: true }).click()
+    const navigation = page.getByRole("tablist", { name: "Chat view", exact: true })
+    await navigation.getByRole("tab", { name: "Chat", exact: true }).click()
     await navigation.getByRole("tab", { name: "Changes", exact: true }).click()
     await expect(modified.locator("[data-diff]")).toHaveAttribute("data-overflow", "scroll")
     await page.keyboard.press("Control+,")
@@ -133,7 +133,7 @@ for (const direction of ["ltr", "rtl"] as const) {
       .toBe(true)
     await openFile.click()
     await expect(
-      page.getByRole("tablist", { name: "Session view", exact: true }).getByRole("tab", { name: "Files", exact: true }),
+      page.getByRole("tablist", { name: "Chat view", exact: true }).getByRole("tab", { name: "Files", exact: true }),
     ).toHaveAttribute("aria-selected", "true")
     const files = page.locator('[data-slot="session-mobile-files"]')
     await expect(files.getByRole("tab", { name: "modified.ts", exact: true })).toHaveAttribute("aria-selected", "true")

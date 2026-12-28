@@ -182,10 +182,10 @@ test("cached sessions render while directory sessions load without treating unkn
     .filter({ has: page.getByLabel(sandboxes[1], { exact: true }) })
   await expect(empty).toContainText("Loading messages")
   await settings.getByRole("button", { name: "More options", exact: true }).click()
-  await expect(page.getByRole("menuitem", { name: "Delete worktrees without sessions", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Delete worktrees without chats", exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   ready.resolve()
-  await expect(empty).toContainText("0 sessions")
+  await expect(empty).toContainText("0 chats")
   await expect(settings.getByText("Cached worktree session", { exact: true })).toBeVisible()
 })
 

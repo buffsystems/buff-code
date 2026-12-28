@@ -26,7 +26,7 @@ for (const direction of ["ltr", "rtl"] as const) {
       findFiles: ({ query }) => ["first.ts", "second.ts"].filter((path) => path.includes(query)),
     })
     await page.goto(stressSessionHref(fixture.targetID))
-    const navigation = page.getByRole("tablist", { name: "Session view", exact: true })
+    const navigation = page.getByRole("tablist", { name: "Chat view", exact: true })
     await navigation.getByRole("tab", { name: "Files", exact: true }).click()
     const files = page.locator('[data-slot="session-mobile-files"]')
     await expect(files.getByRole("button", { name: "first.ts", exact: true })).toBeVisible()
@@ -93,7 +93,7 @@ for (const direction of ["ltr", "rtl"] as const) {
       .toBe(true)
     await openTabs.getByRole("tab", { name: "first.ts", exact: true }).click()
     await expect(files.getByText("contents:first.ts", { exact: true })).toBeVisible()
-    await navigation.getByRole("tab", { name: "Session", exact: true }).click()
+    await navigation.getByRole("tab", { name: "Chat", exact: true }).click()
     await navigation.getByRole("tab", { name: "Files", exact: true }).click()
     await expect(files.getByText("contents:first.ts", { exact: true })).toBeVisible()
     await files

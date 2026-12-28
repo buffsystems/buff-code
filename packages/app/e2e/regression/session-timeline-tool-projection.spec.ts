@@ -7,6 +7,7 @@ import {
   toolPart,
   userMessage,
 } from "../performance/timeline-stability/fixture"
+import { toolGroupLine } from "../utils/tool-group"
 
 test("keeps shell and question failures in their Used group", async ({ page }) => {
   const shellID = "prt_transition_error_shell"
@@ -25,11 +26,11 @@ test("keeps shell and question failures in their Used group", async ({ page }) =
     ],
   })
   const group = page.locator('[data-component="collapsed-tool-group"]')
-  const used = group.locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
+  const used = toolGroupLine(group)
   await used.click()
   await expect(page.locator(`[data-timeline-part-id="${questionID}"]`)).toHaveCount(0)
   await timeline.send(partUpdated(toolPart(shellID, "shell", "running", { command: "exit 1" })))
-  await expect(page.locator(`[data-timeline-part-id="${shellID}"]`)).toContainText("exit 1")
+  await expect(group.getByRole("listitem")).toContainText("exit 1")
   await timeline.send(partUpdated(toolPart(questionID, "question", "running", questionInput())))
   await expect(page.locator(`[data-timeline-part-id="${questionID}"]`)).toHaveCount(0)
   await timeline.send(
@@ -51,9 +52,9 @@ test("keeps shell and question failures in their Used group", async ({ page }) =
 
   await expect(group).toHaveAttribute("data-timeline-part-ids", `${shellID},${questionID}`)
   await expect(used).toHaveAttribute("aria-expanded", "true")
-  const shell = group.locator(`[data-timeline-part-id="${shellID}"]`)
-  await expect(shell.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "false")
-  await shell.locator('[data-slot="collapsible-trigger"]').click()
+  const shell = group.getByRole("listitem")
+  await expect(shell.getByRole("button").first()).toHaveAttribute("aria-expanded", "false")
+  await shell.getByRole("button").first().click()
   await expect(shell).toContainText("Command exited 1")
   const question = group.locator(`[data-timeline-part-id="${questionID}"]`)
   await expect(question).toContainText(/dismissed/i)
@@ -95,7 +96,7 @@ test("keeps a failed patch in Used without losing the surviving file choice", as
   })
 
   const group = page.locator('[data-component="collapsed-tool-group"]')
-  const used = group.locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
+  const used = toolGroupLine(group)
   await used.click()
   const file = group.locator('[data-scope="apply-patch"] button')
   await expect(file).toBeVisible()
@@ -124,7 +125,7 @@ test("keeps a failed patch in Used without losing the surviving file choice", as
   await expect(failedRow).toHaveAttribute("data-timeline-key", /^assistant-part:context:/)
   await expect(survivingRow).toHaveAttribute("data-timeline-key", /^assistant-part:context:/)
   await group.locator(`[data-timeline-part-id="${failed}"] [data-slot="collapsible-trigger"]`).click()
-  await expect(failedRow.getByText("Patch failed visibly")).toBeVisible()
+  await expect(failedRow.locator(".tool-error__detail")).toHaveText("Patch failed visibly")
   await expect(survivingRow).toHaveAttribute("data-group-identity", "preserved")
   await expect(survivingRow.locator('[data-scope="apply-patch"] button')).toHaveAttribute("aria-expanded", "true")
 })

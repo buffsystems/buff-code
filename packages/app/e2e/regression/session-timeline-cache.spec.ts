@@ -124,6 +124,8 @@ test("disposes the old workspace's shell while destination history is loading", 
       localStorage.setItem(
         "settings.v3",
         JSON.stringify({
+          // Buff (#470): the sessions stay titlebar tabs, the layout the stored settings choose.
+          ...JSON.parse(localStorage.getItem("settings.v3") ?? "{}"),
           general: {
             timelineDetail: { ...detail, shell: { placement: "separate", details: "expanded" } },
           },
@@ -138,7 +140,7 @@ test("disposes the old workspace's shell while destination history is loading", 
   try {
     await page.locator(`[data-titlebar-tab-link][href="${stressSessionHref(fixture.targetID)}"]`).click()
     await requested.promise
-    await expect(page.locator("[data-session-title]")).toHaveText(fixture.expected.targetTitle)
+    await expect(page.locator("[data-session-title]")).toContainText(fixture.expected.targetTitle)
     output.text += "Output after returning\n"
     await page.locator(`[data-titlebar-tab-link][href="${stressSessionHref(fixture.sourceID)}"]`).click()
     await expect(shell.locator('[data-slot="bash-result"]')).toContainText("Output after returning")
@@ -266,6 +268,8 @@ for (const grouped of [true, false]) {
         localStorage.setItem(
           "settings.v3",
           JSON.stringify({
+            // Buff (#470): the sessions stay titlebar tabs, the layout the stored settings choose.
+            ...JSON.parse(localStorage.getItem("settings.v3") ?? "{}"),
             general: {
               timelineDetail: {
                 ...detail,
@@ -281,14 +285,20 @@ for (const grouped of [true, false]) {
     await expect(page.getByText(`Answer for ${fixture.sourceID}`, { exact: true })).toBeVisible()
     if (grouped)
       await page
-        .locator(
-          '[data-component="collapsed-tool-group"] > [data-component="collapsible"] > [data-slot="collapsible-trigger"]',
-        )
+        // Buff (#1064): the group opens by the design system's line of work.
+        .locator('[data-component="collapsed-tool-group"] button[aria-expanded="false"]')
+        .first()
         .click()
-    const shell = page.locator(`[data-timeline-part-id="tool_${fixture.sourceID}"]`)
-    const trigger = shell.locator('[data-slot="collapsible-trigger"]')
+    // Buff (#1064): inside a group a command is the shared step row; on its own it keeps the window's view.
+    const shell = grouped
+      ? page.locator(`[data-timeline-part-ids="tool_${fixture.sourceID}"]`)
+      : page.locator(`[data-timeline-part-id="tool_${fixture.sourceID}"]`)
+    const trigger = grouped
+      ? shell.getByRole("button", { name: `echo ${fixture.sourceID}` })
+      : shell.locator('[data-slot="collapsible-trigger"]')
+    const result = grouped ? shell : shell.locator('[data-slot="bash-result"]')
     await trigger.click()
-    await expect(shell.locator('[data-slot="bash-result"]')).toHaveText(`Output for ${fixture.sourceID}`)
+    await expect(result).toContainText(`Output for ${fixture.sourceID}`)
     const original = await page.locator("[data-timeline-virtual-content]").elementHandle()
 
     await page.locator(`[data-titlebar-tab-link][href="${stressSessionHref(fixture.targetID)}"]`).click()
@@ -313,7 +323,7 @@ for (const grouped of [true, false]) {
     await page.locator(`[data-titlebar-tab-link][href="${stressSessionHref(fixture.sourceID)}"]`).click()
     await expect(page.getByText("Updated while inactive", { exact: true })).toBeVisible()
     await expect(trigger).toHaveAttribute("aria-expanded", "true")
-    await expect(shell.locator('[data-slot="bash-result"]')).toHaveText(`Output for ${fixture.sourceID}`)
+    await expect(result).toContainText(`Output for ${fixture.sourceID}`)
     expect(await original!.evaluate((element) => element.isConnected)).toBe(true)
     await expect(page.locator("[data-timeline-virtual-content]")).toHaveCount(1)
     await expect

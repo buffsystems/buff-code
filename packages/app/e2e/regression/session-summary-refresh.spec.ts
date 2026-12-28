@@ -48,8 +48,8 @@ for (const service of services) {
       )
 
       await page.goto(stressSessionHref(fixture.targetID))
-      await page.getByRole("button", { name: "Session details", exact: true }).click()
-      const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+      await page.getByRole("button", { name: "Chat details", exact: true }).click()
+      const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
       const trigger = summary.getByRole("button", { name: service.name, exact: true })
       await trigger.click()
       const menu = page.getByRole("dialog", { name: service.name, exact: true })
@@ -107,8 +107,8 @@ test("prefetching plugins does not suspend the summary or report an empty catalo
     },
   )
   await page.goto(stressSessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   try {
     await expect.poll(() => state.requested).toBe(true)
     await expect(summary.getByRole("button", { name: fixture.project.name, exact: true })).toBeVisible()

@@ -11,6 +11,7 @@ import {
   sessionID,
   setupTimeline,
 } from "../performance/timeline-stability/fixture"
+import { toolGroupLine } from "../utils/tool-group"
 
 const user = { id: "msg_user", type: "user", text: "Run it", time: { created: 1 } } satisfies SessionMessageInfo
 
@@ -77,7 +78,7 @@ test("renders current protocol notices in CLI order", async ({ page }) => {
 
   const notices = page.locator('[data-slot="session-timeline-notice"]')
   await expect(notices).toHaveCount(4)
-  await expect(notices.nth(0)).toHaveText(/^Agent changed\s*Explore$/)
+  await expect(notices.nth(0)).toHaveText(/^Agent changed\s*explore$/)
   await expect(notices.nth(1)).toContainText("explore finished · Search code")
   await expect(notices.nth(2)).toContainText("Continuing after restart")
   await expect(notices.nth(3)).toContainText("Skill · Review")
@@ -104,15 +105,15 @@ test("renders compaction progress, summary, and outcome in order", async ({ page
   )
 
   const compaction = page.locator('[data-component="session-compaction-message"]')
-  await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
+  await expect(compaction.getByText("Chat compaction started", { exact: true })).toBeVisible()
   await expect(compaction.getByRole("status").getByLabel("Compacting", { exact: true })).toBeVisible()
   await expect(compaction.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "true")
-  await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+  await expect(compaction.getByText("Chat compacted", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
   await expect(page.locator('[data-component="session-working"]')).toHaveCount(0)
 
   await page.setViewportSize({ width: 480, height: 900 })
-  await expect(compaction.getByText("Session compaction started", { exact: true })).toBeInViewport()
+  await expect(compaction.getByText("Chat compaction started", { exact: true })).toBeInViewport()
 
   await timeline.send(
     compactionDelta({
@@ -131,7 +132,7 @@ test("renders compaction progress, summary, and outcome in order", async ({ page
       return !!summary && !!status && status.y >= summary.y + summary.height
     })
     .toBe(true)
-  await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+  await expect(compaction.getByText("Chat compacted", { exact: true })).toHaveCount(0)
 
   await timeline.send(
     compactionEnded({
@@ -149,12 +150,12 @@ test("renders compaction progress, summary, and outcome in order", async ({ page
   await expect(toggle).toHaveText("Hide the summary for the model")
   await expect(compaction).toContainText("Final implementation details.")
   await expect(compaction).not.toContainText("Streamed implementation details.")
-  await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
-  await expect(compaction.getByText("Session compacted", { exact: true })).toBeVisible()
+  await expect(compaction.getByText("Chat compaction started", { exact: true })).toBeVisible()
+  await expect(compaction.getByText("Chat compacted", { exact: true })).toBeVisible()
   await expect
     .poll(async () => {
       const summary = await compaction.locator('[data-component="text-part"]').boundingBox()
-      const completed = await compaction.getByText("Session compacted", { exact: true }).boundingBox()
+      const completed = await compaction.getByText("Chat compacted", { exact: true }).boundingBox()
       return !!summary && !!completed && completed.y >= summary.y + summary.height
     })
     .toBe(true)
@@ -182,9 +183,9 @@ test("updates running compactions to failed and cancelled boundaries", async ({ 
 
   const compactions = page.locator('[data-component="session-compaction-message"]')
   const failed = compactions.filter({ hasText: "The provider rejected the summary." })
-  await expect(failed.getByText("Session compaction started", { exact: true })).toBeVisible()
-  await expect(failed.getByText("Session compaction failed", { exact: true })).toBeVisible()
-  await expect(failed.getByText("Session compacted", { exact: true })).toHaveCount(0)
+  await expect(failed.getByText("Chat compaction started", { exact: true })).toBeVisible()
+  await expect(failed.getByText("Chat compaction failed", { exact: true })).toBeVisible()
+  await expect(failed.getByText("Chat compacted", { exact: true })).toHaveCount(0)
   await expect(failed.getByRole("status")).toHaveCount(0)
   await expect(failed.getByText("ProviderError: The provider rejected the summary.", { exact: true })).toBeVisible()
   await expect(failed).not.toContainText("Partial summary that should be discarded.")
@@ -203,9 +204,9 @@ test("updates running compactions to failed and cancelled boundaries", async ({ 
 
   await expect(compactions).toHaveCount(2)
   const cancelled = compactions.filter({ hasNotText: "The provider rejected the summary." })
-  await expect(cancelled.getByText("Session compaction started", { exact: true })).toBeVisible()
-  await expect(cancelled.getByText("Session compaction cancelled", { exact: true })).toBeVisible()
-  await expect(cancelled.getByText("Session compacted", { exact: true })).toHaveCount(0)
+  await expect(cancelled.getByText("Chat compaction started", { exact: true })).toBeVisible()
+  await expect(cancelled.getByText("Chat compaction cancelled", { exact: true })).toBeVisible()
+  await expect(cancelled.getByText("Chat compacted", { exact: true })).toHaveCount(0)
   await expect(cancelled.getByRole("status")).toHaveCount(0)
   await expect(cancelled).not.toContainText("Cancellation detail should stay hidden.")
   await expect(cancelled).not.toContainText("Summary before cancellation.")
@@ -236,10 +237,10 @@ test("shows an interrupted outcome when stopping automatic compaction", async ({
     }),
   )
 
-  await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
-  await expect(compaction.getByText("Session compaction interrupted", { exact: true })).toBeVisible()
-  await expect(compaction.getByText("Session compaction failed", { exact: true })).toHaveCount(0)
-  await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+  await expect(compaction.getByText("Chat compaction started", { exact: true })).toBeVisible()
+  await expect(compaction.getByText("Chat compaction interrupted", { exact: true })).toBeVisible()
+  await expect(compaction.getByText("Chat compaction failed", { exact: true })).toHaveCount(0)
+  await expect(compaction.getByText("Chat compacted", { exact: true })).toHaveCount(0)
   await expect(compaction.getByRole("status")).toHaveCount(0)
   await expect(compaction).not.toContainText("Partial automatic summary.")
   await expect(compaction).not.toContainText("Compaction was interrupted")
@@ -252,10 +253,10 @@ test("moves blocking work to the background with Ctrl+B", async ({ page }) => {
     },
     sessionMessages: [user, assistant(false, true)],
   })
-  const card = page.locator('[data-component="task-tool-card"]')
+  const card = page.locator(".tool-helper")
   await expect(card).toBeVisible()
   await expect(card).toContainText("Inspect code")
-  await expect(card).not.toContainText("(background)")
+  await expect(card).not.toContainText("in the background")
   await expect(page.getByText("Called `subagent`", { exact: false })).toHaveCount(0)
   await expect(page.locator('[data-component="background-tool-control"]')).toHaveCount(0)
   const hint = page.getByRole("button", { name: /move running work to the background/i })
@@ -292,7 +293,7 @@ test("navigates from a running subagent card and hides background controls in th
   })
 
   await expect(page.getByRole("button", { name: /move running work to the background/i })).toBeVisible()
-  await page.locator('[data-component="task-tool-card"]').click()
+  await page.locator(".tool-helper").getByRole("link", { name: "More details" }).click()
   await expect(page).toHaveURL(new RegExp(`/session/${childID}$`))
   await expect(page.getByRole("button", { name: /move running work to the background/i })).toHaveCount(0)
 })
@@ -335,9 +336,13 @@ for (const name of ["shell", "subagent"] as const) {
         },
       ],
     })
-    const group = page.locator('[data-timeline-part-ids="call_read,call_running"]')
+    // Buff (#1057): a helper has a card of its own and never hides in the group of calls.
+    const group = page.locator(
+      `[data-component="collapsed-tool-group"][data-timeline-part-ids="${name === "shell" ? "call_read,call_running" : "call_read"}"]`,
+    )
     await expect(group).toBeVisible()
-    await expect(group.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "false")
+    await expect(page.locator(".tool-helper")).toHaveCount(name === "shell" ? 0 : 1)
+    await expect(toolGroupLine(group)).toHaveAttribute("aria-expanded", "false")
     await expect(page.getByRole("button", { name: /move running work to the background/i })).toBeVisible()
     const request = page.waitForRequest(
       (request) =>
@@ -356,7 +361,7 @@ test("shows a badge for active background work", async ({ page }) => {
     sessionStatus: { [childID]: { type: "busy" } },
   })
 
-  await page.getByRole("button", { name: "Session details" }).click()
+  await page.getByRole("button", { name: "Chat details" }).click()
   // Buff (#456) also shows the background work as a chip under the composer, so the badge is the
   // one in the session details.
   const summary = page
@@ -370,7 +375,7 @@ test("shows a badge for active background work", async ({ page }) => {
   ).toBeVisible()
 })
 
-test("separates blocking and already-backgrounded work into two rows", async ({ page }) => {
+test("tells a helper in the background from the one the turn waits for", async ({ page }) => {
   const backgroundID = "ses_background_existing"
   const blockingID = "ses_background_blocking"
   const timeline = await setupTimeline(page, {
@@ -461,16 +466,16 @@ test("separates blocking and already-backgrounded work into two rows", async ({ 
       },
     },
   })
-  const backgroundCard = page.locator('[data-timeline-part-id="call_backgrounded"]')
+  // Buff (#1057): each helper has a card of its own; the shell between them is a line of work.
+  const cards = page.locator(".tool-helper")
+  const backgroundCard = cards.filter({ hasText: "Background task" })
+  const blockingCard = cards.filter({ hasText: "Foreground task" })
   await expect(page.getByRole("button", { name: /move running work to the background/i })).toBeVisible()
-  const used = page
-    .locator('[data-timeline-part-ids="call_backgrounded,call_shell_backgrounded,call_blocking"]')
-    .locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
-  await expect(used).toHaveText(/^Used\s*3\s*Agent, Shell$/)
+  await expect(cards).toHaveCount(2)
+  const used = toolGroupLine(page)
+  await expect(used).toContainText("1 action")
   await expect(used).toHaveAttribute("aria-expanded", "false")
-  await used.click()
-  await expect(used).toHaveAttribute("aria-expanded", "true")
-  await page.getByRole("button", { name: "Session details" }).click()
+  await page.getByRole("button", { name: "Chat details" }).click()
   // The details badge, not Buff's chip under the composer (#456).
   const summary = page
     .locator('[data-component="session-summary-panel"]')
@@ -481,11 +486,9 @@ test("separates blocking and already-backgrounded work into two rows", async ({ 
   await expect(list).toContainText("Background task")
   await expect(list).toContainText("sleep 120")
   await expect(list).not.toContainText("Foreground task")
-  await expect(backgroundCard).toContainText("Background task (background)")
-  await expect(backgroundCard.locator('[data-component="session-progress-indicator-v2"]')).toBeVisible()
-  await expect(
-    page.locator('[data-timeline-part-id="call_shell_backgrounded"] [data-component="text-shimmer"]'),
-  ).toHaveAttribute("data-active", "true")
+  await expect(backgroundCard).toContainText("Agent · in the background")
+  await expect(backgroundCard).toContainText("Helper is working")
+  await expect(blockingCard).not.toContainText("in the background")
 
   await timeline.transport.send({
     id: "evt_background_succeeded",
@@ -493,6 +496,6 @@ test("separates blocking and already-backgrounded work into two rows", async ({ 
     type: "session.execution.succeeded",
     data: { sessionID: backgroundID },
   } as never)
-  await expect(backgroundCard.locator('[data-component="session-progress-indicator-v2"]')).toHaveCount(0)
-  await expect(backgroundCard).toContainText("Background task (background)")
+  await expect(backgroundCard).toContainText("Helper is done")
+  await expect(backgroundCard).toContainText("Agent · in the background")
 })

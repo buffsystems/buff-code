@@ -80,7 +80,7 @@ test("transitions a streaming shell from writing through command execution", asy
   await expect(subtitle).toHaveCSS("font-family", /^Geist, Inter,/)
   await expect(subtitle).toHaveCSS("font-weight", "400")
   await expect(subtitle).toHaveCSS("line-height", "16px")
-  await expect(subtitle).toHaveCSS("color", "rgb(100, 116, 139)")
+  await expect(subtitle).toHaveCSS("color", "rgb(86, 99, 119)")
 
   const input = JSON.stringify({ command })
   await timeline.send(toolInputEnded({ sessionID, assistantMessageID: assistantID, id, text: input }))

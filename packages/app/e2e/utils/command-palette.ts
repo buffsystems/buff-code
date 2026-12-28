@@ -17,7 +17,8 @@ export function captureConsoleWarnings(page: Page) {
     if (message.type() !== "warning" && message.type() !== "error") return
     // This message comes from test isolation, not application code.
     if (message.text() === "Service Worker registration blocked by Playwright") return
-    warnings.push(message.text())
+    const url = message.location().url
+    warnings.push(url ? `${message.text()} (${url})` : message.text())
   })
   return warnings
 }
@@ -42,7 +43,7 @@ export async function openCommandPalette(page: Page, home = false) {
   await page.goto(home ? "/" : `/server/${base64Encode(server)}/session/${paletteSession.id}`)
   if (home) {
     await expect(
-      page.getByRole("region", { name: "Recent sessions" }).getByRole("button", { name: /Palette fixture session/ }),
+      page.getByRole("region", { name: "Recent chats" }).getByRole("button", { name: /Palette fixture session/ }),
     ).toBeEnabled({ timeout: APP_READY_TIMEOUT })
   }
   if (!home) {

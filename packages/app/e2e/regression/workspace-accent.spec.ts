@@ -1,3 +1,4 @@
+import { modelControl } from "../utils/model-control"
 import { expect, test, type Locator, type Page } from "../utils/test"
 import type { OpenCodeEvent, WorktreeDirectory } from "@opencode/client/promise"
 import { base64Encode } from "@opencode/util/encode"
@@ -25,6 +26,8 @@ test.use({ serviceWorkers: "block" })
 // Buff (#584): the React window paints with @buff/ui's tokens (primary button, muted disabled, soft
 // brand plate for a person's message), so each color falls back to the design system's token.
 const NEUTRAL = "var(--v2-background-bg-icon-button-contrast, var(--primary))"
+const STOP = "var(--foreground)"
+const QUEUE = "var(--secondary)"
 const DISABLED = "var(--v2-buff-hover, var(--muted-2))"
 const MESSAGE = "var(--v2-state-bg-info, var(--brand-soft))"
 const MESSAGE_TEXT = "var(--v2-text-text-base, var(--brand-soft-foreground))"
@@ -79,7 +82,7 @@ for (const theme of ["light", "dark"] as const) {
         await expectBackground(view.send, NEUTRAL)
         await view.send.hover()
         await expectBackground(view.send, NEUTRAL)
-        await view.composer.locator('[data-action="composer-model"]').press("Tab")
+        await modelControl(view.composer).press("Tab")
         await expect(view.send).toBeFocused()
         await expectBackground(view.send, NEUTRAL)
         const message = page.locator('[data-slot="user-message-text"]')
@@ -148,11 +151,14 @@ for (const theme of ["light", "dark"] as const) {
       })
       const stop = view.composer.getByRole("button", { name: "Stop", exact: true })
       await expect(stop).toBeEnabled()
-      await expectBackground(stop, NEUTRAL)
+      // Buff: a stop is the design system's neutral dark, never the accent of a send.
+      await expectBackground(stop, STOP)
 
+      // Buff: in a running turn the send queues the message, and says so.
       await view.input.fill("Send a follow-up instead of stopping.")
-      await expect(view.send).toBeEnabled()
-      await expectBackground(view.send, NEUTRAL)
+      const queue = view.composer.getByRole("button", { name: "Queue", exact: true })
+      await expect(queue).toBeEnabled()
+      await expectBackground(queue, QUEUE)
       await expect(page).toHaveURL(url)
     })
 
@@ -168,7 +174,7 @@ for (const theme of ["light", "dark"] as const) {
       await expectBackground(view.send, NEUTRAL)
       await view.send.hover()
       await expectBackground(view.send, NEUTRAL)
-      await view.composer.locator('[data-action="composer-model"]').press("Tab")
+      await modelControl(view.composer).press("Tab")
       await expect(view.send).toBeFocused()
       await expectBackground(view.send, NEUTRAL)
     })
@@ -273,7 +279,7 @@ async function openSession(
   await expectAppVisible(composer)
   const input = composer.getByRole("textbox", { name: "Prompt", exact: true })
   await expect(input).toBeEditable()
-  await expect(composer.locator('[data-action="composer-model"]')).toHaveText("Accent Model")
+  await expect(modelControl(composer)).toHaveText("Accent Model")
   return { composer, input, send: composer.getByRole("button", { name: "Send", exact: true }), events, worktrees }
 }
 

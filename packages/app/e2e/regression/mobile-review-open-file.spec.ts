@@ -26,7 +26,7 @@ test("opening changed files selects the requested tab before file loading comple
     })),
   })
   await page.goto(stressSessionHref(fixture.targetID))
-  const navigation = page.getByRole("tablist", { name: "Session view", exact: true })
+  const navigation = page.getByRole("tablist", { name: "Chat view", exact: true })
   const files = page.locator('[data-slot="session-mobile-files"]')
   for (const file of ["first.ts", "second.ts", "first.ts", "second.ts"]) {
     await navigation.getByRole("tab", { name: "Changes", exact: true }).click()

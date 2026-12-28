@@ -13,6 +13,7 @@ import {
   toolPart,
   userMessage,
 } from "../performance/timeline-stability/fixture"
+import { toolGroupLine } from "../utils/tool-group"
 
 for (const width of [1400, 390]) {
   test(`shows Working between busy and reasoning states at ${width}px`, async ({ page }, testInfo) => {
@@ -129,10 +130,19 @@ for (const name of ["read", "shell", "subagent"] as const) {
     })
     const working = page.locator('[data-component="session-working"]')
     const group = page.locator('[data-component="collapsed-tool-group"]')
-    const trigger = group.locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
-    await expect(group).toHaveAttribute("data-timeline-part-ids", "prt_grouped_previous,prt_grouped_active")
+    const trigger = toolGroupLine(group)
+    // Buff (#1057, #1064): the group's own line says «Working» while a call runs, so the row of the
+    // same words is not drawn under it; a helper has a card of its own that says so.
+    const active = name === "subagent" ? page.locator(".tool-helper") : trigger
+    const says = name === "subagent" ? "Helper is working" : "Working"
+    await expect(group).toHaveAttribute(
+      "data-timeline-part-ids",
+      name === "subagent" ? "prt_grouped_previous" : "prt_grouped_previous,prt_grouped_active",
+    )
     await expect(trigger).toHaveAttribute("aria-expanded", "false")
-    await expect(working).toBeInViewport()
+    await expect(active).toContainText(says)
+    await expect(active).toBeInViewport()
+    await expect(working).toHaveCount(0)
     if (name !== "read") {
       const hint = page.getByRole("button", { name: /move running work to the background/i })
       await expect(hint).toBeInViewport()
@@ -140,15 +150,12 @@ for (const name of ["read", "shell", "subagent"] as const) {
       await expect(page.locator('[data-component="session-background-hint-row"]')).toHaveCSS("height", "32px")
       await page.screenshot({ path: testInfo.outputPath(`working-grouped-${name}.png`) })
     }
-    await trigger.click()
-    await expect(trigger).toHaveAttribute("aria-expanded", "true")
-    if (name === "subagent") await expect(group.getByText("Inspect the timeline", { exact: true })).toBeVisible()
-    if (name !== "subagent")
-      await expect(group.locator('[data-component="text-shimmer"][data-active="true"]')).toBeVisible()
-    await expect(working).toBeVisible()
-    await trigger.click()
-    await expect(trigger).toHaveAttribute("aria-expanded", "false")
-    await expect(working).toBeVisible()
+    for (const open of ["true", "false"]) {
+      await trigger.click()
+      await expect(trigger).toHaveAttribute("aria-expanded", open)
+      await expect(active).toContainText(says)
+      await expect(working).toHaveCount(0)
+    }
   })
 }
 
@@ -182,12 +189,13 @@ for (const grouped of [false, true]) {
       await expect(working).toHaveCount(0)
       return
     }
-    const trigger = group.getByRole("button", { name: "Used 2 Shell", exact: true, includeHidden: true })
+    const trigger = toolGroupLine(group)
     await expect(trigger).toHaveAttribute("aria-expanded", "false")
-    await expect(working).toBeVisible()
+    await expect(trigger).toContainText("Working")
     await trigger.click()
     await expect(trigger).toHaveAttribute("aria-expanded", "true")
-    await expect(working).toBeVisible()
+    await expect(trigger).toContainText("Working")
+    await expect(working).toHaveCount(0)
   })
 }
 

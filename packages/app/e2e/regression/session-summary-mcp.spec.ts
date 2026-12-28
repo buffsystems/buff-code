@@ -32,7 +32,7 @@ test("every MCP row hit area toggles exactly once and keeps the submenu open", a
     })
   })
   await page.goto(stressSessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   const submenu = page.getByRole("dialog", { name: "MCP", exact: true })
   const toggle = submenu.getByRole("switch", { name: "figma", exact: true })
@@ -112,7 +112,7 @@ test("MCP authentication starts before a slow resource catalog finishes", async 
     })
   })
   await page.goto(stressSessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   const submenu = page.getByRole("dialog", { name: "MCP", exact: true })
   const toggle = submenu.getByRole("switch", { name: "linear", exact: true })
@@ -170,8 +170,8 @@ test("multiple desktop connections show the session's server name", async ({ pag
     },
   )
   await page.goto(stressSessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   await expect(summary.getByRole("button", { name: "Design server", exact: true })).toHaveAttribute(
     "aria-expanded",
     "true",

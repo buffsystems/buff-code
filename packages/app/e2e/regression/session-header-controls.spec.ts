@@ -1,7 +1,6 @@
 import { expect, test } from "../utils/test"
 import { fixture, pageMessages } from "../performance/timeline/session-timeline-stress.fixture"
 import { installStressSessionTabs, stressSessionHref } from "../performance/timeline/timeline-test-helpers"
-import { BuffFeatures } from "@opencode/schema/buff-features"
 import { mockOpenCodeServer } from "../utils/mock-server"
 
 for (const direction of ["ltr", "rtl"] as const) {
@@ -26,7 +25,7 @@ for (const direction of ["ltr", "rtl"] as const) {
     const more = header.getByRole("button", { name: "More options", exact: true })
     const project = header.getByRole("button", { name: fixture.project.name, exact: true })
     const review = page.getByRole("button", { name: "Toggle review", exact: true })
-    const details = header.getByRole("button", { name: "Session details", exact: true })
+    const details = header.getByRole("button", { name: "Chat details", exact: true })
     await expect(header.getByRole("heading")).toHaveText(fixture.expected.targetTitle)
     await page.evaluate((direction) => document.documentElement.setAttribute("dir", direction), direction)
     await expect(review).toBeVisible()
@@ -76,10 +75,8 @@ for (const direction of ["ltr", "rtl"] as const) {
 
     await more.click()
     const options = page.getByRole("menu")
-    // Buff (#468): session export is switched off by the owner's decision, behind one flag.
-    await expect(options.getByRole("menuitem")).toHaveText(
-      BuffFeatures.sessionTransfer ? ["Rename", "Export…", "Delete…"] : ["Rename", "Delete…"],
-    )
+    // Buff: a chat has an icon of its own; its export is the person's way to keep it.
+    await expect(options.getByRole("menuitem")).toHaveText(["Rename", "Change icon", "Export…", "Delete…"])
     if (direction === "ltr") {
       await expect
         .poll(async () => {
@@ -133,7 +130,7 @@ for (const direction of ["ltr", "rtl"] as const) {
     await expect(page.getByRole("menuitem", { name: "Server status", exact: true })).toHaveCount(0)
     await page.keyboard.press("Escape")
     await details.click()
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     const mcp = summary.getByRole("button", { name: "MCP", exact: true })
     await expect(mcp).toBeVisible()
     await expect(summary.getByRole("button", { name: "Plugins", exact: true })).toBeVisible()

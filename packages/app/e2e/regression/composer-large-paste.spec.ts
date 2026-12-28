@@ -63,10 +63,11 @@ for (const lines of [6000, 25000]) {
       return events
     })
     await page.keyboard.press("ControlOrMeta+V")
-    // Buff (#459): a large paste lands as a chip beside the field; expanding it puts the whole text
-    // into the field at once, which is where the editor's large-text behaviour is exercised.
+    // Buff (#459, #1146): a large paste folds into a mark in the text; expanding it puts the whole text
+    // in the mark's place at once (the space after the mark stays), which is where the editor's
+    // large-text behaviour is exercised.
     await expandPasteChip(page, text)
-    await expect.poll(async () => (await input.innerText()) === text).toBe(true)
+    await expect.poll(async () => (await input.innerText()) === text + " ").toBe(true)
     expect(await events.evaluate((events) => events.count)).toBe(0)
     await input.focus()
     await page.keyboard.press("ControlOrMeta+End")
@@ -75,7 +76,7 @@ for (const lines of [6000, 25000]) {
     await expect(scroll.locator(".scroll-view__viewport")).toHaveCSS("scrollbar-width", "none")
     await expect(scroll.locator(".scroll-view__thumb")).toBeVisible()
     await page.keyboard.type("!")
-    await expect.poll(async () => (await input.innerText()) === text + "!").toBe(true)
+    await expect.poll(async () => (await input.innerText()) === text + " !").toBe(true)
     await expectCaretVisible(input)
     const thumb = await scroll.locator(".scroll-view__thumb").boundingBox()
     const bounds = await scroll.boundingBox()
@@ -169,11 +170,12 @@ for (const text of [
     await page.evaluate((text) => navigator.clipboard.writeText(text), text)
     await page.keyboard.press("ControlOrMeta+V")
     const expected = text.replace(/\r\n?/g, "\n")
-    // Buff (#459): a large paste is a chip that keeps the text verbatim and inert until expanded.
+    // Buff (#459, #1146): a large paste is a mark in the text; its card keeps the text verbatim and
+    // inert until expanded.
     if (BuffComposerParts.isLargePaste(expected)) {
-      await expect(input).toBeEmpty()
+      await expect(input).toHaveText(`[Text 1: ${BuffComposerParts.lineCount(expected)} lines]`)
       await expandPasteChip(page, expected)
-      await expect.poll(() => input.innerText()).toBe(expected)
+      await expect.poll(() => input.innerText()).toBe(expected + " ")
       await expect(input.locator("b, script, img")).toHaveCount(0)
       return
     }

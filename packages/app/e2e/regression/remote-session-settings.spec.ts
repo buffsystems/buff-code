@@ -76,6 +76,12 @@ test("session settings use the remote server context", async ({ page }) => {
     "Providers",
     "Models",
     "Extensions",
+    // Buff's own sections of a server.
+    "Phone",
+    "Public links",
+    "Help improve the model",
+    "Letters about features",
+    "Import",
   ])
   await settings.getByRole("tab", { name: "Models" }).click()
   await expect(settings.getByRole("switch", { name: "Server B Model" })).toBeEnabled()

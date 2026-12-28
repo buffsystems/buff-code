@@ -409,12 +409,11 @@ function useWorkingTurn(userMessageID: string) {
 }
 
 function AssistantPartRow(props: { row: TimelineRow.AssistantPart; onSizeChange?: () => void }) {
-  const working = useWorkingTurn(props.row.userMessageID)
   const group = props.row.group
   return (
     <Frame row={props.row}>
       <Container>
-        <div data-slot="session-turn-assistant-content" aria-hidden={working || undefined}>
+        <div data-slot="session-turn-assistant-content">
           {group.type === "context" ? (
             <ContextGroup row={props.row} refs={group.refs} onSizeChange={props.onSizeChange} />
           ) : group.type === "file" ? (

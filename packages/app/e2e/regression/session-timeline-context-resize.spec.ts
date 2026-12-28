@@ -16,6 +16,8 @@ const sessionID = "ses_context_resize_regression"
 const title = "Context resize regression"
 const model = { providerID: "opencode", modelID: "claude-opus-4-6", variant: "max" }
 const contextIDs = ["ctx_0100_read", "ctx_0101_glob", "ctx_0102_grep", "ctx_0103_list"]
+// Buff (#1064): the design system's line of work names the actions' number and kinds.
+const LINE = /4 actions/
 const followingTextID = `${id("msg_assistant", 10)}:text:0`
 
 const messages = [...Array.from({ length: 8 }, (_, index) => turn(index, false)).flat(), ...turn(10, true)]
@@ -55,12 +57,12 @@ test.describe("regression: session timeline context group resize", () => {
     await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 })
     const context = page.locator(`[data-timeline-part-ids="${contextIDs.join(",")}"]`).first()
     await expectAppVisible(context)
-    await expect(context.getByRole("button")).toHaveAccessibleName("Used 4 Read, Glob, Grep, List")
+    await expect(context.getByRole("button").first()).toHaveAccessibleName(LINE)
 
     const contextSelector = `[data-timeline-part-ids="${contextIDs.join(",")}"]`
     const regions = defineVisualRegions({
       status: {
-        selector: `${contextSelector} [data-component="context-tool-group-trigger"]`,
+        selector: `${contextSelector} button[aria-expanded]`,
       },
       context: { selector: contextSelector, closest: '[data-timeline-row="AssistantPart"]' },
       following: {
@@ -88,12 +90,14 @@ test.describe("regression: session timeline context group resize", () => {
       await page.waitForTimeout(delay)
     }
 
-    await expect(context.getByRole("button")).toHaveAccessibleName("Used 4 Read, Glob, Grep, List")
+    await expect(context.getByRole("button").first()).toHaveAccessibleName(LINE)
     await page.waitForTimeout(700)
     const trace = await stopVisualProbe<keyof typeof regions>(page)
     const labels = trace.samples
-      .map((sample) => sample.regions.status?.label)
+      .map((sample) => sample.regions.status?.text)
       .filter((value): value is string => !!value)
+      // The turn ends meanwhile: «Working» becomes «Worked for 2s», the tools' summary must not move.
+      .map((value) => value.replace(/^(Working|Worked for [^·]+?) · /, ""))
       .filter((value, index, all) => value !== all[index - 1])
     const issues = analyzeVisualObservations(
       trace.samples,
@@ -107,7 +111,8 @@ test.describe("regression: session timeline context group resize", () => {
       ]),
     )
 
-    expect(labels).toEqual(["Used 4 Read, Glob, Grep, List"])
+    expect(labels).toHaveLength(1)
+    expect(labels[0]).toMatch(LINE)
     expect(issues, JSON.stringify(trace.samples, null, 2)).toEqual([])
   })
 })
@@ -146,7 +151,7 @@ async function sampleExpansion(page: Page) {
         const context = document.querySelector<HTMLElement>(`[data-timeline-part-ids="${contextIDs.join(",")}"]`)
         const text = document.querySelector<HTMLElement>(`[data-timeline-part-id="${followingTextID}"]`)
         const scroller = context?.closest<HTMLElement>(".scroll-view__viewport")
-        const trigger = context?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
+        const trigger = context?.querySelector<HTMLElement>('button[aria-expanded]')
         const contextRow = context?.closest<HTMLElement>('[data-timeline-row="AssistantPart"]')
         const textRow = text?.closest<HTMLElement>('[data-timeline-row="AssistantPart"]')
         if (!context || !text || !scroller || !trigger || !contextRow || !textRow)

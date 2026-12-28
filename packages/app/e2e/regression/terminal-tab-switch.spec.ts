@@ -64,7 +64,10 @@ test("keeps terminal visibility per tab and the PTY alive across tab switches", 
 type Probed = HTMLElement & { __e2eProbe?: string }
 
 async function switchTab(page: Page, title: string) {
-  await page.locator("[data-titlebar-tab-slot]", { hasText: title }).click()
+  await page
+    .locator('[data-slot="vertical-tabs-sidebar"]')
+    .getByRole("button", { name: new RegExp(`^${title}`) })
+    .click()
 }
 
 async function writeProbe(page: Page) {

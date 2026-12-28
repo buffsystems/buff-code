@@ -1,10 +1,13 @@
 // The request docks above the composer (#584), ported from the Solid session composer region:
 // an MCP server's request, the web-search choice, an agent's questions and a permission request.
 
-import { useEffect, useRef, useState } from "react"
+import { setCursorPosition } from "@opencode/app/react-reuse/composer-dom"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { markAskedHere } from "../../core/asked-here"
 import { useI18n } from "../../i18n/provider"
+import { useCore } from "../../react/core"
 import { showToast } from "../../shell/notifications/toast"
+import { draftRegistry } from "../composer/draft/registry"
 import { useSession } from "../context"
 import { focusLost, nearestBox } from "../focus-box"
 import { McpDock } from "./mcp-dock"
@@ -16,7 +19,8 @@ import "./docks.css"
 
 export function SessionDocks() {
   const i18n = useI18n()
-  const { server } = useSession()
+  const core = useCore()
+  const { server, sessionID } = useSession()
   useRequestSync()
   const requests = useSessionRequests()
   const [responding, setResponding] = useState<string>()
@@ -41,6 +45,12 @@ export function SessionDocks() {
   // #972 (R23-02): an answered request leaves with the button that was pressed. Focus goes to
   // the next request's answer, or back to the message box — never to nowhere.
   const root = useRef<HTMLDivElement>(null)
+  const draftCaret = useEffectEvent(() => {
+    const directory = server.data.session.get(sessionID)?.location.directory
+    if (!directory) return undefined
+    const host = { storage: core.platform.storage, draftStore: core.platform.draftStore }
+    return draftRegistry(host).get({ type: "session", scope: core.scope(server.key), directory, sessionID }).cursor()
+  })
   const shown = requests.question?.id ?? permission?.id
   const before = useRef(shown)
   useEffect(() => {
@@ -54,8 +64,14 @@ export function SessionDocks() {
     if (!answering) return
     const frame = requestAnimationFrame(() => {
       if (!focusLost()) return
-      const next = shown ? root.current : null
-      ;(next ?? nearestBox(root.current))?.focus()
+      if (shown) return root.current?.focus()
+      const box = nearestBox(root.current)
+      if (!box) return
+      // The box is a new one: focus alone puts the caret at its start, so what the person types
+      // next would land before the draft (#1306). The draft remembers where it was.
+      const cursor = draftCaret()
+      box.focus()
+      if (cursor !== undefined) setCursorPosition(box, cursor)
     })
     return () => cancelAnimationFrame(frame)
   }, [shown])

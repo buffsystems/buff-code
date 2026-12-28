@@ -1,5 +1,6 @@
 import { expect, test } from "../utils/test"
 import { assistantMessage, setupTimeline, toolPart, userMessage } from "../performance/timeline-stability/fixture"
+import { toolGroupLine } from "../utils/tool-group"
 
 // Buff (#469) offers English and Russian only; the Russian dictionary (#472) covers every tool name,
 // so the projection is checked fully localized.
@@ -18,9 +19,8 @@ for (const locale of ["ru"] as const) {
     })
 
     const group = page.locator(`[data-timeline-part-ids="${ids.join(",")}"]`)
-    const names = "Чтение, Поиск файлов"
-    await expect(group.getByRole("button")).toHaveAccessibleName(`Использовано 2 — ${names}`)
-    await expect(group.locator('[data-slot="basic-tool-tool-title"]')).toHaveText(names)
+    const names = "Чтение, Поиск в файлах"
+    await expect(toolGroupLine(group)).toHaveAccessibleName(new RegExp(`1 шаг · 2 действия · ${names}$`))
     await expect(page.locator("html")).toHaveAttribute("lang", locale)
   })
 }

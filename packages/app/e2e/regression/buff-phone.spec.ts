@@ -70,8 +70,9 @@ test("a session started on a phone says so under its title and in the list", asy
   await expect(header.getByRole("heading")).toHaveText(fixture.expected.targetTitle)
   await expect(header.getByText("Session started from the phone “Pixel 8”")).toBeVisible()
   const row = page.locator(`[data-component="buff-sessions-row"][data-session="${fixture.targetID}"]`)
-  await expect(row.locator('[data-origin="phone"]')).toHaveText(/Pixel 8/)
+  // Buff (#1066): the row says it under the chat's name.
+  await expect(row).toContainText("Started on the phone · Pixel 8")
   const other = page.locator(`[data-component="buff-sessions-row"][data-session="${fixture.sourceID}"]`)
   await expect(other).toBeVisible()
-  await expect(other.locator('[data-origin="phone"]')).toHaveCount(0)
+  await expect(other).not.toContainText("Started on the phone")
 })

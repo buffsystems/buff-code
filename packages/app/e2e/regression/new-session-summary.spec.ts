@@ -1,3 +1,4 @@
+import { modelControl } from "../utils/model-control"
 import { expect, test, type Page } from "../utils/test"
 import { mockOpenCodeServer, currentSession } from "../utils/mock-server"
 import { openWithDirection } from "../utils/direction"
@@ -17,7 +18,7 @@ for (const rtl of [false, true]) {
     const mock = await openDraft(page, "main", { direction: rtl ? "rtl" : "ltr" })
     await expect(page.locator("html")).toHaveAttribute("dir", rtl ? "rtl" : "ltr")
     await expect(page.locator("html")).toHaveAttribute("lang", "en")
-    const trigger = page.getByRole("button", { name: "Session details", exact: true })
+    const trigger = page.getByRole("button", { name: "Chat details", exact: true })
     await expect
       .poll(async () => {
         const button = await trigger.boundingBox()
@@ -28,7 +29,7 @@ for (const rtl of [false, true]) {
       })
       .toBe(true)
     await trigger.click()
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     await expect(summary.getByRole("button", { name: "summary-project", exact: true })).toHaveAttribute(
       "aria-expanded",
       "true",
@@ -97,8 +98,8 @@ for (const rtl of [false, true]) {
 
 test("non-Git folders show their status without offering worktree actions", async ({ page }) => {
   await openDraft(page, "main", { git: false })
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   await expect(summary.getByText("No Git", { exact: true })).toBeVisible()
   await expect(summary.getByRole("button", { name: "Local repository", exact: true })).toHaveCount(0)
   await expect(summary.getByRole("button", { name: "New worktree", exact: true })).toHaveCount(0)
@@ -120,7 +121,7 @@ test("submits locally after changing a new worktree draft to Local", async ({ pa
 test("new worktree MCP choices persist per draft and apply before the first prompt", async ({ page }, testInfo) => {
   const mock = await openDraft(page, "create")
   await page.locator('[data-component="composer-editor"]').fill("Use my selected MCPs")
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   const menu = page.getByRole("dialog", { name: "MCP", exact: true })
   await expect(menu.locator('[data-slot="mcp-preview-hint"]')).toHaveText("Applies when the worktree is created")
@@ -143,11 +144,11 @@ test("new worktree MCP choices persist per draft and apply before the first prom
     .toEqual({ "summary-mcp": false })
 
   await page.goto(`/new-session?draftId=${secondDraftID}`)
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   await expect(toggle).toBeChecked()
   await page.goto(draftPath)
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   await expect(toggle).not.toBeChecked()
   expect(mock.calls).toEqual([])
@@ -171,7 +172,7 @@ test("the first prompt waits for a live MCP toggle", async ({ page }) => {
   const release = Promise.withResolvers<void>()
   mock.state.hold = release.promise
   await page.locator('[data-component="composer-editor"]').fill("Wait for the MCP update")
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   const menu = page.getByRole("dialog", { name: "MCP", exact: true })
   await expect(menu.getByRole("switch", { name: "summary-mcp", exact: true })).toBeEnabled()
@@ -201,8 +202,8 @@ test("changing worktrees does not wait for another directory's pending MCP updat
   mock.state.hold = release.promise
   mock.state.holdDirectory = directory
   await page.locator('[data-component="composer-editor"]').fill("Run in the selected worktree")
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   await summary.getByRole("button", { name: "MCP", exact: true }).click()
   const menu = page.getByRole("dialog", { name: "MCP", exact: true })
   try {
@@ -235,7 +236,7 @@ test("failed MCP preparation restores the draft and reuses the created worktree"
   const mock = await openDraft(page, "create")
   mock.state.fail = true
   await page.locator('[data-component="composer-editor"]').fill("Keep this prompt on failure")
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   await page.getByRole("dialog", { name: "MCP", exact: true }).getByText("summary-mcp", { exact: true }).click()
   await page.keyboard.press("Escape")
@@ -280,7 +281,7 @@ test("new worktree sign-in completes before the draft can send", async ({ page, 
     })
   })
   await page.locator('[data-component="composer-editor"]').fill("Wait for my sign-in")
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page.getByRole("button", { name: "MCP", exact: true }).click()
   const menu = page.getByRole("dialog", { name: "MCP", exact: true })
   const toggle = menu.getByRole("switch", { name: "summary-mcp", exact: true })
@@ -479,7 +480,7 @@ async function openDraft(
   if (options.direction) await openWithDirection(page, draftPath, options.direction)
   if (!options.direction) await page.goto(draftPath)
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
-  await expect(page.locator('[data-action="composer-model"]')).toContainText("Summary Model")
+  await expect(modelControl(page)).toContainText("Summary Model")
   if (options.git === false) await expect(page.getByText("No Git", { exact: true })).toBeVisible()
   if (options.git !== false) {
     await expect(

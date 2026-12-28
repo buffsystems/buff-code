@@ -34,7 +34,7 @@ for (const viewport of [
         ? '[data-slot="mobile-tab-title"]'
         : '[data-titlebar-tab-slot][data-active="true"] [data-titlebar-tab-title]',
     )
-    await expect(label).toHaveText("Session")
+    await expect(label).toHaveText("Chat")
     const pending = await submitPending(page, mock)
     const spinner = page.locator(
       viewport.name === "mobile"
@@ -46,18 +46,18 @@ for (const viewport of [
       body: await page.screenshot(),
       contentType: "image/png",
     })
-    await expect(label).toHaveText("Session")
+    await expect(label).toHaveText("Chat")
 
     mock.worktree.resolve({ status: 200, json: { directory: workspace } })
     await expect(pending.shimmer).toHaveCount(0)
-    await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
-    await expect(label).toHaveText("Session")
+    await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
+    await expect(label).toHaveText("Chat")
 
     if (viewport.name === "mobile") {
       await label.click()
       const drawer = page.locator('[data-slot="mobile-tabs-drawer"]')
       const tab = drawer.locator(`[data-titlebar-tab-link][href="${sessionPath}${pending.sessionID}"]`)
-      await expect(tab.locator("[data-titlebar-tab-title]")).toHaveText("Session")
+      await expect(tab.locator("[data-titlebar-tab-title]")).toHaveText("Chat")
       await tab.click()
       await expect(drawer).toBeHidden()
     }
@@ -79,7 +79,7 @@ for (const viewport of [
     const pending = await submitPending(page, mock)
     const editor = page.locator('[data-component="composer-editor"]')
     await draftFollowUp(page)
-    await expect(page.locator('[data-action="composer-submit"]')).toBeDisabled()
+    await expect(page.locator('[data-action="composer-submit"] button')).toBeDisabled()
     await editor.press("Enter")
     await editor.press("ControlOrMeta+Enter")
     await page.locator('[data-component="composer"]').dispatchEvent("submit")
@@ -134,7 +134,7 @@ for (const viewport of [
       await expect(page).toHaveURL(pending.url)
       await expect(pending.message).toHaveAttribute("data-timeline-part-id", `${pending.messageID}:text:0`)
       await expect(pending.shimmer).toHaveAttribute("data-active", "true")
-      await expect(pending.title).toHaveText("Session")
+      await expect(pending.title).toHaveText("Chat")
       await expect(editor).toHaveText(followUp)
       expect(mock.calls).toEqual(["worktree"])
 
@@ -171,9 +171,9 @@ for (const viewport of [
     await expect(pending.message.locator('[data-slot="user-message-text"]')).toHaveText(text)
     await expect(pending.message).toHaveAttribute("data-timeline-part-id", `${pending.messageID}:text:0`)
     await expect(editor).toHaveText(followUp)
-    await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
+    await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
     expect(mock.prompts).toHaveLength(1)
-    await page.locator('[data-action="composer-submit"]').click()
+    await page.locator('[data-action="composer-submit"] button').click()
     await expect
       .poll(() => mock.prompts)
       .toEqual([
@@ -238,7 +238,7 @@ for (const direction of ["ltr", "rtl"]) {
           !frame.message ||
           !frame.spinner ||
           frame.draft !== followUp ||
-          !["Session", "Created workspace session"].includes(frame.title ?? ""),
+          !["Chat", "Created workspace session"].includes(frame.title ?? ""),
       ),
     ).toEqual([])
     const after = await title.boundingBox()
@@ -266,7 +266,7 @@ for (const failure of ["worktree", "session"]) {
 
     await expect(page).toHaveURL(draftPath)
     await expect(page.locator('[data-component="composer-editor"]')).toHaveText(`${text}\n\n${followUp}`)
-    await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
+    await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
     await expect(pending.shimmer).toHaveCount(0)
     expect(mock.prompts).toEqual([])
   })
@@ -288,7 +288,7 @@ test("preserves both inputs when the initial prompt cannot be sent", async ({ pa
 
   await expect(pending.shimmer).toHaveCount(0)
   await expect(page.locator('[data-component="composer-editor"]')).toHaveText(`${text}\n\n${followUp}`)
-  await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
+  await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
   await expect.poll(() => mock.calls).toEqual(["worktree", "session", "prompt", "prompt"])
   expect(mock.prompts).toEqual([])
 })
@@ -302,7 +302,7 @@ test("restores the original draft when worktree creation fails", async ({ page }
   await expect(page).toHaveURL(draftPath)
   await expect(page.getByText("Failed to create worktree", { exact: true })).toBeVisible()
   await expect(page.locator('[data-component="composer-editor"]')).toHaveText(text)
-  await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
+  await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
   await expect(page.getByRole("button", { name: "New worktree", exact: true })).toBeVisible()
   await expect(pending.shimmer).toHaveCount(0)
   await expect(pending.message).toHaveCount(0)
@@ -321,7 +321,7 @@ test("retains the draft and reuses the created workspace after session creation 
   await expect(page).toHaveURL(draftPath)
   await expect(page.getByText("Failed to create chat", { exact: true })).toBeVisible()
   await expect(page.locator('[data-component="composer-editor"]')).toHaveText(text)
-  await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
+  await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
   await expect(page.getByRole("button", { name: "pending-workspace", exact: true })).toBeVisible()
   await expect(pending.shimmer).toHaveCount(0)
   await expect(pending.message).toHaveCount(0)
@@ -329,7 +329,7 @@ test("retains the draft and reuses the created workspace after session creation 
   expect(mock.calls).toEqual(["worktree", "session"])
   expect(mock.prompts).toEqual([])
 
-  await page.locator('[data-action="composer-submit"]').click()
+  await page.locator('[data-action="composer-submit"] button').click()
 
   await expect.poll(() => mock.prompts.length).toBe(1)
   expect(mock.creates).toHaveLength(2)
@@ -372,7 +372,7 @@ test("restores the draft after closing and revisiting a pending session that fai
   await expect(page).toHaveURL(draftPath)
   await expect(page.getByText("Failed to create worktree", { exact: true })).toBeVisible()
   await expect(page.locator('[data-component="composer-editor"]')).toHaveText(`${text}\n\n${followUp}`)
-  await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
+  await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
   await expect(page.getByRole("button", { name: "New worktree", exact: true })).toBeVisible()
   await expect(page.locator(`[data-titlebar-tab-link][href="${draftPath}"]`)).toHaveCount(1)
   await expect(tab).toHaveCount(0)
@@ -409,7 +409,7 @@ test("executes a selected slash command after creating its worktree", async ({ p
   })
   const editor = page.locator('[data-component="composer-editor"]')
   await editor.fill("/review")
-  const suggestion = page.getByRole("button", { name: "/review Review changes", exact: true })
+  const suggestion = page.getByRole("option", { name: /^\/review / })
   await expect(suggestion).toBeVisible()
   await suggestion.click()
   await expect(editor).toHaveText("/review")
@@ -429,7 +429,7 @@ test("executes a selected slash command after creating its worktree", async ({ p
   await expect(pending.shimmer).toHaveCount(0)
   await expect(page.locator('[data-slot="user-message-text"]')).toHaveText(expanded)
   await expect(editor).toHaveText(followUp)
-  await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
+  await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
   expect(mock.creates).toEqual([expect.objectContaining({ id: pending.sessionID, location: { directory: workspace } })])
   expect(mock.prompts).toEqual([])
   await testInfo.attach("expanded-worktree-command", {
@@ -593,8 +593,8 @@ async function openDraft(
 
 async function submitPending(page: Page, mock: Awaited<ReturnType<typeof openDraft>>, prompt = text) {
   await page.locator('[data-component="composer-editor"]').fill(prompt)
-  await expect(page.locator('[data-action="composer-submit"]')).toBeEnabled()
-  await page.locator('[data-action="composer-submit"]').click()
+  await expect(page.locator('[data-action="composer-submit"] button')).toBeEnabled()
+  await page.locator('[data-action="composer-submit"] button').click()
   await expect(page).toHaveURL((url) => url.pathname.startsWith(sessionPath) && /\/ses_[^/]+$/.test(url.pathname))
   const url = page.url()
   const sessionID = new URL(url).pathname.slice(sessionPath.length)
@@ -603,9 +603,9 @@ async function submitPending(page: Page, mock: Awaited<ReturnType<typeof openDra
   const shimmer = preparing.getByRole("status").locator('[data-component="text-shimmer"]')
   const title = preparing.getByRole("heading", { level: 1 })
   await expect(preparing).toBeVisible()
-  await expect(title).toHaveText("Session")
+  await expect(title).toHaveText("Chat")
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
-  await expect(page.locator('[data-action="composer-submit"]')).toBeDisabled()
+  await expect(page.locator('[data-action="composer-submit"] button')).toBeDisabled()
   await expect(preparing.locator('[data-component="user-message"]')).toHaveCount(1)
   await expect(message).toHaveCount(1)
   await expect(message.locator('[data-slot="user-message-text"]')).toHaveText(prompt)

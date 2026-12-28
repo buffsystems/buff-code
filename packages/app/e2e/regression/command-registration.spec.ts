@@ -32,7 +32,7 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   await palette.input.press("Escape")
   await expect(palette.dialog).toHaveCount(0)
   await page
-    .getByRole("region", { name: "Recent sessions" })
+    .getByRole("region", { name: "Recent chats" })
     .getByRole("button", { name: /Palette fixture session/ })
     .click()
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
@@ -45,9 +45,9 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   await page.keyboard.press("ControlOrMeta+Shift+P")
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("textbox")).toBeFocused()
-  await expect(dialog.getByRole("textbox")).toHaveAttribute("placeholder", "Search files, commands, and sessions")
-  await dialog.getByRole("textbox").fill("copy session")
-  await expect(dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole("textbox")).toHaveAttribute("placeholder", "Search files, commands, and chats")
+  await dialog.getByRole("textbox").fill("copy chat")
+  await expect(dialog.getByRole("option", { name: "Copy chat ID", exact: true })).toHaveCount(0)
   await dialog.getByRole("textbox").press("Escape")
   await expect(dialog).toHaveCount(0)
   await page.locator("[data-titlebar-tab-link]").filter({ hasText: "Palette fixture session" }).click()
@@ -68,8 +68,8 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   await expect(page.getByRole("heading", { name: "Palette fixture session", exact: true })).toBeVisible()
   await page.keyboard.press("ControlOrMeta+Shift+P")
   await expect(dialog.getByRole("textbox")).toBeFocused()
-  await dialog.getByRole("textbox").fill("copy session")
-  await expect(dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveAttribute(
+  await dialog.getByRole("textbox").fill("copy chat")
+  await expect(dialog.getByRole("option", { name: "Copy chat ID", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   )

@@ -1,28 +1,28 @@
-# Buff e2e baseline (#561 / #584)
+# Buff e2e suite (#561 / #584 / #1306)
 
-The app's Playwright suite is the acceptance contract for the React window. This file records
-the Solid window's baseline and the React window's state when the baseline was taken
-(2026-10-17, branch `feature/561-bc-baseline`).
+The app's Playwright suite is the acceptance contract of the Buff Code window (React,
+`packages/app-react`). Every spec must be green: a change that breaks one fixes the window, or
+brings the spec to what the window deliberately became, with a `Buff (#…)` comment saying why.
+A spec of something the window no longer has is removed with it.
 
 ## Command
 
 ```sh
 cd packages/app
-PLAYWRIGHT_PORT=<port> bunx playwright test                                  # Solid window
-PLAYWRIGHT_APP_DIR=../app-react PLAYWRIGHT_PORT=<port> bunx playwright test  # React window
+# The window as it ships: build it, then run the suite against the build.
+PLAYWRIGHT_APP_DIR=../app-react PLAYWRIGHT_BUILD=1 PLAYWRIGHT_PORT=<port> bunx playwright test
+# Against a build that is already served (`VITE_OPENCODE_TEST_FIXTURES=1 vite build`, `vite preview`):
+PLAYWRIGHT_APP_DIR=../app-react PLAYWRIGHT_BUILD=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:<port> bunx playwright test
 ```
 
-Dev mode (no `PLAYWRIGHT_BUILD`), `performance/**` and `service-worker/**` excluded by the config
-(set `OPENCODE_PERFORMANCE=1` for the benches). 92 spec files, 468 tests.
+`PLAYWRIGHT_APP_DIR` is needed in both: some specs ask it which window they check.
+`performance/**` and `service-worker/**` are excluded by the config (set `OPENCODE_PERFORMANCE=1`
+for the benches). On a host busy with other work a spec may time out waiting for the window
+to appear: run it again alone before reading it as a regression.
 
-## Result
-
-- **Solid: 468 / 468 pass.** One full run with 3 workers: 462 passed; the 6 failures were the
-  window not mounting within `APP_READY_TIMEOUT` while the shared host ran at load 15–30 (other
-  agents' suites), and all 6 passed when re-run. If a spec fails only on «app visible» /
-  «heading visible» under heavy load, re-run it before treating it as a regression.
-- **React: 1 / 468 pass** (`regression/session-list-path-loading.spec.ts`); the React window has
-  the core layer and Home so far.
+The numbers of one theme, text size and weight are those of the BUILT window:
+`vite.buff-text-scale.js` and `vite.buff-font-weight.js` rewrite CSS only in the build, so the dev
+window fails the specs that assert them.
 
 ## What the harness does
 
@@ -42,108 +42,3 @@ Dev mode (no `PLAYWRIGHT_BUILD`), `performance/**` and `service-worker/**` exclu
 - Specs that assert something Buff deliberately changed (cabinet look, Geist, About page, pasted
   text chips, rewind preview, MCP status words, no RTL/German locales, export switched off, …) are
   adapted with a `Buff (#…)` comment saying why.
-
-## Known difference: dev vs built window
-
-`vite.buff-text-scale.js` and `vite.buff-font-weight.js` rewrite CSS only in `generateBundle`, so
-the dev window (what this suite and the React runs use) keeps upstream's 13px / 530 text while the
-built window (`PLAYWRIGHT_BUILD=1`, CI) gets the scaled sizes and cabinet weights. A built run
-fails the CSS assertions that were adapted to dev values (e.g. `session-summary-refresh`,
-`session-timeline-lifecycle-state`, tab widths). The baseline above is the dev run.
-
-## Per spec
-
-| Spec | Tests | Solid | React |
-| --- | ---: | --- | --- |
-| `regression/background-read-failure.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/browser-polyfills.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/command-palette.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/command-registration.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/composer-command-draft.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/composer-large-paste.spec.ts` | 12 | Solid: pass | React: fail (0/12) |
-| `regression/cross-server-tab-close.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/file-browser-sidebar-tab-switch.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/home-session-actions.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/inactive-tab-prefetch.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/mcp-workspace-toggle.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/mobile-files.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/mobile-review-open-file.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/mobile-review-summary.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/mobile-session-views.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/mobile-shell.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/mobile-summary-drawer.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/mobile-tab-interactions.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/mobile-timeline-scroll.spec.ts` | 56 | Solid: pass | React: fail (0/56) |
-| `regression/new-session-dropzone.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/new-session-panel-corner.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/new-session-summary.spec.ts` | 9 | Solid: pass | React: fail (0/9) |
-| `regression/new-session-workspace-branch.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/new-session-workspace-pending.spec.ts` | 13 | Solid: pass | React: fail (0/13) |
-| `regression/open-file-expand-folder.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/patch-border.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/patch-sticky-header.spec.ts` | 32 | Solid: pass | React: fail (0/32) |
-| `regression/project-autosave.spec.ts` | 3 | Solid: pass | React: fail (0/3) |
-| `regression/project-lsp.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/prompt-thinking-level.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/remote-session-settings.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/remote-tab-busy.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/review-image-flash.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/review-line-comment.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/review-open-file.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/review-state-persistence.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/review-tab-switch.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/review-terminal-bottom.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/review-toggle-position.spec.ts` | 12 | Solid: pass | React: fail (0/12) |
-| `regression/server-dialog-focus.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/session-header-controls.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-list-path-loading.spec.ts` | 1 | Solid: pass | React: pass |
-| `regression/session-location-sync.spec.ts` | 7 | Solid: pass | React: fail (0/7) |
-| `regression/session-message-revert.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-notice-truncation.spec.ts` | 6 | Solid: pass | React: fail (0/6) |
-| `regression/session-panel-scrollbar.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-project-menu.spec.ts` | 7 | Solid: pass | React: fail (0/7) |
-| `regression/session-prompt-spacing.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/session-queue.spec.ts` | 5 | Solid: pass | React: fail (0/5) |
-| `regression/session-rename.spec.ts` | 8 | Solid: pass | React: fail (0/8) |
-| `regression/session-request-docks.spec.ts` | 3 | Solid: pass | React: fail (0/3) |
-| `regression/session-shell-completion.spec.ts` | 7 | Solid: pass | React: fail (0/7) |
-| `regression/session-summary-config.spec.ts` | 5 | Solid: pass | React: fail (0/5) |
-| `regression/session-summary-layout.spec.ts` | 6 | Solid: pass | React: fail (0/6) |
-| `regression/session-summary-mcp.spec.ts` | 3 | Solid: pass | React: fail (0/3) |
-| `regression/session-summary-refresh.spec.ts` | 9 | Solid: pass | React: fail (0/9) |
-| `regression/session-summary.spec.ts` | 7 | Solid: pass | React: fail (0/7) |
-| `regression/session-timeline-accessibility.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/session-timeline-cache.spec.ts` | 7 | Solid: pass | React: fail (0/7) |
-| `regression/session-timeline-collapse-state.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/session-timeline-context-resize.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-timeline-context-state.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/session-timeline-file-projection.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-timeline-history-root.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-timeline-hydration.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-timeline-lifecycle-state.spec.ts` | 10 | Solid: pass | React: fail (0/10) |
-| `regression/session-timeline-locale-projection.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/session-timeline-mount.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/session-timeline-notices.spec.ts` | 10 | Solid: pass | React: fail (0/10) |
-| `regression/session-timeline-projection.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/session-timeline-reasoning-projection.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/session-timeline-reducer-projection.spec.ts` | 5 | Solid: pass | React: fail (0/5) |
-| `regression/session-timeline-shell-outline.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/session-timeline-tool-projection.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/session-timeline-transport.spec.ts` | 8 | Solid: pass | React: fail (0/8) |
-| `regression/session-timeline-working.spec.ts` | 14 | Solid: pass | React: fail (0/14) |
-| `regression/session-workspace-tab-cycle.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/settings-loading.spec.ts` | 13 | Solid: pass | React: fail (0/13) |
-| `regression/settings-padding.spec.ts` | 5 | Solid: pass | React: fail (0/5) |
-| `regression/settings-project-edges.spec.ts` | 2 | Solid: pass | React: fail (0/2) |
-| `regression/settings-scroll.spec.ts` | 4 | Solid: pass | React: fail (0/4) |
-| `regression/settings-search.spec.ts` | 14 | Solid: pass | React: fail (0/14) |
-| `regression/settings-wsl.spec.ts` | 3 | Solid: pass | React: fail (0/3) |
-| `regression/subagent-child-navigation.spec.ts` | 6 | Solid: pass | React: fail (0/6) |
-| `regression/tab-navigate-mousedown.spec.ts` | 14 | Solid: pass | React: fail (0/14) |
-| `regression/terminal-composer-focus.spec.ts` | 7 | Solid: pass | React: fail (0/7) |
-| `regression/terminal-hidden.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/terminal-tab-switch.spec.ts` | 1 | Solid: pass | React: fail (0/1) |
-| `regression/workspace-accent.spec.ts` | 24 | Solid: pass | React: fail (0/24) |
-| `regression/workspaces-prefetch.spec.ts` | 6 | Solid: pass | React: fail (0/6) |
-| `smoke/session-timeline.spec.ts` | 5 | Solid: pass | React: fail (0/5) |
-| `user-story/model-selection-flow.spec.ts` | 2 | Solid: pass | React: fail (0/2) |

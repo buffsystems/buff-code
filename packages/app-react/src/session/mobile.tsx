@@ -160,7 +160,7 @@ function MobileViewTabs(props: { current: MobileView; onSelect: (view: MobileVie
           sessionID={sessionID}
           open={summary.open}
           onOpenChange={(open) => setSummary({ open, pending: false })}
-          returnFocus={() => more.current}
+          returnFocus={more}
           onReview={() => {
             setSummary({ open: false, pending: false })
             props.onSelect("changes")

@@ -13,7 +13,7 @@ import {
   textPart,
   userMessage,
 } from "../performance/timeline-stability/fixture"
-import { expectIcon } from "../utils/icons"
+import { toolGroupLine } from "../utils/tool-group"
 
 test("reducer-hardening: converges when idle arrives before final part and message completion", async ({ page }) => {
   const textID = "prt_event_order_text"
@@ -43,24 +43,24 @@ test("expands a mixed collapsed tool stack without expanding its individual call
   ]
   await setupTimeline(page, { messages: [userMessage(), assistantMessage(parts)] })
 
-  const group = page.locator(
-    '[data-timeline-part-ids="prt_stack_shell_1,prt_stack_explore,prt_stack_patch,prt_stack_shell_2"]',
-  )
-  const summary = group.getByRole("button", { name: "Used 4 Shell, Agent, Patch", exact: true })
+  // Buff (#1057): a helper's card stands on its own, so the calls around it are two groups.
+  const helper = page.locator(".tool-helper")
+  await expect(helper).toContainText("Inspect the project")
+  const groups = page.locator('[data-component="collapsed-tool-group"]')
+  await expect(groups).toHaveCount(2)
+  await expect(groups.first()).toHaveAttribute("data-timeline-part-ids", "prt_stack_shell_1")
+  const group = groups.last()
+  await expect(group).toHaveAttribute("data-timeline-part-ids", "prt_stack_patch,prt_stack_shell_2")
+  const summary = toolGroupLine(group)
   await expect(summary).toHaveAttribute("aria-expanded", "false")
-  await expect(summary).toHaveCSS("height", "28px")
-  await expect(summary.locator('[data-slot="basic-tool-tool-title"]')).toHaveText("Shell, Agent, Patch")
-  await expect(summary.locator('[data-component="tag"]')).toHaveCount(0)
+  await expect(summary).toContainText("2 actions")
+  await expect(summary).toContainText("Edits, Commands")
   await summary.click()
   await expect(summary).toHaveAttribute("aria-expanded", "true")
-  await expect(group.locator('[data-slot="context-tool-group-item"]')).toHaveCount(4)
-  await expect(group.locator('[data-timeline-part-id="prt_stack_shell_1"]')).toBeVisible()
+  await expect(group.locator('[data-slot="context-tool-group-item"]')).toHaveCount(2)
   await expect(group.locator('[data-timeline-part-id="prt_stack_patch"]')).toBeVisible()
-  await expect(group.locator('[data-component="context-tool-group-list"]')).toHaveCSS("row-gap", "8px")
-  const content = group.locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-content"]')
-  await expect(content).toHaveCSS("margin-left", "0px")
-  await expect(content).toHaveCSS("padding-left", "12px")
-  await expect.poll(() => content.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none")
+  await expect(group.getByRole("listitem").getByRole("button")).toHaveAttribute("aria-expanded", "false")
+  await expect(toolGroupLine(groups.first())).toHaveAttribute("aria-expanded", "false")
 })
 
 test("leaves tools expanded by settings outside the collapsed stack", async ({ page }) => {
@@ -76,8 +76,8 @@ test("leaves tools expanded by settings outside the collapsed stack", async ({ p
 
   await expect(page.locator('[data-timeline-part-id="prt_expanded_shell"]')).toBeVisible()
   const group = page.locator('[data-timeline-part-ids="prt_collapsed_patch,prt_collapsed_read"]')
-  await expect(group.getByRole("button", { name: "Used 2 Patch, Read", exact: true })).toBeVisible()
-  await expect(group.locator('[data-slot="basic-tool-tool-title"]')).toHaveText("Patch, Read")
+  await expect(toolGroupLine(group)).toContainText("2 actions")
+  await expect(toolGroupLine(group)).toContainText("Edits, Reading")
   await expect(page.locator('[data-timeline-spacing="tool"]')).toHaveCSS("padding-top", "8px")
 })
 
@@ -115,7 +115,7 @@ test("combines follow-up patches into one three-file stack inside Used", async (
     ],
   })
   const group = page.locator('[data-component="collapsed-tool-group"]')
-  await group.getByRole("button", { name: "Used 2 Shell, Patch", exact: true }).click()
+  await toolGroupLine(group).click()
   await expect(group.locator('[data-slot="apply-patch-filename"]')).toHaveText(["a.ts", "b.ts"])
   await timeline.send(
     partUpdated(
@@ -130,7 +130,7 @@ test("combines follow-up patches into one three-file stack inside Used", async (
       ),
     ),
   )
-  await expect(group.getByRole("button", { name: "Used 3 Shell, Patch", exact: true })).toHaveAttribute(
+  await expect(toolGroupLine(group)).toHaveAttribute(
     "aria-expanded",
     "true",
   )
@@ -162,28 +162,19 @@ test("keeps failed search calls and their error cards inside the collapsed stack
   await setupTimeline(page, { messages: [userMessage(), assistantMessage(parts)] })
 
   const group = page.locator('[data-component="collapsed-tool-group"]')
-  const summary = group.getByRole("button", { name: "Used 2 Glob, Grep", exact: true })
+  const summary = toolGroupLine(group)
   await expect(summary).toHaveAttribute("aria-expanded", "false")
   await summary.click()
-  await expect(group.locator('[data-kind="tool-error-card"]')).toHaveCount(2)
-  const glob = group.locator('[data-timeline-part-id="prt_error_glob"]')
-  await expect(glob.getByRole("button")).toHaveAttribute("aria-expanded", "false")
-  await glob.getByRole("button").click()
-  await expect(glob).toContainText("Invalid tool input")
-  await expect(glob.locator('[data-component="tool-error-card-icon"]')).toBeVisible()
-  await expectIcon(glob.locator('[data-component="tool-error-card-icon"]'), {
-    sprite: "outline-hexagonal-warning",
-    lucide: "octagon-alert",
-  })
-  await expect
-    .poll(() =>
-      glob
-        .locator('[data-kind="tool-error-card"]')
-        .evaluate((element) => getComputedStyle(element, "::before").display),
-    )
-    .toBe("none")
-  await group.locator('[data-timeline-part-id="prt_error_grep"]').getByRole("button").click()
-  await expect(group.locator('[data-timeline-part-id="prt_error_grep"]')).toContainText(
-    "Search timed out after 30 seconds",
-  )
+  // Buff (#1064): a failed search is the shared step row that says so; its error is one press away.
+  const steps = group.getByRole("listitem")
+  await expect(steps).toHaveCount(2)
+  for (const [index, error] of ["Invalid tool input", "Search timed out after 30 seconds"].entries()) {
+    const step = steps.nth(index)
+    const head = step.getByRole("button").first()
+    await expect(head).toContainText("failed")
+    await expect(head).toHaveAttribute("aria-expanded", "false")
+    await expect(step).not.toContainText(error)
+    await head.click()
+    await expect(step).toContainText(error)
+  }
 })

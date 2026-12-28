@@ -11,8 +11,8 @@ test("copies the session ID while file and session searches are still pending", 
     await release.promise
     await route.fallback()
   })
-  await input.pressSequentially("copy session")
-  const copy = dialog.getByRole("option", { name: "Copy Session ID", exact: true })
+  await input.pressSequentially("copy chat")
+  const copy = dialog.getByRole("option", { name: "Copy chat ID", exact: true })
   await expect(copy).toHaveAttribute("aria-selected", "true")
   await input.press("Enter")
   await expect(dialog).toHaveCount(0)
@@ -67,8 +67,8 @@ test("appends search results without resetting the selected command", async ({ p
   sessions.resolve()
   await expect(dialog.getByRole("option", { name: /Copy fixture/ })).toBeVisible()
   await expect(project).toHaveAttribute("aria-selected", "true")
-  await input.fill("copy session")
-  await expect(dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveAttribute(
+  await input.fill("copy chat")
+  await expect(dialog.getByRole("option", { name: "Copy chat ID", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   )

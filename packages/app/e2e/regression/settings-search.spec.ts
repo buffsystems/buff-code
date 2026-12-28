@@ -98,7 +98,7 @@ test("pointer selection, keyboard navigation, and local find shortcut", async ({
   await view.settings.getByRole("button", { name: "Back to app", exact: true }).click()
   await expect(view.settings).toBeHidden()
   await findShortcut(page)
-  await expect(page.getByRole("textbox", { name: /Search sessions/ })).toBeFocused()
+  await expect(page.getByRole("textbox", { name: /Search chats/ })).toBeFocused()
 })
 
 test("page priority, compact icons, section context, and the minimal empty state", async ({ page }) => {

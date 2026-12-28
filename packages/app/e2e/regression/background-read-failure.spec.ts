@@ -25,8 +25,8 @@ test("failed event-driven reads report an error and recover without an unhandled
   }, paletteSession.id)
   await requested
   await expect(page.getByText("Request failed", { exact: true })).toBeVisible()
-  await palette.input.fill("copy session")
-  await expect(palette.dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveAttribute(
+  await palette.input.fill("copy chat")
+  await expect(palette.dialog.getByRole("option", { name: "Copy chat ID", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   )

@@ -73,10 +73,12 @@ test("reverts directly to the selected user message", async ({ page }) => {
       response.request().method() === "POST" &&
       new URL(response.url()).pathname === `/api/session/${sessionID}/revert/stage`,
   )
-  await message.getByRole("button", { name: "Revert message" }).click()
+  await message.getByRole("button", { name: "Rewind to here" }).click()
   // Buff (#449): the rewind first shows what comes back; with nothing changed it is safe.
-  const confirm = page.getByRole("dialog").locator('[data-action="buff-turn-revert-confirm"]')
-  await expect(confirm).toHaveText("Rewind")
+  const confirm = page
+    .getByRole("dialog", { name: "Rewind the conversation?" })
+    .getByRole("button", { name: "Rewind", exact: true })
+  await expect(confirm).toBeEnabled()
   await confirm.click()
   expect((await response).ok()).toBe(true)
 
@@ -97,5 +99,5 @@ test("hides revert actions in a child session", async ({ page }) => {
 
   const message = page.locator('[data-message-id="msg_second"]')
   await message.hover()
-  await expect(message.getByRole("button", { name: "Revert message" })).toHaveCount(0)
+  await expect(message.getByRole("button", { name: "Rewind to here" })).toHaveCount(0)
 })

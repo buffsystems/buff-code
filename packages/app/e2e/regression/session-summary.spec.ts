@@ -21,8 +21,8 @@ for (const custom of [false, true]) {
       })
     }
     await page.goto(stressSessionHref(fixture.sourceID))
-    const trigger = page.getByRole("button", { name: "Session details", exact: true })
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    const trigger = page.getByRole("button", { name: "Chat details", exact: true })
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
     await expect(trigger).toBeEnabled()
     await trigger.hover()
@@ -69,11 +69,11 @@ for (const layout of ["horizontal", "vertical"] as const) {
       )
     }, layout)
     await page.goto(stressSessionHref(fixture.targetID))
-    const trigger = page.getByRole("button", { name: "Session details", exact: true })
+    const trigger = page.getByRole("button", { name: "Chat details", exact: true })
     await expect(trigger).toBeEnabled()
     await expect(page.getByRole("button", { name: "Status", exact: true })).toHaveCount(0)
     await trigger.click()
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     const project = summary.getByRole("button", { name: fixture.project.name, exact: true })
     const server = summary.getByRole("button", { name: "Extensions", exact: true })
     await expect(project).toHaveAttribute("aria-expanded", "true")
@@ -121,15 +121,15 @@ for (const direction of ["ltr", "rtl"] as const) {
   test(`service submenus open on click and stay aligned with the view in ${direction}`, async ({ page }, testInfo) => {
     await mockStressTimeline(page)
     await openWithDirection(page, stressSessionHref(fixture.targetID), direction)
-    await expect(page.getByRole("button", { name: "Session details", exact: true })).toBeEnabled()
+    await expect(page.getByRole("button", { name: "Chat details", exact: true })).toBeEnabled()
     await expect(page.locator("html")).toHaveAttribute("dir", direction)
     await expect(page.locator("html")).toHaveAttribute("lang", "en")
     const warnings: string[] = []
     page.on("console", (event) => {
       if (event.text().includes("computations created outside")) warnings.push(event.text())
     })
-    await page.getByRole("button", { name: "Session details", exact: true }).click()
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    await page.getByRole("button", { name: "Chat details", exact: true }).click()
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     const mcp = summary.getByRole("button", { name: "MCP", exact: true })
     const submenu = page.getByRole("dialog", { name: "MCP", exact: true })
     await mcp.hover()
@@ -171,7 +171,7 @@ for (const direction of ["ltr", "rtl"] as const) {
 
     for (const reviewOpen of [false, true]) {
       if (reviewOpen) await page.getByRole("button", { name: "Toggle review", exact: true }).click()
-      await page.getByRole("button", { name: "Session details", exact: true }).click()
+      await page.getByRole("button", { name: "Chat details", exact: true }).click()
       await expect(summary).toBeVisible()
       await expect
         .poll(async () => {
@@ -265,8 +265,8 @@ test("catalog submenus show project plugins and skills, refresh on reopen, and d
     })
   })
   await page.goto(stressSessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   await summary.getByRole("button", { name: "Plugins", exact: true }).click()
   const plugins = page.getByRole("dialog", { name: "Plugins", exact: true })
   await expect(plugins.getByRole("alert")).toContainText("Request failed")

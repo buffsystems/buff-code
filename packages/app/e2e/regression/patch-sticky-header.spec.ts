@@ -142,7 +142,7 @@ for (const scenario of scenarios) {
         })
         await page.evaluate((direction) => (document.documentElement.dir = direction), direction)
         if (scenario.placement === "grouped") {
-          await page.locator('[data-component="context-tool-group-trigger"]').click()
+          await page.locator('[data-component="collapsed-tool-group"] button[aria-expanded="false"]').first().click()
         }
         const patch = page.locator('[data-scope="apply-patch"]')
         await expect(patch).toHaveCount(1)

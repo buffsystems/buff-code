@@ -12,7 +12,7 @@ benchmark.use({
 for (const home of [false, true]) {
   benchmark(`command lookup from ${home ? "home" : "session"}`, async ({ page, report }) => {
     const { dialog, input } = await openCommandPalette(page, home)
-    const title = home ? "Open settings" : "Copy Session ID"
+    const title = home ? "Open settings" : "Copy chat ID"
     const query = home ? "open settings" : "copy session"
     // Measure input-to-selected-result in the renderer, without assertion polling overhead.
     await input.evaluate((element, title) => {

@@ -28,9 +28,9 @@ for (const service of [
       })
     })
     await page.goto(`/server/${base64Encode(server)}/session/${fixture.targetID}`)
-    await page.getByRole("button", { name: "Session details", exact: true }).click()
+    await page.getByRole("button", { name: "Chat details", exact: true }).click()
     await page
-      .getByRole("dialog", { name: "Session details", exact: true })
+      .getByRole("dialog", { name: "Chat details", exact: true })
       .getByRole("button", { name: service.name, exact: true })
       .click()
     const menu = page.getByRole("dialog", { name: service.name, exact: true })
@@ -63,9 +63,9 @@ test("remote configuration without a file path reports the problem instead of co
   await setup(page)
   await page.goto(`/server/${base64Encode(server)}/session/${fixture.targetID}`)
   await page.evaluate(() => navigator.clipboard.writeText("original clipboard"))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await page
-    .getByRole("dialog", { name: "Session details", exact: true })
+    .getByRole("dialog", { name: "Chat details", exact: true })
     .getByRole("button", { name: "Skills", exact: true })
     .click()
   const copy = page
