@@ -48,6 +48,44 @@ test("shimmer fades in from idle and fades out on unchanged completion", async (
   }
 })
 
+test("the fade ends on time however unevenly its frames fall", async () => {
+  const clock = new ManualClock()
+  const app = await createTestRenderer({ width: 24, height: 1, useThread: false, clock })
+  const title = new TitleShimmerRenderable(app.renderer, {
+    width: 24,
+    height: 1,
+    content: "Compiler cleanup",
+    fg: "#eeeeee",
+    backdrop: RGBA.fromHex("#111111"),
+    rename: { title: "Compiler cleanup", pending: false },
+  })
+  app.renderer.root.add(title)
+  // The renderer splits the time by how long its frames really took: a busy machine gives any steps.
+  const frames = async (step: number) => {
+    for (let time = 0; time < 240; time += step) {
+      clock.advance(step)
+      await app.renderOnce()
+    }
+  }
+  try {
+    await app.renderOnce()
+    for (const [up, down] of [
+      [2, 1],
+      [3, 2],
+      [5, 3],
+    ]) {
+      title.rename = { title: "Compiler cleanup", pending: true }
+      await app.renderOnce()
+      await frames(up)
+      title.rename = { title: "Compiler cleanup", pending: false }
+      await frames(down)
+      expect(app.renderer.root.liveCount).toBe(0)
+    }
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("a feathered wipe keeps the old shimmer moving without dimming the revealed new title", async () => {
   const clock = new ManualClock()
   const app = await createTestRenderer({ width: 16, height: 1, useThread: false, clock })

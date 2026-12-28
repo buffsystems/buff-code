@@ -2,7 +2,7 @@ export * as SessionRunnerLLM from "./llm.js"
 
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
 import { BuffLongChat } from "@opencode/schema/buff-long-chat"
-import { Message, ToolChoice } from "@opencode/ai"
+import { LanguageModel, LLMRequest, Message, ToolChoice } from "@opencode/ai"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
@@ -39,6 +39,7 @@ import { ToolOutput } from "../../tool-output.js"
 import { Plugin } from "../../plugin.js"
 import { MAX_STEPS_PROMPT } from "./max-steps.js"
 import { BuffRepeatGuard } from "../../buff/repeat-guard.js"
+import { BuffThinkingBudget } from "../../buff/thinking-budget.js"
 import { ClaudeHistory } from "../../buff/claude/history.js"
 import { ClaudeTurn } from "../../buff/claude/turn.js"
 
@@ -256,9 +257,8 @@ const layer = Layer.effect(
       let initial: SessionContext.Loaded | undefined = first
       let recoverOverflow = true
       let recoverContinuation = true
-      const repeatLimit = BuffRepeatGuard.limit(
-        (yield* config.entries()).flatMap((entry) => (entry.type === "document" ? [entry.info] : [])),
-      )
+      const settings = (yield* config.entries()).flatMap((entry) => (entry.type === "document" ? [entry.info] : []))
+      const repeatLimit = BuffRepeatGuard.limit(settings)
       // Buff (#1142): the request that made the model compress failed — the summary takes over.
       let compressionFailed = false
       while (true) {
@@ -328,6 +328,13 @@ const layer = Layer.effect(
           omitMedia: BuffAttachment.omittedMedia(loaded.messages),
           webSocket: "session",
         })
+        // Buff (#1301): thinking past the level's budget is closed with what has been thought.
+        const thinkingBudget = claude
+          ? 0
+          : BuffThinkingBudget.tokens(
+              settings.map((info) => info.thinking_budget),
+              loaded.model.ref,
+            )
         const attempted = yield* steps.attempt({
           isLocationClosed: lifecycle.isClosed,
           sessionID,
@@ -343,6 +350,10 @@ const layer = Layer.effect(
                 metadataKey: loaded.model.model.route.providerMetadataKey ?? loaded.model.model.provider,
               })
             : undefined,
+          budget:
+            thinkingBudget > 0
+              ? { tokens: thinkingBudget, close: closeThinking({ loaded, prepared, tokens: thinkingBudget }) }
+              : undefined,
           retry: (cause, error, proposed) =>
             retry.decide({
               cause,
@@ -414,6 +425,43 @@ const layer = Layer.effect(
         if (completed !== undefined) return shortenOnly ? false : completed
       }
     })
+
+    /**
+     * Buff (#1301): the same request once more, at a lower level and with the thoughts already made. The transcript's
+     * own bytes stay as they were, so the provider's cached prefix serves it. A level the model cannot be resolved at
+     * leaves its own: the thoughts alone already close the step.
+     */
+    const closeThinking =
+      (input: { loaded: SessionContext.Loaded; prepared: SessionModelRequest.Prepared; tokens: number }) =>
+      (level: BuffThinkingBudget.Close, thoughts: string) =>
+        Effect.gen(function* () {
+          const { request, options } = input.prepared
+          yield* Effect.logInfo("thinking budget spent", {
+            sessionID: input.loaded.session.id,
+            model: input.loaded.model.ref.id,
+            variant: input.loaded.model.ref.variant,
+            tokens: input.tokens,
+            closing: level,
+          })
+          const lower = yield* context.resolveModel(input.loaded.session, level).pipe(
+            Effect.map((resolved) => resolved.model),
+            Effect.orElseSucceed(() => request.model),
+          )
+          // A plugin's hook may have sent this request to another address: the closing one follows it.
+          const baseURL = request.model.route.endpoint.baseURL
+          const model =
+            baseURL === lower.route.endpoint.baseURL
+              ? lower
+              : LanguageModel.update(lower, { route: lower.route.with({ endpoint: { baseURL } }) })
+          return {
+            request: LLMRequest.update(request, {
+              model,
+              messages: [...request.messages, Message.user(BuffThinkingBudget.note(thoughts))],
+            }),
+            // The stopped answer still holds the session's socket: this one goes over HTTP.
+            options: options.http ? { http: options.http } : {},
+          }
+        })
 
     const settleStaleCompactions = Effect.fn("SessionRunner.settleStaleCompactions")(function* (
       sessionID: SessionSchema.ID,

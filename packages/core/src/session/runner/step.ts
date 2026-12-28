@@ -30,6 +30,7 @@ import { SessionRunnerModel } from "./model.js"
 import { createLLMEventPublisher } from "./publish-llm-event.js"
 import { SessionRunnerRetry } from "./retry.js"
 import type { ClaudeTurn } from "../../buff/claude/turn.js"
+import { BuffThinkingBudget } from "../../buff/thinking-budget.js"
 
 export type Outcome = Data.TaggedEnum<{
   Completed: { readonly needsContinuation: boolean }
@@ -58,6 +59,14 @@ interface Input {
   readonly recoverContinuation: boolean
   /** Buff (#1174): the answer comes from an engine that runs its own tools (Claude Code), not from a model request. */
   readonly engine?: ClaudeTurn.Engine
+  /** Buff (#1301): how long the model may think in this step, and the request that closes it with the thoughts it has. */
+  readonly budget?: {
+    readonly tokens: number
+    readonly close: (
+      level: BuffThinkingBudget.Close,
+      thoughts: string,
+    ) => Effect.Effect<Pick<SessionModelRequest.Prepared, "request" | "options">>
+  }
   /** The runner owns compaction policy; the attempt invokes it only before durable output, with the provider's message. */
   readonly recoverOverflow: (message: string) => Effect.Effect<boolean>
 }
@@ -106,7 +115,18 @@ export const make = Effect.gen(function* () {
     // A local execution starts only after its Tool.Called publication completes.
     let overflowFailure: ProviderErrorEvent | undefined
     // Read to the end, not just the finish event, so the next request can reuse this response.
-    const providerStream = (input.engine?.stream ?? llm.stream(input.prepared.request, input.prepared.options)).pipe(
+    const answer = llm.stream(input.prepared.request, input.prepared.options)
+    const budget = input.budget
+    const thought = budget
+      ? BuffThinkingBudget.limited(budget.tokens, (level, thoughts) =>
+          level === undefined
+            ? answer
+            : Stream.unwrap(
+                budget.close(level, thoughts).pipe(Effect.map((next) => llm.stream(next.request, next.options))),
+              ),
+        )
+      : answer
+    const providerStream = (input.engine?.stream ?? thought).pipe(
       Stream.runForEach((event) =>
         Effect.gen(function* () {
           if (overflowFailure || publisher.hasProviderError()) return

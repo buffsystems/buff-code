@@ -3,7 +3,7 @@ export * as BuffMcpRules from "./mcp-rules.js"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { Office } from "@opencode/office"
-import { Effect, Stream } from "effect"
+import { Effect, Semaphore, Stream } from "effect"
 import type { Scope } from "effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Event as ConfigEvent, type Document } from "@opencode/schema/config"
@@ -194,9 +194,12 @@ export const Plugin = define<Bus.Service | Config.Service | Mcp.Service | Global
       return changed
     })
 
+    // По одному: кто дождался обновления, видит права уже пересобранными, а не только прочитанными.
+    const one = yield* Semaphore.make(1)
     const refresh = read.pipe(
       Effect.flatMap((changed) => (changed && selective ? ctx.agent.reload() : Effect.void)),
       Effect.catchCause((cause) => Effect.logWarning("Buff: MCP rules were not refreshed", { cause })),
+      one.withPermits(1),
     )
 
     // Подписка — до первого чтения: изменения, пришедшие во время него, не теряются. Реестр
@@ -207,6 +210,13 @@ export const Plugin = define<Bus.Service | Config.Service | Mcp.Service | Global
       Stream.runForEach(() => refresh),
       Effect.forkScoped({ startImmediately: true }),
     )
+
+    // Навык запускает свой сервер внутри вызова или перед ходом (#1302), и следующий запрос модели уже
+    // должен его видеть: подписка выше опаздывала на свои 100 мс. Этот плагин стоит последним,
+    // поэтому его обработчики идут после тех, что сервер запустили.
+    const now = () => Effect.suspend(() => (selective ? refresh : Effect.void))
+    yield* ctx.tool.hook("execute.after", now)
+    yield* ctx.session.hook("prompt", now)
 
     // Сверх предела — не подключать: сервер выключен в списке ядра, как выключенный человеком.
     // Предел есть только на облачной машине.

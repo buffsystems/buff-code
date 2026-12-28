@@ -181,10 +181,17 @@ const rig = Effect.fn(function* (state: { registered: Registered[]; catalog: Ret
   const changes = yield* PubSub.unbounded<void>()
   let reloads = 0
   let transform: ((editor: AgentEditor) => void) | undefined
+  const hooks = new Map<string, (event: never) => Effect.Effect<void>>()
+  const hook = ((name: string, callback: (event: never) => Effect.Effect<void>) =>
+    Effect.sync(() => {
+      hooks.set(name, callback)
+      return { dispose: Effect.void }
+    })) as never
   const base = host()
   yield* BuffMcpRules.Plugin.effect(
     host({
-      tool: { ...base.tool, list: () => Effect.sync(() => state.registered as never) },
+      tool: { ...base.tool, hook, list: () => Effect.sync(() => state.registered as never) },
+      session: { ...base.session, hook },
       agent: {
         ...base.agent,
         reload: () => Effect.sync(() => void reloads++),
@@ -232,7 +239,13 @@ const rig = Effect.fn(function* (state: { registered: Registered[]; catalog: Ret
     for (let wait = 0; reloads === before && wait < 15; wait++) yield* Effect.sleep("20 millis")
     return reloads - before
   })
-  return { effect, change }
+  /** The engine runs a hook and goes on: whether agents were reloaded by then, with no wait. */
+  const after = Effect.fn(function* (name: string) {
+    const before = reloads
+    yield* hooks.get(name)?.({} as never) ?? Effect.void
+    return reloads - before
+  })
+  return { effect, change, after }
 })
 
 // R5-03: инструмент, зарегистрированный позже (вне активации плагинов), закрывается сразу, без
@@ -271,6 +284,24 @@ describe("the rules follow the tool registry", () => {
       expect(effect("automation_create")).toBe("allow")
     }),
   )
+})
+
+// #1302: a skill starts its server inside the tool call, and the very next model request must offer the
+// server's tools. The debounced re-read came 100 ms later: the model read of tools it did not have.
+describe("tools a call or a prompt brought in are allowed by the next model request", () => {
+  for (const name of ["execute.after", "prompt"])
+    it.live(`${name}: the rules are in force when the hook is done`, () =>
+      Effect.gen(function* () {
+        const state = { registered: [] as Registered[], catalog: [] as ReturnType<typeof served>[] }
+        const { effect, after } = yield* rig(state)
+        expect(effect("github_list_issues")).toBe("deny")
+        expect(yield* after(name)).toBe(0)
+
+        state.catalog = [served("github", "list_issues")]
+        expect(yield* after(name)).toBe(1)
+        expect(effect("github_list_issues")).toBe("allow")
+      }),
+    )
 })
 
 // R15-02 (#969): the operator's limit of a person's connections holds on the machine itself — the

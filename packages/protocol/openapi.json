@@ -13068,6 +13068,28 @@
           "thinking": {
             "type": "string"
           },
+          "subagent_thinking": {
+            "type": "string"
+          },
+          "thinking_budget": {
+            "type": "object",
+            "properties": {
+              "levels": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "defaults": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
           "context": {
             "type": "integer",
             "minimum": 0

@@ -18,6 +18,7 @@ import { ConfigModel } from "./config/model.js"
 import { ConfigPlugin } from "./config/plugin.js"
 import { ConfigProvider } from "./config/provider.js"
 import { ConfigReference } from "./config/reference.js"
+import { ConfigThinkingBudget } from "./config/thinking-budget.js"
 import { ConfigWebSearch } from "./config/websearch.js"
 import { ConfigToolOutput } from "./config/tool-output.js"
 import { ConfigWatcher } from "./config/watcher.js"
@@ -39,6 +40,15 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   }),
   thinking: Schema.String.pipe(optional).annotate({
     description: "Default thinking level (model variant id) for a new session when it names none",
+  }),
+  // Buff (#1301)
+  subagent_thinking: Schema.String.pipe(optional).annotate({
+    description:
+      "Thinking level (model variant id) every subagent runs at, whatever the level of the chat that started it; absent, a subagent takes the chat's own",
+  }),
+  // Buff (#1301): thinking without end within one step — closed with what has been thought so far.
+  thinking_budget: ConfigThinkingBudget.Info.pipe(optional).annotate({
+    description: "How many tokens a model may think within one step, per thinking level; absent, there is no limit",
   }),
   context: NonNegativeInt.pipe(optional).annotate({
     description: "Default context window cap in tokens for a new session; 0 or absent — the model's whole window",

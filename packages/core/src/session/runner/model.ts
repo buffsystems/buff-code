@@ -8,6 +8,7 @@ import { Context, Effect, Layer, Schema } from "effect"
 import type { Entry as ConfigEntry } from "@opencode/schema/config"
 import { Config } from "../../config.js"
 import { ModelResolver } from "../../model-resolver.js"
+import { Variant } from "../../variant.js"
 import { SessionSchema } from "../schema.js"
 
 export class ModelNotSelectedError extends Schema.TaggedError<ModelNotSelectedError>()(
@@ -52,6 +53,8 @@ export interface Interface {
   readonly resolve: (
     session: SessionSchema.Info,
     available: () => Effect.Effect<ReadonlyArray<Model.Info>>,
+    /** Buff (#1301): the level this one request is made at, whatever the session's own (or its subagent's) is. */
+    level?: "low" | "none",
   ) => Effect.Effect<Resolved, Error>
 }
 
@@ -83,11 +86,15 @@ export const resolved = (
 })
 
 /** The variant a session runs at (#900): its own, else the config's default thinking level — the one key every client and
- *  the platform's engine share; `withVariant` lowers it to what the model offers. */
+ *  the platform's engine share; `withVariant` lowers it to what the model offers. A subagent runs at the config's level
+ *  for subagents when there is one (#1301): it inherits the chat's level, and on a high one helpers thought in circles. */
 export function sessionVariant(
   variant: Model.VariantID | undefined,
   entries: readonly ConfigEntry[],
+  subagent = false,
 ): Model.VariantID | undefined {
+  const helper = subagent ? Config.latest(entries, "subagent_thinking") : undefined
+  if (helper) return Model.VariantID.make(helper)
   if (variant !== undefined && variant !== "default") return variant
   const thinking = Config.latest(entries, "thinking")
   return thinking ? Model.VariantID.make(thinking) : undefined
@@ -99,19 +106,21 @@ const layer = Layer.effect(
     const resolver = yield* ModelResolver.Service
     const config = yield* Config.Service
     return Service.of({
-      resolve: Effect.fn("SessionRunnerModel.resolve")(function* (session, available) {
+      resolve: Effect.fn("SessionRunnerModel.resolve")(function* (session, available, level) {
+        const forced = level === undefined ? undefined : Model.VariantID.make(level)
+        const offered = (info: Model.Info) => (level === "none" ? Variant.withOff(info) : info)
         // Location plugins populate and filter the catalog asynchronously during layer startup.
         if (!session.model) {
           const resolved = yield* resolver.resolve()
           if (!resolved) return yield* new ModelNotSelectedError({ sessionID: session.id })
           // The config's default model takes the config's thinking level too (#900): `buff run` without --model
           // (the platform's engine) went out with no level at all.
-          const variant = sessionVariant(undefined, yield* config.entries())
+          const variant = forced ?? sessionVariant(undefined, yield* config.entries(), session.parentID !== undefined)
           if (variant === undefined) return resolved
           const info = (yield* available()).find(
             (model) => model.providerID === resolved.ref.providerID && model.id === resolved.ref.id,
           )
-          return info ? yield* resolver.resolveModel(info, variant) : resolved
+          return info ? yield* resolver.resolveModel(offered(info), variant) : resolved
         }
         const selected = (yield* available()).find(
           (model) => model.providerID === session.model?.providerID && model.id === session.model.id,
@@ -121,7 +130,10 @@ const layer = Layer.effect(
             providerID: session.model.providerID,
             modelID: session.model.id,
           })
-        return yield* resolver.resolveModel(selected, sessionVariant(session.model.variant, yield* config.entries()))
+        return yield* resolver.resolveModel(
+          offered(selected),
+          forced ?? sessionVariant(session.model.variant, yield* config.entries(), session.parentID !== undefined),
+        )
       }),
     })
   }),

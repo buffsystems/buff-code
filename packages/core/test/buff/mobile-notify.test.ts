@@ -27,13 +27,13 @@ describe("machine notices", () => {
 // #1005: a phone hears when the person is needed or the work is over — not of every helper's end
 // nor of every iteration of a goal.
 describe("when a notice goes", () => {
-  test("a helper's end is not told; its question or permission is, in the chat that called it", async () => {
+  test("a helper's end is not told; its question or permission is, in the chat its callers lead to", async () => {
     const { noticeTarget } = await import("../../src/buff/mobile/notify")
-    const helper = { id: "child", parentID: "parent" }
+    const helper = { id: "child", root: "chat" }
     expect(noticeTarget("done", helper, undefined)).toBeNull()
     expect(noticeTarget("failed", helper, undefined)).toBeNull()
-    expect(noticeTarget("question", helper, undefined)).toBe("parent")
-    expect(noticeTarget("permission", helper, undefined)).toBe("parent")
+    expect(noticeTarget("question", helper, undefined)).toBe("chat")
+    expect(noticeTarget("permission", helper, undefined)).toBe("chat")
     expect(noticeTarget("done", { id: "s" }, undefined)).toBe("s")
   })
 

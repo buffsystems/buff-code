@@ -30,6 +30,7 @@ export class TitleShimmerRenderable extends TextRenderable {
   private _backdrop: RGBA
   private pendingTitle: string | undefined
   private elapsed = 0
+  // Milliseconds, not a share: fractions summed over uneven frames never come back to exactly 0.
   private blend = 0
   private fresh = true
   private arrival: number | undefined
@@ -125,7 +126,7 @@ export class TitleShimmerRenderable extends TextRenderable {
     }
     this.blend = Math.max(
       0,
-      Math.min(1, this.blend + (this.shimmering || this.arrival !== undefined ? delta : -delta) / SHIMMER_FADE),
+      Math.min(SHIMMER_FADE, this.blend + (this.shimmering || this.arrival !== undefined ? delta : -delta)),
     )
     this.live = this.animating
     if (!this.animating) {
@@ -226,7 +227,7 @@ export class TitleShimmerRenderable extends TextRenderable {
       this.previous.drawFrameBuffer(0, 0, this.scratch)
     }
     const front = -4 + coast(this.elapsed / SHIMMER_DURATION) * ((this.previous?.width ?? end) + 4 + 18)
-    const level = smootherstep(this.blend)
+    const level = smootherstep(this.blend / SHIMMER_FADE)
     let strength = 0
     for (let cell = 0; cell < characters.length; cell++) {
       const column = cell % this.width

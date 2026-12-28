@@ -65,6 +65,7 @@ import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
+import { ConfigThinkingBudget } from "@opencode/schema/config/thinking-budget"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
 import { InstructionStateTable, SessionInboxTable, SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
@@ -210,6 +211,8 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     currentModel: model,
     compaction,
     modelResolveHook: Effect.void,
+    // Buff (#1301): the levels a step's closing requests were resolved at.
+    closingLevels: new Array<string>(),
     systemBaseline: "Initial context",
     // Buff (#1137): what the instruction files and memory contribute; delivered in the first user message.
     opening: undefined as string | undefined,
@@ -321,10 +324,14 @@ const layer = Layer.unwrap(
     )
     const echoNode = makeLocationNode({ name: "test/session-runner-tools", layer: echo, deps: [Tool.node] })
     const models = Layer.mock(SessionRunnerModel.Service)({
-      resolve: (session) =>
+      resolve: (session, _available, level) =>
         state.modelResolveHook.pipe(
           Effect.map(() => {
-            const selected = session.model?.id === "replacement" ? replacementModel : state.currentModel
+            if (level) state.closingLevels.push(level)
+            const chosen = session.model?.id === "replacement" ? replacementModel : state.currentModel
+            const selected = level
+              ? LanguageModel.update(chosen, { defaults: { providerOptions: { reasoningEffort: level } } })
+              : chosen
             return SessionRunnerModel.resolved(selected, {
               capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
               cost: [],
@@ -412,6 +419,8 @@ const layer = Layer.unwrap(
             buffer: 3_000,
             keep: new ConfigCompaction.Keep({ tokens: 1_000 }),
           }),
+          // Buff (#1301): a level only the thinking-budget scenarios pick.
+          thinking_budget: new ConfigThinkingBudget.Info({ levels: { budgeted: 10 } }),
         }),
       }),
     ])
@@ -989,6 +998,68 @@ describe("SessionRunnerLLM", () => {
 
     expect((yield* s.session.get(sessionID)).title).toBe("Generated title")
     yield* Fiber.interrupt(fiber)
+  })
+
+  scenario("closes a step whose thinking ran past the level's budget, as one answer (#1301)", function* (s) {
+    const pick = (variant: string) =>
+      s.bus.publish(SessionEvent.ModelSelected, {
+        sessionID,
+        model: {
+          id: ID.make(s.currentModel.id),
+          providerID: Provider.ID.make(s.currentModel.provider),
+          variant: Model.VariantID.make(variant),
+        },
+      })
+    const thinking = (text: string) => [
+      LLMEvent.reasoningStart({ id: "reasoning-0" }),
+      LLMEvent.reasoningDelta({ id: "reasoning-0", text }),
+    ]
+    const circles = "Is it five or six? ".repeat(10)
+    yield* pick("budgeted")
+    yield* s.llm.push(
+      [
+        LLMEvent.stepStart({ index: 0 }),
+        ...thinking(circles),
+        LLMEvent.reasoningDelta({ id: "reasoning-0", text: "…" }),
+      ],
+      [LLMEvent.stepStart({ index: 0 }), ...thinking(circles)],
+      TestLLM.tool("call-closed", "echo", { text: "six" }),
+      TestLLM.text("Six.", "text-done"),
+    )
+    yield* s.runPrompt("How many?")
+
+    expect(s.closingLevels).toEqual(["low", "none"])
+    expect(s.executions).toEqual(["six"])
+    expect(s.requests).toHaveLength(4)
+    const [asked, low, off, next] = s.requests
+    // The same transcript with one more message: the cached prefix stays, and the tools stay on.
+    expect(low!.messages.slice(0, -1)).toEqual([...asked!.messages])
+    expect(off!.messages.slice(0, -1)).toEqual([...asked!.messages])
+    expect(low!.tools).toEqual(asked!.tools)
+    expect(userTexts(low!).at(-1)).toContain(circles)
+    expect(userTexts(off!).at(-1)).toContain(`${circles}\n\n${circles}`)
+    expect(off!.model.defaults?.providerOptions).toEqual({ reasoningEffort: "none" })
+    // The note is not a part of the conversation: the next step does not see it.
+    expect(userTexts(next!)).toEqual(userTexts(asked!))
+    const answers = (yield* s.context).filter((message) => message.type === "assistant")
+    expect(answers.map((message) => message.content.map((part) => part.type))).toEqual([
+      ["reasoning", "reasoning", "tool"],
+      ["text"],
+    ])
+
+    // Another level has no budget: the same thinking goes through in one request.
+    yield* pick("high")
+    yield* s.llm.push(
+      TestLLM.stop(
+        ...thinking(circles),
+        LLMEvent.reasoningEnd({ id: "reasoning-0" }),
+        LLMEvent.textStart({ id: "sure" }),
+        LLMEvent.textDelta({ id: "sure", text: "Six." }),
+        LLMEvent.textEnd({ id: "sure" }),
+      ),
+    )
+    yield* s.runPrompt("Sure?")
+    expect(s.requests).toHaveLength(5)
   })
 
   scenario("does not automatically replace an existing session title", function* (s) {

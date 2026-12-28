@@ -53,6 +53,19 @@ export function apply(model: Model.Info, variant: Variants[number]): Model.Info 
   }
 }
 
+/**
+ * Buff (#1301): the model with a `none` variant even where it offers none — the protocol's own way to switch
+ * thinking off, for a step that has spent its thinking budget. Not a level anyone picks: no list shows it, and a
+ * provider may refuse it.
+ */
+export function withOff(model: Model.Info): Model.Info {
+  if (model.variants?.some((item) => item.id === "none")) return model
+  const off = [...resolve(model, [{ type: "toggle" }]), ...resolve(model, [{ type: "effort", values: ["none"] }])].find(
+    (item) => item.id === "none",
+  )
+  return off ? { ...model, variants: [...(model.variants ?? []), off] } : model
+}
+
 const EFFORTS = ["low", "medium", "high"]
 const ENCRYPTED_REASONING = ["reasoning.encrypted_content"]
 const ADAPTIVE_THINKING = { type: "adaptive", display: "summarized" }

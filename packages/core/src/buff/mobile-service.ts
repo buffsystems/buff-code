@@ -250,7 +250,8 @@ const make = Effect.gen(function* () {
     void read(session)
       .then(async (data) => {
         const parentID = text(data?.parentID)
-        const target = noticeTarget(kind, { id: session, ...(parentID ? { parentID } : {}) }, goals.get(session))
+        const root = parentID ? ((await parents(parentID)).at(-1) ?? parentID) : undefined
+        const target = noticeTarget(kind, { id: session, ...(root ? { root } : {}) }, goals.get(session))
         if (target === null) return
         const shown = target === session ? data : await read(target)
         const message = machineNotice(kind, { id: target, title: text(shown?.title), project: text(shown?.projectID) }, { id: a.id!, name: os.hostname() }, now)

@@ -173,10 +173,12 @@ export function SimpleTranscript(props: SimpleTranscriptProps) {
   }
   // The layout reports a size change as growth. A view put back into the page, or an earlier
   // page read in above, changes the size too — and is no news below: such a report is not passed.
+  // A view that follows the end still goes to it (#1306): the history itself may come right then.
   const quiet = useRef(0)
   const hush = () => (quiet.current = performance.now() + 400)
   const onGrow = (fits: boolean) => {
     if (performance.now() >= quiet.current) scroll.onGrow(fits)
+    else if (followed.current) scroll.onGrow(true)
   }
   useEffect(() => {
     if (!active) return

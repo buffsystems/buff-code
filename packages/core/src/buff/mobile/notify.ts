@@ -41,15 +41,15 @@ const WORKING = new Set(["active", "checking"])
 /**
  * Which chat a notice speaks of, or none (#1005): the phone hears when the person is needed or
  * the work is over. A helper's (subagent's) end is its caller's business, not the person's; its
- * question or permission is answered in the chat that called it. A turn of a goal still at work
+ * question or permission is answered in the chat (`root`) at the top of its callers (#1304). A turn of a goal still at work
  * is one of its iterations — the goal itself tells when it is reached or stopped.
  */
 export function noticeTarget(
   kind: NoticeKind,
-  session: { id: string; parentID?: string },
+  session: { id: string; root?: string },
   goal: string | undefined,
 ): string | null {
-  if (session.parentID) return kind === "permission" || kind === "question" ? session.parentID : null
+  if (session.root) return kind === "permission" || kind === "question" ? session.root : null
   if ((kind === "done" || kind === "failed") && goal !== undefined && WORKING.has(goal)) return null
   return session.id
 }

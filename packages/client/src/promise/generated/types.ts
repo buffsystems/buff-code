@@ -2069,6 +2069,8 @@ export type ConfigEntry =
         model?: string | { providerID: string; model: string; variant?: string }
         default_agent?: string
         thinking?: string
+        subagent_thinking?: string
+        thinking_budget?: { levels?: { [x: string]: number }; defaults?: { [x: string]: string } }
         context?: number
         update?: "disable" | "notify" | "auto"
         share?: "manual" | "auto" | "disabled"

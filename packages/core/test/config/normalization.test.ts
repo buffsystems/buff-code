@@ -109,6 +109,17 @@ describe("ConfigNormalize", () => {
     expect(normalized({ tool_repeat_limit: -1 }).encoded.tool_repeat_limit).toBeUndefined()
   })
 
+  test("keeps the thinking level of subagents (#1301)", () => {
+    expect(normalized({ subagent_thinking: "low" }).encoded.subagent_thinking).toBe("low")
+    expect(normalized({ subagent_thinking: 1 }).encoded.subagent_thinking).toBeUndefined()
+  })
+
+  test("keeps the thinking budgets of the levels, zero included (#1301)", () => {
+    const section = { levels: { low: 16000, high: 0 }, defaults: { "gw/fast": "low" } }
+    expect(normalized({ thinking_budget: section }).encoded.thinking_budget).toEqual(section)
+    expect(normalized({ thinking_budget: { levels: { low: -1 } } }).encoded.thinking_budget).toBeUndefined()
+  })
+
   test("preserves arbitrary JSON-round-tripped native configuration", () => {
     FastCheck.assert(
       FastCheck.property(Schema.toArbitrary(Info)(FastCheck), (info) => {

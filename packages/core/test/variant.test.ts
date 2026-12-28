@@ -299,3 +299,21 @@ test("lowers a level the model does not offer to the closest one below (#900)", 
   // An id outside the dictionary is not a level — nothing to lower it to.
   expect(Variant.closest(deepseek, "turbo")).toBeNull()
 })
+
+test("a model can be asked to answer without thinking though it offers no such level (#1301)", () => {
+  const off = (packageName: string, modelID: string, variants: Model.Info["variants"] = []) =>
+    Variant.withOff({ ...model(packageName, modelID), variants }).variants.find((item) => item.id === "none")
+  const low = { id: Model.VariantID.make("low"), settings: { reasoningEffort: "low" } }
+
+  expect(off("@opencode/ai/providers/openai-compatible", "fast", [low])).toMatchObject({
+    settings: { reasoningEffort: "none" },
+  })
+  expect(off("@opencode/ai/providers/anthropic", "claude-opus-4-8")).toMatchObject({
+    settings: { thinking: { type: "disabled" } },
+  })
+  // The model's own way, where it has one, is kept.
+  const own = { id: Model.VariantID.make("none"), body: { quiet: true } }
+  expect(off("@opencode/ai/providers/openai-compatible", "fast", [low, own])).toEqual(own)
+  // A package with no protocol has nothing to add.
+  expect(off("unknown", "fast", [low])).toBeUndefined()
+})

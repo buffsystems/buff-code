@@ -212,6 +212,8 @@ export function normalize(input: unknown): Result {
     worktree: Info.fields.worktree,
     warming: Info.fields.warming,
     thinking: Info.fields.thinking,
+    subagent_thinking: Info.fields.subagent_thinking,
+    thinking_budget: Info.fields.thinking_budget,
     context: Info.fields.context,
     // Buff (#1184): the repeat guard's limit — without the line a configured value is dropped here.
     tool_repeat_limit: Info.fields.tool_repeat_limit,
