@@ -27,6 +27,7 @@ export const projectName = (p: Pick<ProjectRow, "name" | "canonical">): string =
 
 /** Пределы машины для клиента: на облачной их задаёт оператор (BUFF_CLOUD_LIMITS). */
 export interface MachineLimits {
+  /** Самый большой файл от клиента; 0 — предела нет: на своём компьютере его ставить незачем (#1303). */
   uploadMaxBytes: number
   /**
    * Прежняя мера (#969): знаков заметок в чате. Оглавление памяти (#1137) мерится строками и байтами;

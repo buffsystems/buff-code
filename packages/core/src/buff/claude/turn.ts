@@ -44,6 +44,8 @@ export interface Interface {
     readonly agent: Agent.ID
     readonly messageID: SessionMessage.ID
     readonly metadataKey: string
+    /** Вложения сообщений — так, как их показывает запрос модели: с путём к сохранённому файлу (#1308). */
+    readonly attachments: ClaudeHistory.Attachments
   }) => Engine
 }
 
@@ -204,8 +206,8 @@ const layer = Layer.effect(
           model: input.context.model.ref.id,
           effort: variant && variant !== "default" ? variant : undefined,
           anchor: ClaudeHistory.anchor(input.context.messages),
-          messages: ClaudeHistory.fresh(input.context.messages),
-          missed: ClaudeHistory.missed(input.context.messages),
+          messages: ClaudeHistory.fresh(input.context.messages, input.attachments),
+          missed: ClaudeHistory.missed(input.context.messages, input.attachments),
           handlers: { permit, tools },
           metadataKey: input.metadataKey,
         }),
@@ -231,7 +233,7 @@ const layer = Layer.effect(
     const idle: Interface["idle"] = (context) =>
       Effect.gen(function* () {
         if (engine.subagent(context.session.id, "") !== undefined) return false
-        if (ClaudeHistory.fresh(context.messages).length > 0) return false
+        if (ClaudeHistory.unseen(context.messages).length > 0) return false
         return !(yield* engine.unread(context.session.id, TURN_WAIT))
       })
 

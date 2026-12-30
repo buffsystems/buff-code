@@ -39,10 +39,56 @@ export const withoutBytes = (message: unknown): unknown => {
   return files ? { ...(message as object), files: files.map(held) } : message
 }
 
+interface PathFile {
+  readonly name: string
+  readonly mime: string
+  readonly path: string
+  readonly size?: number
+  readonly mark?: string
+}
+
+/** Файлы, которые модель получила путём (#1303): большой с телефона и любой такой из окна. */
+const pathFilesOf = (message: unknown): PathFile[] => {
+  const listed = (message as { metadata?: { attachments?: unknown } } | null)?.metadata?.attachments
+  return Array.isArray(listed)
+    ? listed.filter(
+        (one): one is PathFile =>
+          typeof one?.name === "string" && typeof one.mime === "string" && typeof one.path === "string",
+      )
+    : []
+}
+
+/**
+ * Сообщение с файлами по пути (#1303), как его показывать: текст — какой набрал человек, без строк с
+ * путями для модели, а сами файлы — среди прочих, после тех, что лежат в сообщении.
+ */
+export const withPathFiles = (message: unknown): unknown => {
+  const listed = pathFilesOf(message)
+  if (!listed.length) return message
+  const given = message as { text?: unknown; metadata: { displayText?: unknown } }
+  const typed = given.metadata.displayText
+  const text = typeof typed === "string" ? typed : given.text
+  const files = listed.map(({ name, mime, size, mark }) => {
+    const start = mark && typeof text === "string" ? text.indexOf(mark) : -1
+    return {
+      name,
+      mime: shownType(mime),
+      ...(typeof size === "number" ? { size } : {}),
+      withheld: true,
+      ...(start < 0 ? {} : { mention: { start, end: start + mark!.length, text: mark } }),
+    }
+  })
+  return { ...given, text, files: [...(filesOf(message) ?? []), ...files] }
+}
+
+/** Строка сообщения, которой модель узнаёт о файле на диске, — та же, что пишет окно. */
+export const pathLine = ({ path, mark }: Pick<PathFile, "path" | "mark">): string =>
+  `${mark ? `${mark} ` : ""}Attached file: \`${path}\``
+
 /** Ответ движка на принятое сообщение: он повторяет его целиком, а телефон только что сам прислал эти файлы. */
 export const admitted = (reply: unknown): unknown => {
   const { data } = (reply ?? {}) as { data?: { payload?: unknown } }
-  return data?.payload ? { ...(reply as object), data: { ...data, payload: withoutBytes(data.payload) } } : reply
+  return data?.payload ? { ...(reply as object), data: { ...data, payload: withPathFiles(withoutBytes(data.payload)) } } : reply
 }
 
 /**
@@ -68,9 +114,14 @@ export async function withSmallPictures(key: string, message: unknown, limits: M
   return { ...(message as object), files: small }
 }
 
-/** Файл сообщения по его месту — байтами. */
-export function fileAt(message: unknown, index: unknown): { path: string; mime: string; bytes: Buffer } {
-  const file = filesOf(message)?.[Number(index)]
+export type MessageFile = { path: string; mime: string } & ({ bytes: Buffer } | { whole: string })
+
+/** Файл сообщения по его месту — байтами, а отданный путём — местом на диске. */
+export function fileAt(message: unknown, index: unknown): MessageFile {
+  const inside = filesOf(message) ?? []
+  const byPath = pathFilesOf(message)[Number(index) - inside.length]
+  if (byPath) return { path: byPath.name, mime: shownType(byPath.mime), whole: byPath.path }
+  const file = inside[Number(index)]
   if (typeof file?.data !== "string") throw phoneRefusal("No such file")
   return {
     path: typeof file.name === "string" ? file.name : "",

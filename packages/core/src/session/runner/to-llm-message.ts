@@ -94,7 +94,8 @@ const attachmentBody = (file: FileAttachment): ContentPart[] => {
   return [...(location === undefined ? [] : [Message.text(`Attached file: ${location}`)]), media(file)]
 }
 
-const userAttachmentContent = (files: readonly FileAttachment[]) => {
+/** The attachments of one message as the model's content; a saved file's path is put in by the request. */
+export const userAttachmentContent = (files: readonly FileAttachment[]) => {
   const eligible = files.filter(
     (file) => imageMimes.has(file.mime) && file.source.type === "inline" && file.mention?.text,
   )

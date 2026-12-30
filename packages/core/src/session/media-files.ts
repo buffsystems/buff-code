@@ -80,16 +80,23 @@ const capBytes = (name: string, max: number) => {
   return stem.join("") + ext
 }
 
-const fileName = (media: Media, hash: string) => {
-  const ext = EXTENSIONS[media.mime.toLowerCase()] ?? media.mime.split("/")[1]?.replace(/[^\w]+/g, "") ?? "bin"
+/** Имя для диска из имени, данного человеком; пустая строка — от него ничего не осталось. */
+const cleanName = (name: string): string => {
   // Буквы любого языка остаются (#971): «Подготовка к встрече.pptx» не становится «_.pptx»; имя из
   // macOS (NFD) сначала собирается (R14-06), иначе «й» распадалось бы на «и_».
   const base = path
-    .basename(media.name ?? "")
+    .basename(name)
     .normalize("NFC")
     .replace(/[^\p{L}\p{M}\p{N}_.\-]+/gu, "_")
     .replace(/^\.+/, "")
-  return `${hash.slice(0, 12)}-${capBytes(base || `file.${ext}`, NAME_BYTES)}`
+  return capBytes(base, NAME_BYTES)
+}
+
+export const safeName = (name: string): string => cleanName(name) || "file"
+
+const fileName = (media: Media, hash: string) => {
+  const ext = EXTENSIONS[media.mime.toLowerCase()] ?? media.mime.split("/")[1]?.replace(/[^\w]+/g, "") ?? "bin"
+  return `${hash.slice(0, 12)}-${cleanName(media.name ?? "") || `file.${ext}`}`
 }
 
 /** Имя файла в тексте для модели (R14-06): собранное (NFC), в кавычках, с экранированными кавычками и

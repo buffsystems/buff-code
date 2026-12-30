@@ -23,6 +23,7 @@ import type {
 } from "@opencode/plugin/effect/session"
 import type { Agent } from "@opencode/schema/agent"
 import type { Model } from "@opencode/schema/model"
+import type { FileAttachment } from "@opencode/schema/prompt"
 import type { Content } from "@opencode/schema/tool"
 import { Cause, Context, Effect, Layer, Result, Stream } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
@@ -41,7 +42,7 @@ import { SessionProviderContext } from "./provider-context.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
-import { toLLMMessages } from "./runner/to-llm-message.js"
+import { toLLMMessages, userAttachmentContent } from "./runner/to-llm-message.js"
 import type { SessionMessage } from "./message.js"
 import { SessionMediaFiles } from "./media-files.js"
 import { BuffAttachment } from "@opencode/schema/buff-attachment"
@@ -58,6 +59,11 @@ export interface Prepared<Event = SessionRequest> {
   readonly event: Event
   readonly request: LLMRequest
   readonly options: StreamOptions
+  /**
+   * Buff (#1308): the attachments of one message as this request shows them — content the model reads, or
+   * text with the path the file is saved at. Claude Code gets its messages apart from `request`.
+   */
+  readonly attachments: (files: ReadonlyArray<FileAttachment>) => ReadonlyArray<ContentPart>
   readonly retry: (event: PluginHooks.Domains["session"]["retry"]) => Effect.Effect<void>
   /** Runs a tool call against the tools this request advertised. */
   readonly executeTool: (
@@ -367,7 +373,7 @@ export const layer = Layer.effect(
         Effect.orElseSucceed(() => new Map<string, string>()),
       )
       const pictures = yield* image.requestBudget
-      const textInlineMaxBytes = yield* textAttachments.inlineMaxBytes
+      const shown: ReplaceOptions = { omitted, saved, textInlineMaxBytes: yield* textAttachments.inlineMaxBytes }
       const base = LLM.request({
         model: model.model,
         http: {
@@ -387,10 +393,7 @@ export const layer = Layer.effect(
         // its task. Nothing a plugin adds for an ordinary chat (the environment, skills, connections,
         // the model's name) goes with it, so the request starts with the same bytes every time.
         system: BuffMemoryPassRoles.isRole(String(input.agent)) ? shaped.system.slice(0, 1) : shaped.system,
-        messages: boundImages(
-          unsupportedParts(messages, model.capabilities, { omitted, saved, textInlineMaxBytes }),
-          pictures,
-        ),
+        messages: boundImages(unsupportedParts(messages, model.capabilities, shown), pictures),
         tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
         toolChoice: input.toolChoice,
         generation: Object.keys(generation).length === 0 ? undefined : generation,
@@ -492,6 +495,12 @@ export const layer = Layer.effect(
         event: shaped,
         request,
         options: { ...(http ? { http } : {}), ...(webSocket ? { webSocket } : {}) },
+        attachments: (files: ReadonlyArray<FileAttachment>) =>
+          unsupportedParts(
+            [Message.make({ role: "user", content: userAttachmentContent(files) })],
+            model.capabilities,
+            shown,
+          ).flatMap((message) => message.content),
         retry: (event: Parameters<Prepared["retry"]>[0]) =>
           hooks.trigger("session", "retry", event).pipe(Effect.asVoid),
         // Permission.assert and the question tool throw declines as defects so tools cannot

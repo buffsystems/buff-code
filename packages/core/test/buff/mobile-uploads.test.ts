@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
-import { Uploads } from "../../src/buff/mobile/uploads"
+import { mkdtemp, readdir } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { putPart, Uploads } from "../../src/buff/mobile/uploads"
 
 const part = (up: Uploads, id: string, seq: number, of: number) =>
   (up.of(id, { name: "a.step", mime: "m", parts: [], of }).parts[seq] = `p${seq}`)
@@ -29,4 +32,13 @@ test("части разной нарезки не смешиваются; год
   part(up, "a", 0, 1)
   up.drop("a")
   expect(up.take("a")).toBeUndefined()
+})
+
+test("части большого файла лежат на диске; не дождался сообщения — убираются (#1303)", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "uploads-"))
+  const up = new Uploads(60)
+  await putPart(root, up.of("a", { name: "a", mime: "m", parts: [], of: 2 }), 0, new Uint8Array(4))
+  expect(await readdir(root)).toHaveLength(1)
+  await nap(150)
+  expect(await readdir(root)).toHaveLength(0)
 })

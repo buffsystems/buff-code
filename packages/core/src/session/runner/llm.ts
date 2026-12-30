@@ -347,6 +347,7 @@ const layer = Layer.effect(
                 context: loaded,
                 agent: loaded.agent.id,
                 messageID: assistantMessageID,
+                attachments: prepared.attachments,
                 metadataKey: loaded.model.model.route.providerMetadataKey ?? loaded.model.model.provider,
               })
             : undefined,

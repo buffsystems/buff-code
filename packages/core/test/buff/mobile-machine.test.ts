@@ -119,14 +119,15 @@ describe("machine.info", () => {
     expect(machineOf({}, HOME)).toEqual({
       home: HOME,
       cloud: false,
-      limits: { uploadMaxBytes: 20 * 1024 * 1024, memoryMaxChars: 8000, mcpServersMax: 10, importMaxBytes: 2 * 1024 * 1024 * 1024 },
+      // A person's own computer takes a file of any size (#1303).
+      limits: { uploadMaxBytes: 0, memoryMaxChars: 8000, mcpServersMax: 10, importMaxBytes: 2 * 1024 * 1024 * 1024 },
     })
     const cloud = machineOf({ BUFF_CLOUD: "1", BUFF_CLOUD_LIMITS: '{"uploadMaxBytes":5,"mcpServersMax":0}' }, HOME)
     expect(cloud.cloud).toBe(true)
     expect(cloud.limits).toEqual({ uploadMaxBytes: 5, memoryMaxChars: 8000, mcpServersMax: 0, importMaxBytes: 2 * 1024 * 1024 * 1024 })
     // A broken or hostile value never takes the machine down: the defaults stand.
-    expect(machineOf({ BUFF_CLOUD_LIMITS: "{oops" }, HOME).limits.uploadMaxBytes).toBe(20 * 1024 * 1024)
-    expect(machineOf({ BUFF_CLOUD_LIMITS: '{"uploadMaxBytes":-1,"memoryMaxChars":"9"}' }, HOME).limits).toEqual({
+    expect(machineOf({ BUFF_CLOUD: "1", BUFF_CLOUD_LIMITS: "{oops" }, HOME).limits.uploadMaxBytes).toBe(20 * 1024 * 1024)
+    expect(machineOf({ BUFF_CLOUD: "1", BUFF_CLOUD_LIMITS: '{"uploadMaxBytes":-1,"memoryMaxChars":"9"}' }, HOME).limits).toEqual({
       uploadMaxBytes: 20 * 1024 * 1024,
       memoryMaxChars: 8000,
       mcpServersMax: 10,

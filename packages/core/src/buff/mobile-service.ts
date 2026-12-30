@@ -371,6 +371,8 @@ const make = Effect.gen(function* () {
             door: filesDoorOf(process.env),
             // #1212: a paired computer passes parts of files through the gateway by its relay token.
             ...(parcels ? { parcels } : {}),
+            // #1303: файл больше вложения сообщения остаётся на своём компьютере, модель получает путь.
+            ...(machine.cloud ? {} : { uploads: path.join(Global.Path.data, "uploads") }),
             mutes,
             history,
             writing: (messages) => live.apply(messages),

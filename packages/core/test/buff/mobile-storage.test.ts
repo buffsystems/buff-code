@@ -180,6 +180,16 @@ describe("storage", () => {
       ).toEqual({ ok: true })
   })
 
+  // #1303: a person's own computer has no limit (0): a phone's file of any size goes into the chat.
+  test("with no limit a file of any size is taken", async () => {
+    const r = await rig({ uploadMaxBytes: 0 })
+    const part = Buffer.alloc(768 * 1024).toString("base64")
+    for (const seq of [0, 1, 39])
+      expect(
+        await r.run("attachment_upload", { id: "huge", seq, of: 40, name: "a.mov", mime: "video/quicktime", data: part }),
+      ).toEqual({ ok: true })
+  })
+
   test("a paired computer refuses the storage: there a client stays inside known projects", async () => {
     const r = await rig({ cloud: false })
     for (const op of ["storage.list", "storage.read", "storage.thumb", "storage.write", "storage.mkdir", "storage.remove", "storage.rename", "artifacts.list"])

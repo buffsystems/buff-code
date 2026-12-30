@@ -2,6 +2,7 @@
 // (тот же сервер, что у окна и консоли; второй реализации логики нет). Телефон — владелец машины,
 // но только в известных проектах: новая сессия — проект и модель лишь из списков службы,
 // произвольный путь не открывается.
+import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -34,7 +35,7 @@ import { chatOps } from "./api-chats.js"
 import { projectOps } from "./api-projects.js"
 import { CLIP } from "./clip.js"
 import type { History, PageQuery } from "./history.js"
-import { admitted, fileAt, withoutBytes, withSmallPictures } from "./message-files.js"
+import { admitted, fileAt, pathLine, withoutBytes, withPathFiles, withSmallPictures } from "./message-files.js"
 import { handOver, insideFolder, insideHome, readPart, screenCopy, screenOfFile, storageOps, thumbnail } from "./api-storage.js"
 import { cutBytes, cutFile, filePart, READ_PART } from "./file-parts.js"
 import { FILE_ID, filesDoorOf, tokenOf, type FilesDoor } from "./files-door.js"
@@ -45,7 +46,8 @@ import { importOps } from "./api-imports.js"
 import { harnessOps } from "./api-harness.js"
 import { mcpOps } from "./api-mcp.js"
 import { pluginOps } from "./api-plugins.js"
-import { Uploads } from "./uploads.js"
+import { assemble, base64Of, INLINE_MAX, putPart, sizeOf, Uploads, type Upload } from "./uploads.js"
+import { SessionMediaFiles } from "../../session/media-files.js"
 
 export { sessionOrigin } from "./api-kit.js"
 
@@ -269,7 +271,7 @@ const clip = (value: unknown): unknown => {
 const isTool = (part: unknown): boolean => (part as { type?: unknown } | null)?.type === "tool"
 
 /** Сообщение для ленты: вывод его инструментов — началом и с пометкой, файлы — без байтов, остальное как есть. */
-const clipMessage = (message: unknown): unknown => clipContent(withoutBytes(message))
+const clipMessage = (message: unknown): unknown => clipContent(withPathFiles(withoutBytes(message)))
 
 const clipContent = (message: unknown): unknown => {
   const content = (message as { content?: unknown } | null)?.content
@@ -358,6 +360,8 @@ export function mobileApi(
     door?: FilesDoor
     /** Посылки через файловый шлюз (#1212): части файлов сопряжённого компьютера мимо канала. */
     parcels?: Parcels
+    /** Папка файлов с телефона, которые больше вложения сообщения (#1303); без неё такой файл — отказ. */
+    uploads?: string
     /** Уведомления, выключенные на телефонах (#1243); без этого команд `notices.*` нет. */
     mutes?: Mutes
     /** Сообщения с тем, что модель пишет прямо сейчас (#969): хранилище держит часть целиком, по окончании. */
@@ -763,21 +767,42 @@ export function mobileApi(
     const start = text.indexOf(mark)
     return start < 0 ? {} : { mention: { start, end: start + mark.length, text: mark } }
   }
+  /** Файл больше вложения сообщения (#1303) — на диск компьютера: модель получит путь к нему. */
+  const onDisk = async (u: Upload, size: number, mark: unknown) => {
+    const target = path.join(extra!.uploads!, randomUUID(), SessionMediaFiles.safeName(u.name))
+    await assemble(u, target)
+    return { name: u.name, mime: u.mime, path: target, size, ...(typeof mark === "string" && mark ? { mark } : {}) }
+  }
+  /** Сообщение с его файлами: содержимым и, что больше вложения, путями — словами для модели и в метаданных. */
+  const messageBody = async (args: Record<string, unknown>, text: string) => {
+    const { files, attachments } = await filesOf(args, text)
+    return {
+      text: [...(text || !attachments.length ? [text] : []), ...attachments.map(pathLine)].join("\n"),
+      files,
+      metadata: attachments.length ? { displayText: text, attachments } : {},
+    }
+  }
   const filesOf = async (args: Record<string, unknown>, text: string) => {
     const refs = Array.isArray(args.attachments)
       ? (args.attachments as { upload_id?: unknown; file_id?: unknown; name?: unknown; mime?: unknown; mark?: unknown }[])
       : []
     const files: { uri: string; name: string; mention?: { start: number; end: number; text: string } }[] = []
+    const attachments: Awaited<ReturnType<typeof onDisk>>[] = []
     for (const r of refs) {
       if (r.file_id !== undefined) {
         files.push({ ...(await fromGateway(args, r)), ...mentionOf(text, r.mark) })
         continue
       }
       const u = uploaded(r.upload_id)
+      const size = await sizeOf(u)
+      if (extra?.uploads && size > INLINE_MAX) {
+        attachments.push(await onDisk(u, size, r.mark))
+        continue
+      }
       // The prompt endpoint takes a file as a URI (PromptInput.FileAttachment, #676): inline — a data URL.
-      files.push({ uri: `data:${u.mime};base64,${u.parts.join("")}`, name: u.name, ...mentionOf(text, r.mark) })
+      files.push({ uri: `data:${u.mime};base64,${base64Of(u)}`, name: u.name, ...mentionOf(text, r.mark) })
     }
-    return files
+    return { files, attachments }
   }
 
   const directoryOf = async (session: string) =>
@@ -904,15 +929,15 @@ export function mobileApi(
         },
       }),
     )
-    const text = typeof args.prompt === "string" ? args.prompt.trim() : ""
-    const files = await filesOf(args, text)
+    const typed = typeof args.prompt === "string" ? args.prompt.trim() : ""
+    const { text, files, metadata } = await messageBody(args, typed)
     if (text || files.length)
       await call("POST", `/api/session/${created.id}/prompt`, {
         body: {
           // Имя сообщения — от имени чата: сервер не примет его второй раз.
           ...(id ? { id: firstMessage(id) } : {}),
           text,
-          metadata: { source: "phone", ...clientOf(args) },
+          metadata: { source: "phone", ...clientOf(args), ...metadata },
           ...(files.length ? { files } : {}),
         },
       })
@@ -935,8 +960,8 @@ export function mobileApi(
 
   // Сообщение в чат; `extra` — метки, которые клиент поставить не может: команда бэкенда (#1092).
   const promptChat = async (args: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
-    const text = typeof args.text === "string" ? args.text.trim() : ""
-    const files = await filesOf(args, text)
+    const typed = typeof args.text === "string" ? args.text.trim() : ""
+    const { text, files, metadata: named } = await messageBody(args, typed)
     if (!text && !files.length) throw phoneRefusal("A text or a file is required")
     // #757: «разобрать кодом» и «без файлов» больше не шлют модели этот формат.
     const omitted = [
@@ -953,7 +978,7 @@ export function mobileApi(
     const reply = await call("POST", `/api/session/${str(args, "session")}/prompt`, {
       body: {
         text,
-        metadata: { source: "phone", ...clientOf(args), ...metadata, ...extra },
+        metadata: { source: "phone", ...clientOf(args), ...named, ...metadata, ...extra },
         ...(files.length ? { files } : {}),
         delivery: await deliveryOf(args, () =>
           call("GET", "/api/session/active").then(
@@ -1169,12 +1194,18 @@ export function mobileApi(
         of,
       })
       // Часть пришла посылкой (#1212) или прямо в команде.
-      u.parts[seq] = sent ? Buffer.from(sent).toString("base64") : typeof args.data === "string" ? args.data : ""
-      // Предел — машины (#969): на облачной его задаёт оператор. Части идут в base64: три байта в четырёх знаках.
-      const max = machine.limits.uploadMaxBytes
+      const data = sent ? Buffer.from(sent).toString("base64") : typeof args.data === "string" ? args.data : ""
+      // Предел — машины (#969): на облачной его задаёт оператор, на своём компьютере его нет. Части
+      // идут в base64: три байта в четырёх знаках.
+      const max = machine.limits.uploadMaxBytes || Infinity
       // Все части, кроме последней, одной длины (#971): по первой видно, что файл не влезет, — отказ сразу.
-      const least = seq < of - 1 ? (u.parts[seq]!.length * (of - 1) * 3) / 4 : 0
-      if (least > max + 2 || (u.parts.reduce((n, x) => n + (x?.length ?? 0), 0) * 3) / 4 > max + 2) {
+      const least = seq < of - 1 ? (data.length * (of - 1) * 3) / 4 : 0
+      if (extra?.uploads && least > INLINE_MAX && least <= max) {
+        await putPart(extra.uploads, u, seq, Buffer.from(data, "base64"))
+        return {}
+      }
+      u.parts[seq] = data
+      if (least > max + 2 || (base64Of(u).length * 3) / 4 > max + 2) {
         uploads.drop(id)
         throw phoneRefusal("The file is larger than {n} MB", { n: Math.floor(max / 1024 / 1024) })
       }
@@ -1333,12 +1364,18 @@ export function mobileApi(
       const session = str(args, "session")
       const message = await messageOf(args)
       const shown =
-        args.small === true ? await withSmallPictures(`${session}\0${str(args, "message")}`, message, machine.limits) : message
+        withPathFiles(args.small === true ? await withSmallPictures(`${session}\0${str(args, "message")}`, message, machine.limits) : message)
       return { message: (await explainer(session, [message]))(message, shown) }
     },
     // Файл, приложенный к сообщению (#1212), — по частям, как файл папки.
     "message.file": async (args) => {
-      const { bytes, ...file } = await fileOf(args)
+      const found = await fileOf(args)
+      if ("whole" in found) {
+        const { whole, ...file } = found
+        const copy = await screenOfFile(whole, file, args, machine.limits)
+        return copy ?? filePart((length) => cutFile(whole, { ...file, from: args.from }, length), args, { parcels, isText: BuffMobileText.isText })
+      }
+      const { bytes, ...file } = found
       const key = [str(args, "session"), str(args, "message"), Number(args.index)].join("\0")
       const copy = await screenCopy(key, { ...file, size: bytes.length }, args, machine.limits, async () => bytes)
       if (copy) return copy
@@ -1424,7 +1461,7 @@ export function mobileApi(
     mutes: extra?.mutes,
     takeUpload: (id) => {
       const u = uploaded(id)
-      return { name: u.name, mime: u.mime, bytes: Buffer.from(u.parts.join(""), "base64") }
+      return { name: u.name, mime: u.mime, bytes: Buffer.from(base64Of(u), "base64") }
     },
   }
   const memory = memoryOps(kit)

@@ -81,12 +81,13 @@ export function sentLimits(env: Record<string, string | undefined>): Record<stri
 export function machineOf(env: Record<string, string | undefined>, home: string): Machine {
   const sent = sentLimits(env)
   const tiers = tiersOf(env.BUFF_CLOUD_TIERS)
+  const cloud = env.BUFF_CLOUD === "1"
   return {
     home,
-    cloud: env.BUFF_CLOUD === "1",
+    cloud,
     ...(tiers ? { tiers } : {}),
     limits: {
-      uploadMaxBytes: whole(sent.uploadMaxBytes, LIMITS.uploadMaxBytes) || LIMITS.uploadMaxBytes,
+      uploadMaxBytes: cloud ? whole(sent.uploadMaxBytes, LIMITS.uploadMaxBytes) || LIMITS.uploadMaxBytes : 0,
       memoryMaxChars: whole(sent.memoryMaxChars, LIMITS.memoryMaxChars) || LIMITS.memoryMaxChars,
       mcpServersMax: whole(sent.mcpServersMax, LIMITS.mcpServersMax),
       importMaxBytes: whole(sent.importMaxBytes, LIMITS.importMaxBytes) || LIMITS.importMaxBytes,

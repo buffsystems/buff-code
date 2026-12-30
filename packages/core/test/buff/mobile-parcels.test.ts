@@ -1,7 +1,7 @@
 // #1212: files of a paired computer. The project's folder is a real temporary one; the gateway is a
 // map the machine gives parcels to and takes them from.
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, realpath, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { PARCEL_BYTES, type DeviceRecord, type Parcels } from "@buff/mobile-protocol"
@@ -14,7 +14,7 @@ import { parcelIo } from "../../src/buff/mobile/parcel-io"
 const record: DeviceRecord = { peer: "m", device: "phone", dh: "x", display: "Phone", pairId: "P1", created: 1, login: "owner", org: null }
 const RELAY_PART = 93 * 1024
 
-async function rig(options: { gives?: boolean; arrives?: Promise<boolean>; parcels?: boolean; message?: unknown; history?: unknown[]; historyOf?: History } = {}) {
+async function rig(options: { gives?: boolean; arrives?: Promise<boolean>; parcels?: boolean; message?: unknown; history?: unknown[]; historyOf?: History; limit?: number; uploads?: boolean } = {}) {
   const folder = await realpath(await mkdtemp(path.join(os.tmpdir(), "mobile-parcels-")))
   const kept = new Map<string, Uint8Array>()
   const parcels: Parcels = {
@@ -36,7 +36,7 @@ async function rig(options: { gives?: boolean; arrives?: Promise<boolean>; parce
     },
     take: async (ref) => kept.get((ref as { id: string }).id) ?? null,
   }
-  const prompts: { files?: { uri: string }[] }[] = []
+  const prompts: { text?: string; metadata?: Record<string, any>; files?: { uri: string }[] }[] = []
   const call: Call = async (method, route, o) => {
     if (route === "/api/session/s1") return { data: { id: "s1", location: { directory: folder } } }
     if (route === "/api/session/s1/message") return { data: options.history ?? [] }
@@ -48,10 +48,12 @@ async function rig(options: { gives?: boolean; arrives?: Promise<boolean>; parce
     }
     return { data: {} }
   }
-  const limits = { uploadMaxBytes: 4 * 1024 * 1024, memoryMaxChars: 1, mcpServersMax: 1, importMaxBytes: 1 }
+  const uploads = path.join(folder, "uploads")
+  const limits = { uploadMaxBytes: options.limit ?? 4 * 1024 * 1024, memoryMaxChars: 1, mcpServersMax: 1, importMaxBytes: 1 }
   const api = mobileApi(call, undefined, {
     machine: { home: "/home/x", cloud: false, limits },
     ...(options.parcels === false ? {} : { parcels }),
+    ...(options.uploads ? { uploads } : {}),
     ...(options.historyOf ? { history: options.historyOf } : {}),
   })
   const run = (op: string, args: Record<string, unknown> = {}) =>
@@ -167,6 +169,73 @@ describe("an attachment's chunks", () => {
     const chunk = { id: "u", seq: 0, of: 1, name: "a", mime: "m", parcel: { id: "gone", key: "k" } }
     await expect(r.run("attachment_upload", chunk)).rejects.toThrow(/could not be transferred/)
     expect((await (await rig({ parcels: false })).run("machine.info")).parcels).toBeUndefined()
+  })
+})
+
+// #1303: a person's own computer has no limit; what is larger than a message's attachment goes to its disk.
+describe("a file larger than an attachment", () => {
+  const MB = 1024 * 1024
+  const file = Buffer.alloc(24 * MB + 5, "buff!")
+  const send = async (r: Awaited<ReturnType<typeof rig>>, order: (seqs: number[]) => number[] = (x) => x) => {
+    const of = Math.ceil(file.length / PARCEL_BYTES)
+    for (const seq of order(Array.from({ length: of }, (_, i) => i))) {
+      const part = file.subarray(seq * PARCEL_BYTES, (seq + 1) * PARCEL_BYTES)
+      r.kept.set(`x${seq}`, part)
+      await r.run("attachment_upload", { id: "big", seq, of, name: "../мой  фильм.mov", mime: "video/quicktime", parcel: { id: `x${seq}`, key: "k" } })
+    }
+  }
+
+  test("lies on the disk whole, and the model gets its path", async () => {
+    const r = await rig({ limit: 0, uploads: true })
+    await send(r, (seqs) => seqs.toReversed())
+    await r.run("session.prompt", { text: "look at [File 1]", attachments: [{ upload_id: "big", mark: "[File 1]" }] })
+    const [sent] = r.prompts
+    const [named] = sent!.metadata!.attachments
+    expect(named).toMatchObject({ name: "../мой  фильм.mov", mime: "video/quicktime", size: file.length, mark: "[File 1]" })
+    expect(path.basename(named.path)).toBe("мой_фильм.mov")
+    expect(named.path.startsWith(path.join(r.folder, "uploads") + path.sep)).toBe(true)
+    expect(sent!.text).toBe(`look at [File 1]\n[File 1] Attached file: \`${named.path}\``)
+    expect(sent!.metadata!.displayText).toBe("look at [File 1]")
+    expect(sent!.files).toBeUndefined()
+    expect((await readFile(named.path)).equals(file)).toBe(true)
+    // Its parts are gone: only the file is left.
+    await Bun.sleep(50)
+    expect(await readdir(path.join(r.folder, "uploads"))).toHaveLength(1)
+  })
+
+  test("in the chat it is a file among the others, read by parts from its place", async () => {
+    const at = path.join(await mkdtemp(path.join(os.tmpdir(), "mobile-big-")), "a.mov")
+    await writeFile(at, file)
+    const message = {
+      id: "m1",
+      type: "user",
+      text: `look\nAttached file: \`${at}\``,
+      files: [{ mime: "application/pdf", name: "a.pdf", data: Buffer.from("PDFDATA").toString("base64") }],
+      metadata: { displayText: "look", attachments: [{ name: "a.mov", mime: "video/quicktime", path: at, size: file.length }] },
+    }
+    const r = await rig({ message, history: [message] })
+    const shown = [
+      { mime: "application/pdf", name: "a.pdf", size: 7, withheld: true },
+      { mime: "video/quicktime", name: "a.mov", size: file.length, withheld: true },
+    ]
+    expect((await r.run("session.messages")).data[0]).toMatchObject({ text: "look", files: shown })
+    expect((await r.run("session.message", { message: "m1", small: true })).message).toMatchObject({ text: "look", files: shown })
+    const last = await r.run("message.file", { message: "m1", index: 1, raw: true, from: file.length - 5 })
+    expect(last).toMatchObject({ path: "a.mov", size: file.length })
+    expect(Buffer.from(last.base64, "base64")).toEqual(file.subarray(-5))
+    const pdf = await r.run("message.file", { message: "m1", index: 0, raw: true })
+    expect(Buffer.from(pdf.base64, "base64").toString()).toBe("PDFDATA")
+  })
+
+  test("a file alone, without words, is a message too; one the size of an attachment goes inside as before", async () => {
+    const r = await rig({ limit: 0, uploads: true })
+    await send(r)
+    await r.run("session.prompt", { text: "", attachments: [{ upload_id: "big" }] })
+    expect(r.prompts[0]!.text).toMatch(/^Attached file: `.+\.mov`$/)
+    await r.run("attachment_upload", { id: "s", seq: 0, of: 1, name: "a.txt", mime: "text/plain", data: "YQ==" })
+    await r.run("session.prompt", { text: "x", attachments: [{ upload_id: "s" }] })
+    expect(r.prompts[1]).toMatchObject({ text: "x", files: [{ uri: "data:text/plain;base64,YQ==" }] })
+    expect(r.prompts[1]!.metadata!.attachments).toBeUndefined()
   })
 })
 

@@ -125,6 +125,14 @@ test("Claude Code не получает апстримных OPENCODE_* (#1176)"
   ).toEqual({ PATH: "/bin", BUFF_LOG_LEVEL: "info" })
 })
 
+/** Как запрос модели показывает вложения: картинку и PDF содержимым, прочее — текстом с путём. */
+const attachments: ClaudeHistory.Attachments = (files) =>
+  files.map((file) =>
+    file.mime.startsWith("image/") || file.mime === "application/pdf"
+      ? { type: "media" as const, mediaType: file.mime, data: file.data, filename: file.name }
+      : { type: "text" as const, text: `saved at /tmp/a/${file.name}` },
+  )
+
 describe("что из истории чата нужно движку", () => {
   const assistant = (providerState?: Record<string, unknown>) =>
     ({ type: "assistant", content: [], providerState }) as never
@@ -149,13 +157,16 @@ describe("что из истории чата нужно движку", () => {
         error: { type: "aborted", message: "Step interrupted" },
       }) as never
     test("после якоря — запрос и написанная часть ответа, одним блоком для нового запуска", () => {
-      const missed = ClaudeHistory.missed([
-        user("first"),
-        assistant({ session: "s", uuid: "u1", owner: "c" }),
-        user("write about bridges"),
-        stopped("1. Logs and stones"),
-        user("and now?"),
-      ])
+      const missed = ClaudeHistory.missed(
+        [
+          user("first"),
+          assistant({ session: "s", uuid: "u1", owner: "c" }),
+          user("write about bridges"),
+          stopped("1. Logs and stones"),
+          user("and now?"),
+        ],
+        attachments,
+      )
       expect(missed?.type).toBe("text")
       const text = missed?.type === "text" ? missed.text : ""
       expect(text).toContain("write about bridges")
@@ -166,17 +177,20 @@ describe("что из истории чата нужно движку", () => {
       expect(text).not.toContain("and now?")
     })
     test("чат без законченных шагов — с самого начала; несколько ходов — по порядку", () => {
-      const missed = ClaudeHistory.missed([user("one"), stopped("a"), user("two"), stopped("b"), user("three")])
+      const missed = ClaudeHistory.missed(
+        [user("one"), stopped("a"), user("two"), stopped("b"), user("three")],
+        attachments,
+      )
       const text = missed?.type === "text" ? missed.text : ""
       expect(text.indexOf("one")).toBeLessThan(text.indexOf("two"))
       expect(text.indexOf("a")).toBeGreaterThan(-1)
       expect(text).not.toContain("three")
     })
     test("незаконченных ходов нет — сказать нечего", () => {
-      expect(ClaudeHistory.missed([user("x"), assistant({ session: "s", uuid: "u1", owner: "c" }), user("y")])).toBe(
-        undefined,
-      )
-      expect(ClaudeHistory.missed([user("x")])).toBeUndefined()
+      expect(
+        ClaudeHistory.missed([user("x"), assistant({ session: "s", uuid: "u1", owner: "c" }), user("y")], attachments),
+      ).toBe(undefined)
+      expect(ClaudeHistory.missed([user("x")], attachments)).toBeUndefined()
     })
     test("блок встаёт перед первым новым сообщением и только при новом запуске", () => {
       const note = { type: "text" as const, text: "NOTE" }
@@ -186,18 +200,40 @@ describe("что из истории чата нужно движку", () => {
       expect(ClaudeEngine.withMissed([], note)).toEqual([])
     })
   })
-  test("новое — сообщения после последнего ответа; картинка картинкой, текстовый файл текстом", () => {
-    const fresh = ClaudeHistory.fresh([
-      user("old"),
-      assistant({ session: "s" }),
-      user("look", [
-        { data: "AAAA", mime: "image/png", name: "a.png" },
-        { data: Buffer.from("hi").toString("base64"), mime: "text/plain", name: "n.txt" },
-      ]),
+  test("новое — сообщения после последнего ответа; картинка и PDF содержимым", () => {
+    const fresh = ClaudeHistory.fresh(
+      [
+        user("old"),
+        assistant({ session: "s" }),
+        user("look", [
+          { data: "AAAA", mime: "image/png", name: "a.png" },
+          { data: "BBBB", mime: "application/pdf", name: "b.pdf" },
+        ]),
+      ],
+      attachments,
+    )
+    expect(fresh).toEqual([
+      [
+        { type: "text", text: "look" },
+        { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+        { type: "document", source: { type: "base64", media_type: "application/pdf", data: "BBBB" }, title: "b.pdf" },
+      ],
     ])
-    expect(fresh).toHaveLength(1)
-    expect(fresh[0]!.map((block) => block.type)).toEqual(["text", "image", "text"])
-    expect(fresh[0]![2]).toEqual({ type: "text", text: '<file name="n.txt">\nhi\n</file>' })
+  })
+  // #1308: видео с телефона лежало на диске, а Claude Code знал только его имя и искал файл сам.
+  test("файл, который содержимым не уходит, назван с путём — и в новом сообщении, и в незаконченном ходе", () => {
+    const clip = { data: "AAAA", mime: "application/octet-stream", name: "clip.mp4" }
+    expect(ClaudeHistory.fresh([user("", [clip])], attachments)).toEqual([
+      [{ type: "text", text: "saved at /tmp/a/clip.mp4" }],
+    ])
+    const stopped = { type: "assistant", content: [{ type: "text", text: "wait" }] } as never
+    expect(ClaudeHistory.missed([user("see", [clip]), stopped, user("go on")], attachments)).toMatchObject({
+      text: expect.stringContaining("User: see\nsaved at /tmp/a/clip.mp4"),
+    })
+  })
+  test("не виденное — и сообщение из одних файлов; пустое сообщение — нет", () => {
+    expect(ClaudeHistory.unseen([user("", [{ data: "A", mime: "image/png" }])])).toHaveLength(1)
+    expect(ClaudeHistory.unseen([user("")])).toHaveLength(0)
   })
 })
 
@@ -389,9 +425,9 @@ describe("субагенты и фоновые команды Claude Code", () =
       summary: "",
     })
     expect(shell.metadata).toMatchObject({ source: "shell", shellID: "cct_t1", state: "cancelled" })
-    expect(ClaudeHistory.fresh([{ type: "synthetic", text: shell.text, metadata: shell.metadata } as never])).toEqual(
-      [],
-    )
+    expect(
+      ClaudeHistory.fresh([{ type: "synthetic", text: shell.text, metadata: shell.metadata } as never], attachments),
+    ).toEqual([])
   })
   test("«Стоп» в фоновой работе останавливает задачу у Claude Code", async () => {
     const stopped: string[] = []
