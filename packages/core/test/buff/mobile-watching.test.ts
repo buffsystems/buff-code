@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { applyDelta, type Delta } from "@buff/mobile-protocol"
-import { watching } from "../../src/buff/mobile/watching"
+import { answering, watching } from "../../src/buff/mobile/watching"
 
 type Patch = { session: string; base: number; rev: number; patch: Delta }
 const said = (text: string) => ({
@@ -121,5 +121,22 @@ describe("watching (#1296)", () => {
     await wait(300)
     const last = out.reduce<unknown>((state, o) => applyDelta(state, (o.record as Patch).patch), said("Раз"))
     expect(last).toEqual(said("Раз, два, три"))
+  })
+})
+
+describe("who really looks at the chat (#1311)", () => {
+  const pace = { waitMs: 120, everyMs: 10 }
+
+  test("a phone heard after the change looks; one gone with the chat open does not", async () => {
+    const heard: Record<string, number | null> = { here: 90, gone: 99, never: null }
+    setTimeout(() => (heard.here = 100), 30)
+    expect(await answering(["here", "gone", "never"], (d) => heard[d]!, 100, pace)).toEqual(["here"])
+  })
+
+  test("nobody is waited for longer than needed", async () => {
+    const at = Date.now()
+    expect(await answering(["here"], () => 100, 100, { waitMs: 5_000, everyMs: 10 })).toEqual(["here"])
+    expect(await answering([], () => null, 100, { waitMs: 5_000, everyMs: 10 })).toEqual([])
+    expect(Date.now() - at).toBeLessThan(1_000)
   })
 })

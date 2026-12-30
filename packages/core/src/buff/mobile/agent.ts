@@ -243,6 +243,11 @@ export class MobileAgent {
     if (this.local) this.host.push(this.local.identity.id, device, payload)
   }
 
+  /** Когда телефон слышали в последний раз, в секундах; null — не слышали. */
+  heard(device: string): number | null {
+    return this.local ? this.host.seen(this.local.identity.id, device) : null
+  }
+
   /** Есть ли с телефоном сессия, и сколько байтов в пути он ещё не подтвердил (null — не скажет). */
   reached(device: string): boolean {
     return this.host.sessionList().some((s) => s.device === device)

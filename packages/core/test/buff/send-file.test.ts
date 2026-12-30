@@ -2,7 +2,7 @@
 // запись о файле, модели — короткое подтверждение без содержимого.
 import { describe, expect, test } from "bun:test"
 import { mkdtempSync, writeFileSync } from "node:fs"
-import { mkdtemp, mkdir, writeFile, symlink } from "node:fs/promises"
+import { mkdtemp, mkdir, writeFile, symlink, truncate } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { Effect, Layer, Schema } from "effect"
@@ -45,15 +45,25 @@ describe("send_file (#708)", () => {
     expect(BuffSendFilePlugin.handOver(dir, "docs/Программа.docx", "  ")).not.toHaveProperty("note")
   })
 
-  test("nothing outside the folder, no folders, nothing missing, nothing too big", async () => {
+  test("nothing outside the folder, no folders, nothing missing", async () => {
     const dir = await folder()
     const outside = await mkdtemp(path.join(os.tmpdir(), "outside-"))
     await writeFile(path.join(outside, "secret.txt"), "x")
     await symlink(path.join(outside, "secret.txt"), path.join(dir, "link.txt"))
     for (const wanted of ["../x", path.join(outside, "secret.txt"), "link.txt", "docs", "nope.pdf"])
       expect(BuffSendFilePlugin.handOver(dir, wanted, "")).toHaveProperty("error")
-    await writeFile(path.join(dir, "big.bin"), Buffer.alloc(20 * 1024 * 1024 + 1))
-    expect(BuffSendFilePlugin.handOver(dir, "big.bin", "")).toHaveProperty("error")
+  })
+
+  // #1311: the limit of the cloud stood on one's own computer too, though #1303 took it away there.
+  test("a large file goes from one's own computer; the cloud keeps its limit", async () => {
+    const dir = await folder()
+    const bytes = 20 * 1024 * 1024 + 1
+    await writeFile(path.join(dir, "big.bin"), "")
+    await truncate(path.join(dir, "big.bin"), bytes)
+    const send = (env: Record<string, string>) =>
+      BuffSendFilePlugin.handOver(dir, "big.bin", "", BuffSendFilePlugin.maxBytes(env))
+    expect(send({})).toMatchObject({ file: "big.bin", bytes })
+    expect(send({ BUFF_CLOUD: "1" })).toHaveProperty("error")
   })
 
   test("the model hears that the file reached the person, not the file", () => {

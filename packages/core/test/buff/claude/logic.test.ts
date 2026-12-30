@@ -7,6 +7,7 @@ import { ClaudeErrors } from "../../../src/buff/claude/errors"
 import { ClaudeHistory } from "../../../src/buff/claude/history"
 import { ClaudeOneshot } from "../../../src/buff/claude/oneshot"
 import { ClaudePermission } from "../../../src/buff/claude/permission"
+import { Permission } from "../../../src/permission"
 import { ClaudeRpcPlugin } from "../../../src/buff/claude/rpc-plugin"
 import { ClaudeStatus } from "../../../src/buff/claude/status"
 import { ClaudeTasks } from "../../../src/buff/claude/tasks"
@@ -91,12 +92,31 @@ describe("разрешения Claude Code правилами Buff Code", () => 
       ClaudePermission.preview("write", { path: "/work/proj/n.txt", content: "x\n" }, "/work/proj", undefined),
     ).toMatchObject({ file: "n.txt", status: "added", additions: 1, deletions: 0 })
   })
-  test("команда — целиком, «всегда» запоминает программу", () => {
-    expect(ClaudePermission.request("shell", { command: "git status -s" }, "/work")).toMatchObject({
+  const shell = (command: string) => Effect.runPromise(ClaudePermission.shell({ command }, "/work"))
+  test("команда: «всегда» запоминает её начало, как у своего инструмента", async () => {
+    expect(await shell("git status -s")).toMatchObject({
       action: "shell",
       resources: ["git status -s"],
-      save: ["git *"],
+      save: ["git status *"],
+      metadata: { command: "git status -s" },
     })
+  })
+  // #1311: «всегда» на cat пропускало без вопроса и `cat a && rm b`.
+  test.each([
+    ["cat a && rm b", ["cat a", "rm b"]],
+    ["cat a; rm b", ["cat a", "rm b"]],
+    ["cat a | xargs rm", ["cat a", "xargs rm"]],
+    ["cat a\nrm b", ["cat a", "rm b"]],
+    ["cat $(rm b)", ["cat $(rm b)", "rm b"]],
+    ["cd sub && rm b", ["rm b"]],
+  ])("составная команда спрашивается по частям: %s", async (command, resources) => {
+    const wanted = await shell(command)
+    expect(wanted.resources).toEqual(resources)
+    const rules = [{ action: "shell", resource: "cat *", effect: "allow" as const }]
+    expect(wanted.resources.some((part) => Permission.evaluate("shell", part, rules).effect === "ask")).toBe(true)
+  })
+  test("команда без частей показана целиком и не запоминается", async () => {
+    expect(await shell("cd /etc")).toMatchObject({ resources: ["cd /etc"], save: [] })
   })
   test("вопрос человеку и ответы на него", () => {
     const input = {

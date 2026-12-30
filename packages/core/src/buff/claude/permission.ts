@@ -7,6 +7,8 @@ export * as ClaudePermission from "./permission.js"
 
 import path from "node:path"
 import type { FileDiff } from "@opencode/schema/file-diff"
+import { Effect } from "effect"
+import { ShellParse } from "../../shell/parse.js"
 import { fileDiff } from "../../tool/plugin/file-diff.js"
 
 const text = (value: unknown) => (typeof value === "string" ? value : "")
@@ -19,14 +21,9 @@ export interface Request {
   readonly metadata?: Record<string, unknown>
 }
 
-/** `name` и `input` — уже в словах инструментов Buff Code. */
+/** `name` и `input` — уже в словах инструментов Buff Code. Команду терминала разбирает `shell`. */
 export function request(name: string, input: Record<string, unknown>, directory: string): Request {
   switch (name) {
-    case "shell": {
-      const command = text(input.command)
-      const head = command.trim().split(/\s+/)[0] ?? ""
-      return { action: "shell", resources: [command], save: [head ? `${head} *` : "*"], metadata: input }
-    }
     case "edit":
     case "write":
     case "NotebookEdit":
@@ -43,6 +40,25 @@ export function request(name: string, input: Record<string, unknown>, directory:
       return { action: name, resources: ["*"], save: ["*"], metadata: input }
   }
 }
+
+/**
+ * Команда терминала — по частям, как у своего инструмента (#1311): правило «всегда» на `cat *` не
+ * должно пропускать `cat a && rm b`, поэтому разрешена команда, только когда разрешена каждая часть.
+ * Claude Code исполняет `Bash` через bash на любой системе. Не разобранную команду не запоминаем.
+ */
+export const shell = Effect.fnUntraced(function* (input: Record<string, unknown>, directory: string) {
+  const command = text(input.command)
+  const parsed = yield* ShellParse.scan(command, "bash", directory).pipe(
+    Effect.orElseSucceed((): ShellParse.Result => ({ commands: [], directories: [] })),
+  )
+  const parts = parsed.commands
+  return {
+    action: "shell",
+    resources: parts.length ? parts.map((part) => part.resource) : [command],
+    save: [...new Set(parts.map((part) => part.save))],
+    metadata: input,
+  } satisfies Request
+})
 
 /**
  * Правка, о которой спрашивает Claude Code, — тем же видом «было → стало», что у правок Buff Code:

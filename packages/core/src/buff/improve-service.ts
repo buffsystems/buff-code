@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib"
 import { Context, Effect, Layer, Stream } from "effect"
 import type { Scope } from "effect"
 import { filesBase, RefusalError } from "@buff/mobile-protocol"
+import { BuffSendFile } from "@opencode/schema/buff-send-file"
 import { BuffAutomation } from "@opencode/schema/buff-automation"
 import type { BuffImprove } from "@opencode/schema/buff-improve"
 import type { BuffSessionMarks } from "@opencode/schema/buff-session-marks"
@@ -130,6 +131,8 @@ function machineChats(call: Call, homeDirectory: string) {
       const found = await stat(file).catch(() => undefined)
       const said = Number((chat.info.time as { updated?: number } | undefined)?.updated ?? 0)
       if (!found?.isFile() || (said && found.mtimeMs > said)) return undefined
+      // Файл уходит в пакет байтами, а агент отдаёт человеку файлы любого размера (#1311).
+      if (found.size > BuffSendFile.MAX_BYTES) return undefined
       return Bun.file(file)
         .bytes()
         .catch(() => undefined)

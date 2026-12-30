@@ -26,8 +26,17 @@ const Output = Schema.Struct({ file: Schema.String })
 
 const inside = (root: string, file: string) => file === root || file.startsWith(root + path.sep)
 
+/** Предел есть только у облака; со своего компьютера уходит файл любого размера (#1303, #1311). */
+export const maxBytes = (env: Record<string, string | undefined>) =>
+  env.BUFF_CLOUD === "1" ? BuffSendFile.MAX_BYTES : Infinity
+
 /** Файл `wanted` папки `directory` для человека, или почему его не отдать. */
-export function handOver(directory: string, wanted: string, note: string): BuffSendFile.Sent | { error: string } {
+export function handOver(
+  directory: string,
+  wanted: string,
+  note: string,
+  max = maxBytes(process.env),
+): BuffSendFile.Sent | { error: string } {
   const root = fs.realpathSync(directory)
   const asked = path.resolve(root, wanted.trim())
   if (!inside(root, asked)) return { error: BuffLocale.t("Only a file inside the working folder can be sent.") }
@@ -37,7 +46,7 @@ export function handOver(directory: string, wanted: string, note: string): BuffS
   if (!inside(root, real)) return { error: BuffLocale.t("Only a file inside the working folder can be sent.") }
   const stat = fs.statSync(real)
   if (!stat.isFile()) return { error: BuffLocale.t("Only a file can be sent, not a folder.") }
-  if (stat.size > BuffSendFile.MAX_BYTES) return { error: BuffLocale.t("The file is larger than 20 MB") }
+  if (stat.size > max) return { error: BuffLocale.t("The file is larger than 20 MB") }
   const name = path.basename(real)
   const line = note.trim()
   // Без пустого ключа (#950): `undefined` — не JSON, и вызов с пустой подписью не завершался.

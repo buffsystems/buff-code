@@ -29,7 +29,7 @@ import { goalNoticeOf, machineNotice, noticeKindOf, noticeTarget, type NoticeKin
 import { fileMutes } from "./mobile/mutes.js"
 import { fileStore } from "./mobile/store.js"
 import { watchNetwork } from "./mobile/network.js"
-import { watching } from "./mobile/watching.js"
+import { answering, watching } from "./mobile/watching.js"
 import { prefsFile, readPrefs } from "./model-prefs.js"
 import { BuffLocale } from "./locale.js"
 import { BuffServerAuth } from "@opencode/schema/buff-server-auth"
@@ -257,7 +257,8 @@ const make = Effect.gen(function* () {
         const message = machineNotice(kind, { id: target, title: text(shown?.title), project: text(shown?.projectID) }, { id: a.id!, name: os.hostname() }, now)
         // #1243: телефону, где чат, его проект или эта машина выключены, не шлётся ничего.
         const silent = await mutes.silent({ chat: target, project: text(shown?.projectID) })
-        return a.notify(message, (device) => silent.has(device) || watches.of(target).includes(device))
+        const looking = await answering(watches.of(target), (device) => a.heard(device), now)
+        return a.notify(message, (device) => silent.has(device) || looking.includes(device))
       })
       .catch((err: unknown) => log.warn("mobile: notice not sent", { session, kind, err: String(err) }))
   }

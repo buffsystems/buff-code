@@ -35,6 +35,27 @@ interface Base {
   state: unknown
 }
 
+/** Сколько ждать отклика телефона на изменение чата и как часто смотреть, пришёл ли он. */
+const ANSWER = { waitMs: 10_000, everyMs: 250 }
+
+/**
+ * Кто из смотрящих чат на самом деле перед экраном (#1311): телефон, у которого чат открыт, тут же
+ * подтверждает изменение. Пропавший со связи с открытым чатом молчит — уведомление ему нужно.
+ * `heard` — когда телефон слышали в последний раз, `since` — когда чат изменился, в секундах.
+ */
+export async function answering(
+  devices: readonly string[],
+  heard: (device: string) => number | null,
+  since: number,
+  pace: { waitMs: number; everyMs: number } = ANSWER,
+): Promise<string[]> {
+  const answered = () => devices.filter((device) => (heard(device) ?? -Infinity) >= since)
+  const until = Date.now() + pace.waitMs
+  while (answered().length < devices.length && Date.now() < until)
+    await new Promise((resolve) => setTimeout(resolve, pace.everyMs))
+  return answered()
+}
+
 export function watching<S extends State>(ports: WatchingPorts<S>) {
   const by = new Map<string, Set<string>>()
   const sent = sentMessages()

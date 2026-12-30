@@ -135,7 +135,10 @@ const layer = Layer.effect(
           // Наш инструмент спросит разрешение сам, когда будет исполняться.
           if (mapped.bridged) return ClaudeProtocol.allow(request.input)
           if (mapped.name === "question") return yield* ask(request)
-          const wanted = ClaudePermission.request(mapped.name, mapped.input, session.location.directory)
+          const wanted =
+            mapped.name === "shell"
+              ? yield* ClaudePermission.shell(mapped.input, session.location.directory)
+              : ClaudePermission.request(mapped.name, mapped.input, session.location.directory)
           const file = typeof mapped.input.path === "string" ? mapped.input.path : ""
           const preview =
             wanted.action === "edit" && file
