@@ -192,6 +192,20 @@ describe("что из истории чата нужно движку", () => {
       ).toBe(undefined)
       expect(ClaudeHistory.missed([user("x")], attachments)).toBeUndefined()
     })
+    test("#1310: пересказ — вся история до последнего ответа, законченные ответы без пометки", () => {
+      const history = [
+        user("first"),
+        Object.assign({}, stopped("done"), { providerState: { session: "s", uuid: "u1", owner: "c" } }),
+        user("second"),
+        stopped("half"),
+        user("new"),
+      ]
+      const retold = ClaudeHistory.retold(history, attachments)
+      const text = retold?.type === "text" ? retold.text : ""
+      expect(text).toContain("User: first\nYou: done\nUser: second\nYou (unfinished): half")
+      expect(text).not.toContain("new\n")
+      expect(ClaudeHistory.retold([user("x")], attachments)).toBeUndefined()
+    })
     test("блок встаёт перед первым новым сообщением и только при новом запуске", () => {
       const note = { type: "text" as const, text: "NOTE" }
       const messages = [[{ type: "text" as const, text: "a" }], [{ type: "text" as const, text: "b" }]]

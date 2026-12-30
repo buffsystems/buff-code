@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import type { LLMEvent } from "@opencode/ai"
@@ -188,4 +188,73 @@ describe("движок Claude Code", () => {
       }),
     )
   }, 30_000)
+
+  // #1310: Claude Code сжал историю — сообщения, на котором стоит чат, в сессии больше нет.
+  describe("продолжение после сжатия", () => {
+    const session = "s-compacted"
+    const place = `buff.claudeCompacted.${session}`
+    const note = (text: string) => ({ type: "text" as const, text })
+    /** Один шаг чата; что запускалось и что было послано. */
+    const resume = async (chat: string, anchor: ClaudeEngine.Anchor) => {
+      const log = path.join(dir, `${chat}.log`)
+      process.env.BUFF_FAKE_ARGS = log
+      try {
+        await run((engine) =>
+          Effect.gen(function* () {
+            const asked = { ...input([], ["дальше"]), sessionID: chat, anchor }
+            const events = yield* collect(engine.step({ ...asked, missed: note("MISSED"), retold: note("RETOLD") }))
+            expect(events.at(-1)?.type).toBe("step-finish")
+            yield* engine.close(chat)
+          }),
+        )
+      } finally {
+        delete process.env.BUFF_FAKE_ARGS
+      }
+      const lines = (await readFile(log, "utf8")).trim().split("\n")
+      return { starts: lines.filter((line) => !line.startsWith("{")), last: lines.at(-1)! }
+    }
+
+    test("чат встаёт на сводку, и движок помнит, какой якорь она заменила", async () => {
+      await run((engine) =>
+        Effect.gen(function* () {
+          const anchor = { session, uuid: "u1", owner: "ses_c0" }
+          const events = yield* collect(engine.step({ ...input([], ["сожми"]), sessionID: "ses_c0", anchor }))
+          const last = events.at(-1)!
+          const next = last.type === "step-finish" ? last.providerMetadata?.anthropic : undefined
+          expect(next).toMatchObject({ uuid: "summary" })
+          expect(kept.get(`buff.claudeCompacted.${next?.session}`)).toEqual({ before: "u1", summary: "summary" })
+          yield* engine.close("ses_c0")
+        }),
+      )
+    }, 30_000)
+
+    test("ход после сжатия не закончился — продолжает со сводки", async () => {
+      kept.set(place, { before: "lost-1", summary: "summary" })
+      const { starts, last } = await resume("ses_c1", { session, uuid: "lost-1", owner: "ses_c1" })
+      expect(starts).toHaveLength(1)
+      expect(starts[0]).toContain("--resume-session-at summary")
+      expect(last).toContain("MISSED")
+    }, 30_000)
+
+    test("о сжатии ничего не записано — продолжает с конца той же сессии", async () => {
+      kept.delete(place)
+      const { starts, last } = await resume("ses_c2", { session, uuid: "lost-1", owner: "ses_c2" })
+      expect(starts).toHaveLength(2)
+      expect(starts[1]).toContain(`--resume ${session}`)
+      expect(starts[1]).not.toContain("--resume-session-at")
+      expect(last).toContain("MISSED")
+    }, 30_000)
+
+    test("откат к месту до сжатия и ветка — новая сессия с пересказом, без отменённого", async () => {
+      kept.set(place, { before: "u9", summary: "summary" })
+      const back = await resume("ses_c3", { session, uuid: "lost-1", owner: "ses_c3" })
+      kept.delete(place)
+      const branch = await resume("ses_c4", { session, uuid: "lost-1", owner: "ses_other" })
+      for (const { starts, last } of [back, branch]) {
+        expect(starts).toHaveLength(2)
+        expect(starts[1]).not.toContain("--resume")
+        expect(last).toContain("RETOLD")
+      }
+    }, 30_000)
+  })
 })

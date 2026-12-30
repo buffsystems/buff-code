@@ -1,5 +1,6 @@
 // Подставной `claude` для тестов движка (#1174): на сообщение человека проигрывает записанный ход,
 // на запросе разрешения ждёт ответа, на прерывании заканчивает ход отказом.
+import { appendFileSync } from "node:fs"
 import path from "node:path"
 import { createInterface } from "node:readline"
 
@@ -70,6 +71,18 @@ async function answerLate(uuid: string) {
   say({ type: "result", subtype: "success", is_error: false, result: "LATE ANSWER" })
 }
 
+// #1310: как настоящий, отказывается продолжать с сообщения, которого в сессии нет.
+const at = process.argv[process.argv.indexOf("--resume-session-at") + 1]
+if (process.env.BUFF_FAKE_ARGS) appendFileSync(process.env.BUFF_FAKE_ARGS, `${process.argv.slice(2).join(" ")}\n`)
+const lost = process.argv.includes("--resume-session-at") && at?.startsWith("lost")
+/** Ход, начатый словом «сожми», — сжатие истории: граница и сводка, без ответа модели. */
+function compact() {
+  say(fixture.find((item) => item.subtype === "init"))
+  say({ type: "system", subtype: "compact_boundary", uuid: "boundary" })
+  say({ type: "user", uuid: "summary", message: { role: "user", content: "Summary: …" }, parent_tool_use_id: null })
+  say({ type: "result", subtype: "success", is_error: false, result: "" })
+}
+
 for await (const line of createInterface({ input: process.stdin })) {
   const message = JSON.parse(line) as {
     type: string
@@ -78,7 +91,14 @@ for await (const line of createInterface({ input: process.stdin })) {
     request_id?: string
     request?: { subtype: string }
   }
-  if (message.type === "user" && message.priority === "next" && message.uuid) {
+  if (message.type === "user" && process.env.BUFF_FAKE_ARGS) appendFileSync(process.env.BUFF_FAKE_ARGS, `${line}\n`)
+  if (message.type === "user" && lost) {
+    const errors = [`No message found with message.uuid of: ${at}`]
+    say({ type: "result", subtype: "error_during_execution", is_error: true, errors })
+    process.exit(1)
+  }
+  if (message.type === "user" && line.includes("сожми")) compact()
+  else if (message.type === "user" && message.priority === "next" && message.uuid) {
     late = message.uuid
     say({ type: "command_lifecycle", command_uuid: late, state: "queued" })
     more?.()

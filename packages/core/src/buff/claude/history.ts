@@ -41,7 +41,27 @@ export function missed(
   )
   const to = messages.findLastIndex((message) => message.type === "assistant")
   if (to <= from) return undefined
-  const lines = messages.slice(from + 1, to + 1).flatMap((message) => {
+  return {
+    type: "text",
+    text: [MISSED_OPEN, ...lines(messages.slice(from + 1, to + 1), attachments), MISSED_CLOSE].join("\n"),
+  }
+}
+
+/** Вся история до последнего ответа — для сессии, начатой заново (#1310): прежняя к ней не подходит. */
+export function retold(
+  messages: ReadonlyArray<SessionMessage.Info>,
+  attachments: Attachments,
+): ClaudeProtocol.ContentBlock | undefined {
+  const to = messages.findLastIndex((message) => message.type === "assistant")
+  if (to < 0) return undefined
+  return {
+    type: "text",
+    text: [RETOLD_OPEN, ...lines(messages.slice(0, to + 1), attachments), MISSED_CLOSE].join("\n"),
+  }
+}
+
+function lines(messages: ReadonlyArray<SessionMessage.Info>, attachments: Attachments) {
+  return messages.flatMap((message) => {
     if (message.type === "user") {
       const files = message.files?.length ? attachments(message.files) : []
       const said = [message.text, ...files.map((part) => (part.type === "text" ? part.text.trim() : ""))]
@@ -50,16 +70,15 @@ export function missed(
     }
     if (message.type !== "assistant") return []
     const said = message.content.flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n")
+    if (ClaudeEngine.anchor(message.providerState)) return said ? [`You: ${said}`] : []
     return [said ? `You (unfinished): ${said}` : "You (unfinished): [nothing written yet]"]
   })
-  return {
-    type: "text",
-    text: [MISSED_OPEN, ...lines, MISSED_CLOSE].join("\n"),
-  }
 }
 
 const MISSED_OPEN =
   "<earlier-turns>\nThe turns below are an earlier part of this conversation. They were stopped or failed before you finished them, so they are missing from your memory. Treat them as history, not as a new request."
+const RETOLD_OPEN =
+  "<earlier-turns>\nThis is the earlier part of this conversation, which is missing from your memory. Your tool calls are left out: check the files before you rely on their state. Treat it as history, not as a new request."
 const MISSED_CLOSE = "</earlier-turns>"
 
 /** Сообщения после последнего ответа модели: их Claude Code ещё не видел. */

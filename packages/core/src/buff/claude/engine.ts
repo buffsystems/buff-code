@@ -20,6 +20,7 @@ import { KV } from "../../kv.js"
 import { SessionSchema } from "../../session/schema.js"
 import { ClaudeBridge } from "./bridge.js"
 import { ClaudeCli } from "./cli.js"
+import { ClaudeCompacted } from "./compacted.js"
 import { ClaudeErrors } from "./errors.js"
 import { ClaudeOwn } from "./own.js"
 import { ClaudeProtocol } from "./protocol.js"
@@ -69,6 +70,8 @@ export interface StepInput {
    * заново, — живой помнит их сам.
    */
   readonly missed?: ClaudeProtocol.ContentBlock
+  /** Вся история чата до новых сообщений — для сессии, начатой заново вместо потерянной (#1310). */
+  readonly retold?: ClaudeProtocol.ContentBlock
   readonly handlers: Handlers
   /** Под каким именем шаг несёт якорь. */
   readonly metadataKey: string
@@ -142,6 +145,8 @@ interface Channel {
   missed: ClaudeProtocol.ContentBlock | undefined
   /** Сообщение, которым кончается шаг, отданный Buff Code последним: с ним сверяется история. */
   served: string | undefined
+  /** Claude Code сжал историю и сейчас назовёт сводку (#1310). */
+  compacting: boolean
   /** Сколько ходов Claude Code начал: по сообщению человека или сам, после фоновой задачи. */
   started: number
   /** Сколько из них он закончил. */
@@ -314,6 +319,7 @@ export const layer = Layer.effect(
             const task = channel.tasks.get(item.task_id)
             if (task) yield* finished(task, item.status, item.summary ?? "")
           }
+          if (item.subtype === "compact_boundary") channel.compacting = true
           return
         case "stream_event":
           // Ход субагента идёт в его чат, а не в ответ основной модели.
@@ -327,6 +333,7 @@ export const layer = Layer.effect(
             if (task) yield* Queue.offer(task.lines, { type: "assistant", line: item })
             return
           }
+          channel.compacting = false
           channel.latest = item.uuid ?? channel.latest
           channel.failure = item.error ?? channel.failure
           return
@@ -336,6 +343,15 @@ export const layer = Layer.effect(
             const results = ClaudeTranslate.results(item.message.content)
             if (task && results.length > 0) yield* Queue.offer(task.lines, { type: "results", results })
             return
+          }
+          if (channel.compacting && item.uuid && typeof item.message.content === "string") {
+            channel.compacting = false
+            channel.latest = item.uuid
+            if (channel.session && channel.served)
+              yield* ClaudeCompacted.remember(kv, channel.session, {
+                before: channel.served,
+                summary: item.uuid,
+              }).pipe(Effect.ignoreCause)
           }
           for (const result of ClaudeTranslate.results(item.message.content)) {
             const metadata = channel.launched.get(result.id)
@@ -398,7 +414,7 @@ export const layer = Layer.effect(
       yield* Queue.offer(channel.items, { type: "exit", code, stderr })
     })
 
-    const open = Effect.fn("ClaudeEngine.open")(function* (input: StepInput) {
+    const open = Effect.fn("ClaudeEngine.open")(function* (input: StepInput, at: string | undefined) {
       const bin = ClaudeCli.binary()
       if (!bin) return yield* ClaudeErrors.exited(null, "Claude Code is not installed")
       const raw = yield* Queue.unbounded<Raw>()
@@ -415,7 +431,7 @@ export const layer = Layer.effect(
             resume: input.anchor
               ? {
                   session: input.anchor.session,
-                  at: input.anchor.uuid,
+                  at,
                   fork: input.anchor.owner !== input.sessionID,
                 }
               : undefined,
@@ -433,9 +449,10 @@ export const layer = Layer.effect(
         model: input.model,
         handlers: input.handlers,
         session: undefined,
-        latest: input.anchor?.uuid,
+        latest: at,
         served: input.anchor?.uuid,
         missed: input.missed,
+        compacting: false,
         started: 0,
         ended: 0,
         consumed: 0,
@@ -498,7 +515,7 @@ export const layer = Layer.effect(
     })
 
     /** Процесс чата, стоящий там же, где история; иначе — новый, поднятый с якоря истории. */
-    const acquire = Effect.fn("ClaudeEngine.acquire")(function* (input: StepInput) {
+    const acquire = Effect.fn("ClaudeEngine.acquire")(function* (input: StepInput, fromEnd: boolean) {
       const current = channels.get(input.sessionID)
       if (current && !current.dead) {
         if (current.settling) {
@@ -516,13 +533,33 @@ export const layer = Layer.effect(
         }
         if (!current.dead) yield* shut(current)
       }
-      return yield* open(input)
+      if (!input.anchor || fromEnd) return yield* open(input, undefined)
+      const place = yield* ClaudeCompacted.recall(kv, input.anchor.session)
+      return yield* open(input, place && place.before === input.anchor.uuid ? place.summary : input.anchor.uuid)
     })
 
+    /** Места, с которого продолжать, в сессии нет (#1310): другая попытка вместо отказа. */
     const step = (input: StepInput): Stream.Stream<LLMEvent, AIError> =>
+      attempt(input, false).pipe(
+        Stream.catch((error) => {
+          const anchor = input.anchor
+          if (!anchor?.uuid || !ClaudeCompacted.lost(error.message)) return Stream.fail(error)
+          return Stream.unwrap(
+            Effect.gen(function* () {
+              const current = channels.get(input.sessionID)
+              if (current) yield* shut(current)
+              const place = yield* ClaudeCompacted.recall(kv, anchor.session)
+              if (ClaudeCompacted.instead(input.sessionID, anchor, place) === "end") return attempt(input, true)
+              return attempt({ ...input, anchor: undefined, missed: input.retold }, false)
+            }),
+          )
+        }),
+      )
+
+    const attempt = (input: StepInput, fromEnd: boolean): Stream.Stream<LLMEvent, AIError> =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const channel = yield* acquire(input)
+          const channel = yield* acquire(input, fromEnd)
           channel.handlers = input.handlers
           channel.touched = Date.now()
           if (input.messages.length === 0 && channel.started === channel.consumed)

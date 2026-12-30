@@ -208,6 +208,7 @@ const layer = Layer.effect(
           anchor: ClaudeHistory.anchor(input.context.messages),
           messages: ClaudeHistory.fresh(input.context.messages, input.attachments),
           missed: ClaudeHistory.missed(input.context.messages, input.attachments),
+          retold: ClaudeHistory.retold(input.context.messages, input.attachments),
           handlers: { permit, tools },
           metadataKey: input.metadataKey,
         }),
