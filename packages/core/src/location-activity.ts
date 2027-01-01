@@ -1,12 +1,16 @@
 export * as LocationActivity from "./location-activity.js"
 
-import { Clock, Context, Duration, Effect, Layer, RcMap, Schema } from "effect"
+import { Clock, Context, Duration, Effect, Layer, Option, RcMap, Schema } from "effect"
 import { Bus } from "./bus.js"
+import { Form } from "./form.js"
 import { Location } from "./location.js"
 import { LocationServiceMap } from "./location-service-map.js"
+import { Permission } from "./permission.js"
+import { Pty } from "./pty.js"
 import { SessionEvent } from "./session/event.js"
 import { SessionExecution } from "./session/execution.js"
 import { SessionStore } from "./session/store.js"
+import { Shell } from "./shell.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 
 const isSessionEvent = Schema.is(SessionEvent.Durable)
@@ -30,6 +34,32 @@ export function layer(options: { readonly timeToLive?: Duration.Input; readonly 
           entries.set(key(ref), { ref, expiresAt: clock.currentTimeMillisUnsafe() + timeToLive })
         })
 
+      // Buff (#1312): silence is not idleness. A turn waiting for the person's answer, a long command
+      // or an open terminal gives no session events for hours, and none of them has a deadline:
+      // eviction would cancel the question and kill the process.
+      const working = Effect.fnUntraced(function* (ref: Location.Ref) {
+        const active = yield* Effect.forEach(yield* execution.active, (sessionID) => sessions.get(sessionID))
+        return active.some((session) => session && key(session.location) === key(ref))
+      })
+      const held = (ref: Location.Ref) =>
+        locations.contextEffectOption(ref).pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () => Effect.succeed(false),
+              onSome: (context) =>
+                Effect.gen(function* () {
+                  if ((yield* Context.get(context, Form.Service).list()).length > 0) return true
+                  if ((yield* Context.get(context, Permission.Service).list()).length > 0) return true
+                  if ((yield* Context.get(context, Shell.Service).list()).length > 0) return true
+                  return (yield* Context.get(context, Pty.Service).list()).some((pty) => pty.status === "running")
+                }),
+            }),
+          ),
+          // A location that failed to boot holds nothing.
+          Effect.orElseSucceed(() => false),
+          Effect.scoped,
+        )
+
       const unsubscribe = yield* bus.listen((event) => {
         if (!isSessionEvent(event)) return Effect.void
         const location = event.location
@@ -50,30 +80,11 @@ export function layer(options: { readonly timeToLive?: Duration.Input; readonly 
         const now = clock.currentTimeMillisUnsafe()
         const expired = Array.from(entries.values()).filter((entry) => entry.expiresAt <= now)
         if (expired.length === 0) return
-        const active = yield* Effect.forEach(yield* execution.active, (sessionID) => sessions.get(sessionID))
         yield* Effect.forEach(
           expired,
           (entry) =>
             Effect.gen(function* () {
-              const owners = active.flatMap((session) =>
-                session && key(session.location) === key(entry.ref) ? [session] : [],
-              )
-              // Invalidation only detaches the cache entry; borrowers retain the old
-              // graph. Stop its executions and settle tool cleanup before detaching it.
-              yield* Effect.forEach(
-                owners,
-                (session) => execution.interrupt(session.id, { reason: "inactivity", awaitSettlement: true }),
-                {
-                  discard: true,
-                  concurrency: "unbounded",
-                },
-              )
-              const remaining = yield* Effect.forEach(yield* execution.active, (sessionID) => sessions.get(sessionID))
-              // New work admitted during cleanup may now own the cached graph.
-              if (remaining.some((session) => session && key(session.location) === key(entry.ref))) {
-                yield* touch(entry.ref)
-                return
-              }
+              if ((yield* held(entry.ref)) || (yield* working(entry.ref))) return yield* touch(entry.ref)
               entries.delete(key(entry.ref))
               yield* Effect.logInfo("location services evicted", {
                 directory: entry.ref.directory,

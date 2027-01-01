@@ -29,6 +29,10 @@ import { Global } from "@opencode/util/global"
 import { LocationServiceMap, type LocationServices } from "@opencode/core/location-services"
 import { LocationActivity } from "@opencode/core/location-activity"
 import { Location } from "@opencode/core/location"
+import { Form } from "@opencode/core/form"
+import { Permission } from "@opencode/core/permission"
+import { Pty } from "@opencode/core/pty"
+import { Shell } from "@opencode/core/shell"
 import { LocationWatcher } from "@opencode/core/filesystem/location-watcher"
 import { Plugin } from "@opencode/core/plugin"
 import { Model } from "@opencode/core/model"
@@ -58,13 +62,20 @@ const activityLocations = Layer.effect(
   LayerMap.make(
     (ref) =>
       // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
-      Layer.succeed(
-        Location.Service,
-        Location.Service.of({
-          directory: ref.directory,
-          workspaceID: ref.workspaceID,
-          project: { id: Project.ID.global, directory: ref.directory, canonical: ref.directory },
-        }),
+      Layer.mergeAll(
+        Layer.succeed(
+          Location.Service,
+          Location.Service.of({
+            directory: ref.directory,
+            workspaceID: ref.workspaceID,
+            project: { id: Project.ID.global, directory: ref.directory, canonical: ref.directory },
+          }),
+        ),
+        // Nothing waits or runs here, so silence alone decides.
+        Layer.mock(Form.Service, { list: () => Effect.succeed([]) }),
+        Layer.mock(Permission.Service, { list: () => Effect.succeed([]) }),
+        Layer.mock(Shell.Service, { list: () => Effect.succeed([]) }),
+        Layer.mock(Pty.Service, { list: () => Effect.succeed([]) }),
       ) as unknown as Layer.Layer<LocationServices>,
     { idleTimeToLive: Duration.infinity },
   ),

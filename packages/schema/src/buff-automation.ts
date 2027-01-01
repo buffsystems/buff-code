@@ -141,7 +141,7 @@ export const Rpc = define({
 // Причины пишутся в историю английской строкой и переводятся при показе (#472).
 export const BUSY = "the previous run was still going"
 export const ALREADY_RUNNING = "A run is already in progress — wait for it or stop it."
-/** Служба прерывает сессию, простоявшую час без событий (`LocationActivity`). */
+/** До #1312 служба прерывала сессию, простоявшую час без событий: слова — для прежней истории. */
 export const INACTIVE_WAITING =
   "Permission was awaited for more than an hour — the service stopped the run. Open the chat and continue yourself."
 export const INACTIVE = "The run showed no signs of life for an hour — the service stopped it."
