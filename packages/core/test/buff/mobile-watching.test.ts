@@ -128,9 +128,10 @@ describe("who really looks at the chat (#1311)", () => {
   const pace = { waitMs: 120, everyMs: 10 }
 
   test("a phone heard after the change looks; one gone with the chat open does not", async () => {
-    const heard: Record<string, number | null> = { here: 90, gone: 99, never: null }
-    setTimeout(() => (heard.here = 100), 30)
-    expect(await answering(["here", "gone", "never"], (d) => heard[d]!, 100, pace)).toEqual(["here"])
+    // Heard by the second look, not by a timer: on a busy machine a timer may come after the wait.
+    const here = [90]
+    const heard = (d: string) => (d === "here" ? (here.pop() ?? 100) : d === "gone" ? 99 : null)
+    expect(await answering(["here", "gone", "never"], heard, 100, pace)).toEqual(["here"])
   })
 
   test("nobody is waited for longer than needed", async () => {
